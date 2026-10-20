@@ -1,0 +1,69 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <globals>
+    <comment> String attributes written directly on a global variable: the IR printer</comment>
+    <comment> writes them as a group #N instead, so they are reported in &lt;unparsed&gt;</comment>
+    <comment> (11 章).</comment>
+    <global>
+      <name>@g1</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+        <value>7</value>
+      </var>
+      <attrs/>
+      <metadata/>
+      <unparsed>"key" = "value" "key2"="value2"</unparsed>
+    </global>
+    <global>
+      <name>@g2</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+        <value>2</value>
+      </var>
+      <align>4</align>
+      <attrs/>
+      <metadata/>
+      <unparsed>"key3"="value3"</unparsed>
+    </global>
+    <global>
+      <name>@g3</name>
+      <kind>global</kind>
+      <array>
+        <len_info>
+          <len>3</len>
+        </len_info>
+        <type>i8</type>
+        <value>c"abc"</value>
+      </array>
+      <section>.data.x</section>
+      <attrs/>
+      <metadata/>
+    </global>
+    <global>
+      <name>@g4</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+        <value>2</value>
+      </var>
+      <align>4</align>
+      <attrs>
+        <attribute>#0</attribute>
+      </attrs>
+      <metadata/>
+      <unparsed>"key5"="value5"</unparsed>
+    </global>
+  </globals>
+  <attribute_groups>
+    <attribute_group>
+      <id>#0</id>
+      <string_attr>
+        <key>s</key>
+        <value>t</value>
+      </string_attr>
+    </attribute_group>
+  </attribute_groups>
+</LLVM-IRML>

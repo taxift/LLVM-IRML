@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <attribute_groups>
+    <attribute_group>
+      <id>#0</id>
+      <noinline/>
+      <string_attr>
+        <key>frame-pointer</key>
+        <value>all</value>
+      </string_attr>
+      <nounwind/>
+      <string_attr>
+        <key>uniform-work-group-size</key>
+      </string_attr>
+      <string_attr>
+        <key>no-trapping-math</key>
+        <value>true</value>
+      </string_attr>
+      <string_attr>
+        <key>9 bad:key</key>
+        <value>v</value>
+      </string_attr>
+      <string_attr>
+        <key>empty</key>
+        <value/>
+      </string_attr>
+      <memory>
+        <default>none</default>
+        <argmem>readwrite</argmem>
+        <inaccessiblemem>none</inaccessiblemem>
+      </memory>
+    </attribute_group>
+  </attribute_groups>
+</LLVM-IRML>

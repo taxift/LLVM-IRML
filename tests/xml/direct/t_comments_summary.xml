@@ -1,0 +1,64 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header source_filename="s.c"/>
+  <globals>
+    <global>
+      <name>@v</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+        <value>0</value>
+      </var>
+      <attrs/>
+      <metadata/>
+    </global>
+  </globals>
+  <define>
+    <type>void</type>
+    <func_name>@f</func_name>
+    <args/>
+    <attrs/>
+    <metadata/>
+    <comment> S01 trail header</comment>
+    <block>
+      <label/>
+      <body>
+        <comment> S02 between header and first instr</comment>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+  <define>
+    <type>void</type>
+    <func_name>@g</func_name>
+    <args/>
+    <attrs/>
+    <metadata/>
+    <comment> S03 trail header with label</comment>
+    <comment> S04 comment-only between header and label</comment>
+    <block>
+      <label>
+        <name>entry</name>
+      </label>
+      <body>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+  <summary>
+    <line>; S06 before summary</line>
+    <line>  ; S06b indented -- with dashes-</line>
+    <line>^0 = module: (path: "s.o", hash: (0, 0, 0, 0, 0)) ; S07 trail summary -- dashes</line>
+    <line>; S07b between entries</line>
+    <line>^1 = gv: (name: "v", summaries: (variable: (module: ^0, flags: (linkage: external, visibility: default, notEligibleToImport: 0, live: 0, dsoLocal: 0, canAutoHide: 0), varFlags: (readonly: 0, writeonly: 0, constant: 0)))) ; guid = 5</line>
+    <line>; S08 at end after summary</line>
+  </summary>
+</LLVM-IRML>

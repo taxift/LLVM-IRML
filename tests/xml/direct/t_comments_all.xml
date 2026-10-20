@@ -1,0 +1,238 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <comment line="source_filename"> C01 before source_filename</comment>
+  <comment line="target_triple"> C04 before triple</comment>
+  <header ModuleID="call.c" source_filename="call.c" target_datalayout="e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128" target_triple="x86_64-pc-linux-gnu">
+    <comment line="source_filename"> C02 trail source_filename</comment>
+    <comment line="target_datalayout"> C03 trail datalayout</comment>
+    <comment line="target_triple"> C05 trail triple</comment>
+  </header>
+  <module_asms>
+    <comment> C06 before module asm</comment>
+    <module_asm>nop<comment> C07 trail module asm</comment></module_asm>
+  </module_asms>
+  <comdats>
+    <comment> C08 before comdat</comment>
+    <comdat>
+      <name>$cd</name>
+      <selection>any</selection>
+      <comment> C09 trail comdat</comment>
+    </comdat>
+  </comdats>
+  <comment> C10 before type</comment>
+  <ident_struct>
+    <name>%T</name>
+    <members>
+      <var>
+        <type>i32</type>
+      </var>
+    </members>
+    <comment> C11 trail type</comment>
+  </ident_struct>
+  <globals>
+    <comment> C12 first of two</comment>
+    <comment> C13 second of two</comment>
+    <global>
+      <name>@g</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+        <value>0</value>
+      </var>
+      <comdat>$cd</comdat>
+      <attrs/>
+      <metadata/>
+      <comment> C14 trail global -- dashes ; semi "q" end-</comment>
+    </global>
+    <global>
+      <name>@h</name>
+      <kind>global</kind>
+      <var>
+        <type>ptr</type>
+        <value>@g</value>
+      </var>
+      <attrs/>
+      <metadata/>
+      <comment> C15 trail h</comment>
+    </global>
+  </globals>
+  <define>
+    <type>i32</type>
+    <func_name>@f</func_name>
+    <args>
+      <arg>
+        <type>i32</type>
+        <value>%x</value>
+      </arg>
+    </args>
+    <attrs>
+      <attribute>#0</attribute>
+    </attrs>
+    <metadata/>
+    <comment> C16 trail define header</comment>
+    <block>
+      <label>
+        <name>entry</name>
+      </label>
+      <comment> C17 trail label</comment>
+      <body>
+        <comment> C18 before add</comment>
+        <add>
+          <output>%a</output>
+          <type>i32</type>
+          <input1>%x</input1>
+          <input2>1</input2>
+          <metadata/>
+          <comment> C19 trail add</comment>
+        </add>
+        <switch>
+          <comment> C21 mid switch</comment>
+          <type>i32</type>
+          <input>%a</input>
+          <default>%d</default>
+          <cases>
+            <case>
+              <type>i32</type>
+              <value>0</value>
+              <dest>%d</dest>
+            </case>
+          </cases>
+          <metadata/>
+          <comment> C20 trail switch first line</comment>
+          <comment> C22 trail continuation</comment>
+          <comment> C23 trail closing bracket</comment>
+        </switch>
+      </body>
+    </block>
+    <block>
+      <label>
+        <name>d</name>
+      </label>
+      <comment> preds = %entry, %entry</comment>
+      <body>
+        <add>
+          <output>%u</output>
+          <type>i32</type>
+          <input1>%a</input1>
+          <input2>2</input2>
+          <metadata/>
+        </add>
+        <add>
+          <output>%v</output>
+          <type>i32</type>
+          <input1>%a</input1>
+          <input2>3</input2>
+          <metadata/>
+        </add>
+        <ret>
+          <type>i32</type>
+          <input>%a</input>
+          <metadata/>
+          <comment> C24 trail ret</comment>
+        </ret>
+      </body>
+    </block>
+    <uselistorders>
+      <comment> C25 before uselistorder</comment>
+      <uselistorder>
+        <type>i32</type>
+        <value>%a</value>
+        <indices>
+          <index>3</index>
+          <index>2</index>
+          <index>1</index>
+          <index>0</index>
+        </indices>
+        <comment> C26 trail uselistorder</comment>
+      </uselistorder>
+    </uselistorders>
+    <comment> C27 before close</comment>
+    <Function_Attrs description="noinline"/>
+    <comment> C28 trail close</comment>
+  </define>
+  <declarations>
+    <comment> C29 before declare</comment>
+    <declare>
+      <type>void</type>
+      <func_name>@ext</func_name>
+      <args/>
+      <attrs/>
+      <metadata/>
+      <Function_Attrs/>
+      <comment> C30 trail declare</comment>
+    </declare>
+  </declarations>
+  <define>
+    <type>void</type>
+    <func_name>@k</func_name>
+    <args/>
+    <attrs/>
+    <metadata/>
+    <block>
+      <label/>
+      <body>
+        <load>
+          <output>%p</output>
+          <var>
+            <type>ptr</type>
+          </var>
+          <input>
+            <ptr>@h</ptr>
+          </input>
+          <metadata/>
+        </load>
+        <store>
+          <var>
+            <type>i32</type>
+          </var>
+          <input>1</input>
+          <output>
+            <ptr>@g</ptr>
+          </output>
+          <metadata/>
+        </store>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+  <uselistorders>
+    <comment> C31 before module uselistorder</comment>
+    <uselistorder>
+      <type>ptr</type>
+      <value>@g</value>
+      <indices>
+        <index>1</index>
+        <index>0</index>
+      </indices>
+      <comment> C32 trail module uselistorder</comment>
+    </uselistorder>
+  </uselistorders>
+  <attribute_groups>
+    <attribute_group>
+      <id>#0</id>
+      <noinline/>
+      <comment> C33 trail attributes</comment>
+    </attribute_group>
+  </attribute_groups>
+  <metadata_defs>
+    <named_metadata>
+      <name>!llvm.ident</name>
+      <nodes>
+        <node>!0</node>
+      </nodes>
+      <comment> C34 trail named md</comment>
+    </named_metadata>
+    <metadata_def>
+      <name>!0</name>
+      <mdtuple>
+        <elem>!"x"</elem>
+      </mdtuple>
+      <comment> C35 trail md</comment>
+    </metadata_def>
+  </metadata_defs>
+  <comment> C36 at end</comment>
+</LLVM-IRML>

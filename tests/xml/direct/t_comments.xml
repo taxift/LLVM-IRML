@@ -1,0 +1,99 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header ModuleID="cm.c" source_filename="cm.c">
+    <comment line="source_filename"> the file</comment>
+  </header>
+  <comment> about the type</comment>
+  <ident_struct>
+    <name>%T</name>
+    <members>
+      <var>
+        <type>i32</type>
+      </var>
+    </members>
+    <comment> trailing on type</comment>
+  </ident_struct>
+  <define>
+    <type>i32</type>
+    <func_name>@f</func_name>
+    <args>
+      <arg>
+        <type>i32</type>
+        <value>%x</value>
+      </arg>
+    </args>
+    <attrs/>
+    <metadata/>
+    <comment> head</comment>
+    <block>
+      <label>
+        <name>entry</name>
+      </label>
+      <comment> just a label note</comment>
+      <body>
+        <comment> before add</comment>
+        <add>
+          <output>%a</output>
+          <type>i32</type>
+          <input1>%x</input1>
+          <input2>1</input2>
+          <metadata/>
+          <comment> on add -- with dashes-</comment>
+        </add>
+        <switch>
+          <type>i32</type>
+          <input>%a</input>
+          <default>%d</default>
+          <cases>
+            <case>
+              <type>i32</type>
+              <value>0</value>
+              <dest>%d</dest>
+            </case>
+          </cases>
+          <metadata/>
+          <comment> table</comment>
+          <comment> case zero</comment>
+        </switch>
+      </body>
+    </block>
+    <block>
+      <label>
+        <name>d</name>
+      </label>
+      <comment> preds = %entry, %entry</comment>
+      <body>
+        <ret>
+          <type>i32</type>
+          <input>%a</input>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <comment> before close</comment>
+    <Function_Attrs description="noinline"/>
+    <comment> close</comment>
+  </define>
+  <globals>
+    <comment> about g</comment>
+    <global>
+      <name>@g</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+        <value>0</value>
+      </var>
+      <attrs/>
+      <metadata/>
+      <comment> trailing g</comment>
+    </global>
+  </globals>
+  <metadata_defs>
+    <metadata_def>
+      <name>!0</name>
+      <mdtuple/>
+      <comment> md</comment>
+    </metadata_def>
+  </metadata_defs>
+  <comment> at the end</comment>
+</LLVM-IRML>

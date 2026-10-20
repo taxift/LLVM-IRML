@@ -1,0 +1,15 @@
+%struct.P = type { i32, double }
+%struct.Pk = type <{ i8, i32 }>
+@z2 = global [2 x [2 x i32]] [[2 x i32] zeroinitializer, [2 x i32] [i32 1, i32 2]]
+@cs = global [2 x [3 x i8]] [[3 x i8] c"ab\00", [3 x i8] c"cd\00"]
+@ud = global [2 x [2 x i32]] [[2 x i32] undef, [2 x i32] [i32 1, i32 2]]
+@a3 = global [2 x [1 x [2 x i8]]] [[1 x [2 x i8]] [[2 x i8] [i8 1, i8 2]], [1 x [2 x i8]] zeroinitializer]
+@vz = global [2 x <2 x i32>] [<2 x i32> <i32 1, i32 2>, <2 x i32> zeroinitializer]
+@np = global [2 x %struct.P] [%struct.P { i32 1, double 2.0 }, %struct.P zeroinitializer]
+@lp = global [2 x { i32, i8 }] [{ i32, i8 } { i32 1, i8 2 }, { i32, i8 } { i32 3, i8 4 }]
+@pk = global [1 x %struct.Pk] [%struct.Pk <{ i8 1, i32 2 }>]
+@ns = global [1 x [1 x %struct.P]] [[1 x %struct.P] [%struct.P { i32 5, double 6.0 }]]
+@ce = global [2 x ptr] [ptr @z2, ptr getelementptr (i8, ptr @z2, i64 1)]
+@vt = constant { [3 x ptr] } { [3 x ptr] [ptr null, ptr @z2, ptr @cs] }
+@sm = global { i32, [2 x i16] } { i32 1, [2 x i16] [i16 2, i16 3] }
+@e0 = global [0 x i32] zeroinitializer

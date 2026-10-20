@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <declarations>
+    <comment> &lt;unparsed&gt; keeps the text as written, before the spacing and name</comment>
+    <comment> rewrites (14.2, 14.6).</comment>
+    <declare>
+      <type>void</type>
+      <func_name>@h</func_name>
+      <args/>
+      <attrs/>
+      <metadata/>
+      <Function_Attrs/>
+    </declare>
+  </declarations>
+  <globals>
+    <global>
+      <name>@g</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+        <value>0</value>
+      </var>
+      <section>.x</section>
+      <attrs/>
+      <metadata/>
+      <unparsed>"a"  =  "b"</unparsed>
+    </global>
+  </globals>
+  <define>
+    <type>void</type>
+    <func_name>@f</func_name>
+    <args/>
+    <attrs/>
+    <metadata/>
+    <block>
+      <label>
+        <name>entry</name>
+      </label>
+      <body>
+        <call>
+          <type>void</type>
+          <func_name>@h</func_name>
+          <args/>
+          <attrs/>
+          <metadata/>
+          <unparsed>memory ( none )  nounwind</unparsed>
+        </call>
+        <call>
+          <type>void</type>
+          <func_name>@h</func_name>
+          <args/>
+          <attrs/>
+          <metadata/>
+          <unparsed>nounwind  "k"="v"</unparsed>
+        </call>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+</LLVM-IRML>

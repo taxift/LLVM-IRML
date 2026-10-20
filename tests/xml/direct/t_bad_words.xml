@@ -1,0 +1,50 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <globals>
+    <comment> Wrong input that must not be taken silently (14): a calling convention</comment>
+    <comment> on a global, and #N on an instruction other than a call</comment>
+    <global>
+      <name>@g</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+        <value>0</value>
+      </var>
+      <attrs/>
+      <metadata/>
+      <unparsed>fastcc</unparsed>
+    </global>
+  </globals>
+  <define>
+    <type>void</type>
+    <func_name>@f</func_name>
+    <args/>
+    <attrs/>
+    <metadata/>
+    <block>
+      <label/>
+      <body>
+        <add>
+          <output>%a</output>
+          <type>i32</type>
+          <input1>1</input1>
+          <input2>2</input2>
+          <metadata/>
+          <unparsed>#0</unparsed>
+        </add>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+  <attribute_groups>
+    <attribute_group>
+      <id>#0</id>
+      <nounwind/>
+    </attribute_group>
+  </attribute_groups>
+</LLVM-IRML>

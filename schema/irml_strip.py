@@ -1,0 +1,19 @@
+"""Remove the <comment> elements (IR comments, 3.1 節) from an LLVM-IRML
+document, keeping any text around them, for checks that look only at the
+structure (the XML Schema and the structural Schematron patterns, 18 章)."""
+from lxml import etree
+
+
+def strip_comments(doc):
+    """Return a copy of `doc` (an ElementTree) without <comment> elements."""
+    doc = etree.ElementTree(etree.fromstring(etree.tostring(doc)))
+    for node in list(doc.getroot().iter("comment")):
+        parent = node.getparent()
+        if node.tail:
+            prev = node.getprevious()
+            if prev is not None:
+                prev.tail = (prev.tail or "") + node.tail
+            else:
+                parent.text = (parent.text or "") + node.tail
+        parent.remove(node)
+    return doc

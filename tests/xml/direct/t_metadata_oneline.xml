@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <comment> Several metadata definitions on one line (14.6 節).</comment>
+  <define>
+    <type>void</type>
+    <func_name>@f</func_name>
+    <args/>
+    <attrs/>
+    <metadata/>
+    <block>
+      <label/>
+      <body>
+        <ret>
+          <type>void</type>
+          <metadata>
+            <data>
+              <name>!md</name>
+              <value>!1</value>
+            </data>
+          </metadata>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+  <metadata_defs>
+    <named_metadata>
+      <name>!llvm.ident</name>
+      <nodes>
+        <node>!0</node>
+      </nodes>
+    </named_metadata>
+    <metadata_def>
+      <name>!0</name>
+      <mdtuple>
+        <elem>!"x"</elem>
+      </mdtuple>
+    </metadata_def>
+    <metadata_def>
+      <name>!1</name>
+      <mdtuple>
+        <elem>!0</elem>
+      </mdtuple>
+    </metadata_def>
+    <metadata_def>
+      <name>!2</name>
+      <mdtuple>
+        <elem>!1</elem>
+        <elem>!0</elem>
+      </mdtuple>
+    </metadata_def>
+  </metadata_defs>
+</LLVM-IRML>

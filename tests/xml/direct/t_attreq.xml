@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <define>
+    <type>void</type>
+    <func_name>@g</func_name>
+    <args/>
+    <attrs>
+      <attribute>#0</attribute>
+    </attrs>
+    <metadata/>
+    <block>
+      <label/>
+      <body>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+  <attribute_groups>
+    <attribute_group>
+      <id>#0</id>
+      <alignstack>16</alignstack>
+      <string_attr>
+        <key>target-features</key>
+        <value>+cx8</value>
+      </string_attr>
+    </attribute_group>
+  </attribute_groups>
+</LLVM-IRML>

@@ -1,0 +1,185 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <declarations>
+    <comment> Quoted block names with spaces and brackets in switch, invoke, callbr,</comment>
+    <comment> catchswitch, catchpad and catchret.</comment>
+    <declare>
+      <type>i32</type>
+      <func_name>@__gxx_personality_v0</func_name>
+      <args>
+        <vararg/>
+      </args>
+      <attrs/>
+      <metadata/>
+      <Function_Attrs/>
+    </declare>
+    <declare>
+      <type>void</type>
+      <func_name>@g</func_name>
+      <args/>
+      <attrs/>
+      <metadata/>
+      <Function_Attrs/>
+    </declare>
+  </declarations>
+  <define>
+    <type>void</type>
+    <func_name>@f</func_name>
+    <args>
+      <arg>
+        <type>i32</type>
+        <value>%n</value>
+      </arg>
+    </args>
+    <personality>
+      <type>ptr</type>
+      <value>@__gxx_personality_v0</value>
+    </personality>
+    <attrs/>
+    <metadata/>
+    <block>
+      <label>
+        <name>entry</name>
+      </label>
+      <body>
+        <switch>
+          <type>i32</type>
+          <input>%n</input>
+          <default>%"&lt;bb 5&gt;"</default>
+          <cases>
+            <case>
+              <type>i32</type>
+              <value>1</value>
+              <dest>%"&lt;L 1&gt;.i"</dest>
+            </case>
+            <case>
+              <type>i32</type>
+              <value>2</value>
+              <dest>%"a [b]"</dest>
+            </case>
+          </cases>
+          <metadata/>
+        </switch>
+      </body>
+    </block>
+    <block>
+      <label>
+        <name>"&lt;L 1&gt;.i"</name>
+      </label>
+      <body>
+        <invoke>
+          <type>void</type>
+          <func_name>@g</func_name>
+          <args/>
+          <normal>%"ok 1"</normal>
+          <unwind>%"lp [x]"</unwind>
+          <attrs/>
+          <metadata/>
+        </invoke>
+      </body>
+    </block>
+    <block>
+      <label>
+        <name>"a [b]"</name>
+      </label>
+      <body>
+        <callbr>
+          <type>void</type>
+          <inline_asm>
+            <asm_string/>
+            <constraints>!i</constraints>
+          </inline_asm>
+          <args/>
+          <fallthrough>%"ft a"</fallthrough>
+          <indirects>
+            <indirect>%"in b"</indirect>
+          </indirects>
+          <attrs/>
+          <metadata/>
+        </callbr>
+      </body>
+    </block>
+    <block>
+      <label>
+        <name>"ft a"</name>
+      </label>
+      <body>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <block>
+      <label>
+        <name>"in b"</name>
+      </label>
+      <body>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <block>
+      <label>
+        <name>"ok 1"</name>
+      </label>
+      <body>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <block>
+      <label>
+        <name>"&lt;bb 5&gt;"</name>
+      </label>
+      <body>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <block>
+      <label>
+        <name>"lp [x]"</name>
+      </label>
+      <body>
+        <catchswitch>
+          <output>%cs</output>
+          <within>none</within>
+          <handlers>
+            <handler>%"h c"</handler>
+          </handlers>
+          <unwind>
+            <caller/>
+          </unwind>
+          <metadata/>
+        </catchswitch>
+      </body>
+    </block>
+    <block>
+      <label>
+        <name>"h c"</name>
+      </label>
+      <body>
+        <catchpad>
+          <output>%"p q"</output>
+          <within>%cs</within>
+          <args/>
+          <metadata/>
+        </catchpad>
+        <catchret>
+          <from>%"p q"</from>
+          <dest>%"ok 1"</dest>
+          <metadata/>
+        </catchret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+</LLVM-IRML>

@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <unparsed>
+    <comment> Header lines that are not of the form `name = "string"` (4 章): each one is</comment>
+    <comment> kept as a module-level &lt;unparsed&gt; line (14.1 節).</comment>
+    <line>source_filename ; no value</line>
+    <line>target triple ; no value</line>
+    <line>target datalayout = e-m:e</line>
+    <line>source_filename = "a.c" extra</line>
+  </unparsed>
+  <define>
+    <type>void</type>
+    <func_name>@f</func_name>
+    <args/>
+    <attrs/>
+    <metadata/>
+    <block>
+      <label/>
+      <body>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+</LLVM-IRML>

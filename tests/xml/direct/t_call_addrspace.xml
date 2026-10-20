@@ -1,0 +1,55 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <comment line="target_datalayout"> The callee's address space (after &lt;args&gt;) and a returned</comment>
+  <comment line="target_datalayout"> `ptr addrspace(N)` (after &lt;type&gt;) are distinct (10.7 節).</comment>
+  <header target_datalayout="P1"/>
+  <declarations>
+    <declare>
+      <type>ptr</type>
+      <addrspace>4</addrspace>
+      <func_name>@h</func_name>
+      <args/>
+      <addrspace>1</addrspace>
+      <attrs/>
+      <metadata/>
+      <Function_Attrs/>
+    </declare>
+  </declarations>
+  <define>
+    <type>void</type>
+    <func_name>@g</func_name>
+    <args/>
+    <addrspace>1</addrspace>
+    <attrs/>
+    <metadata/>
+    <block>
+      <label/>
+      <body>
+        <call>
+          <output>%x</output>
+          <type>ptr</type>
+          <addrspace>4</addrspace>
+          <func_name>@h</func_name>
+          <args/>
+          <addrspace>1</addrspace>
+          <attrs/>
+          <metadata/>
+        </call>
+        <call>
+          <output>%y</output>
+          <type>ptr</type>
+          <addrspace>4</addrspace>
+          <func_name>@h</func_name>
+          <args/>
+          <attrs/>
+          <metadata/>
+        </call>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+</LLVM-IRML>

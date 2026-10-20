@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <globals>
+    <comment> Non-string attributes written after a global without a comma (11 章):</comment>
+    <comment> reported as &lt;unparsed&gt;, never read as the initializer</comment>
+    <global>
+      <name>@g</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+      </var>
+      <external/>
+      <attrs/>
+      <metadata/>
+      <unparsed>align 4</unparsed>
+    </global>
+    <global>
+      <name>@a</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+        <value>0</value>
+      </var>
+      <attrs/>
+      <metadata/>
+      <unparsed>align 4</unparsed>
+    </global>
+    <global>
+      <name>@b</name>
+      <kind>global</kind>
+      <var>
+        <type>i32</type>
+        <value>1</value>
+      </var>
+      <align>4</align>
+      <attrs/>
+      <metadata/>
+    </global>
+  </globals>
+</LLVM-IRML>
