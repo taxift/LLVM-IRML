@@ -1,4 +1,4 @@
-# Run every test (TESTS.md 7 章) on every pushed commit, on every branch.
+# Run every test (TESTS.md chapter 7) on every pushed commit, on every branch.
 # Each job passes only when every result is the expected one
 # (tests/ci_check.py exits with 0).
 name: tests
@@ -61,12 +61,21 @@ jobs:
           sudo apt-get install -y llvm-18 libxml2-utils
           python -m pip install lxml==6.1.3
 
+      # The normalized copy of llvm/test (mknorm.py: llvm-as | llvm-dis of
+      # every file llvm-as accepts) depends only on llvm/test and llvm-as
+      # 18.1.3, not on the converter: it is kept between runs.
+      - name: Restore the normalized llvm/test
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/irml-ci/norm-ll
+          key: norm-ll-llvmorg-18.1.3-v1
+
       - name: Run the tests
         env:
           IRML_LLVM_AS: /usr/lib/llvm-18/bin/llvm-as
           IRML_LLVM_DIS: /usr/lib/llvm-18/bin/llvm-dis
         run: >
           python tests/ci_check.py
-          --only tools llvm-norm llvm-schema llvm-spacing
+          --only tools llvm-norm llvm-schema llvm-spacing llvm-orig
           --llvm-test llvm-project/llvm/test
-          --work "$RUNNER_TEMP/irml-ci"
+          --work "$RUNNER_TEMP/irml-ci" --keep-norm

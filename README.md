@@ -45,8 +45,11 @@ LLVM-IRML/
     runconv.py
     roundtrip.py
     ci_check.py
+    irml_inproc.py
     conv_times.py
     conv-times.csv
+    rev_times.py
+    rev-times.csv
     expected/
       tests.json
       llvm_test.json.gz
@@ -112,7 +115,7 @@ $ python3 xml2llvmir.py out.xml -o back.ll
 
 | ファイル | 内容 |
 |---|---|
-| `LLVM-IRML-spec.md` | LLVM-IRML の仕様書（版 18.1_irml1） |
+| `LLVM-IRML-spec.md` | LLVM-IRML の仕様書（版 18.1_irml2） |
 | `IMPL-llvmir2xml.md` | 変換器 `llvmir2xml.py` の実装の解説（処理の流れ、各関数の役割と処理内容、未対応箇所） |
 | `IMPL-xml2llvmir.md` | 逆変換器 `xml2llvmir.py` の実装の解説 |
 | `README.md` | この文書。変換器の使い方、必要なもの、ファイルの置き方 |
@@ -146,10 +149,12 @@ $ python3 xml2llvmir.py out.xml -o back.ll
 |---|---|
 | `runconv.py` | `ll/clang/`・`ll/direct/`・`ll/cxx/` の `.ll` を XML に変換し、`xml/` に書き出す |
 | `roundtrip.py` | 変換・逆変換して、`llvm-as`／`llvm-dis` に通した結果が元と一致するか比べる |
+| `irml_inproc.py` | テストのスクリプトが変換器と逆変換器をプロセスの中で呼ぶための共通部分（[TESTS.md](TESTS.md) 6.3 節） |
 | `ci_check.py` | すべてのテストを実行し、結果が `expected/` に記録した正しい結果と一致するか確かめる。すべて一致したときだけ PASS（終了コード 0）になり、FAIL のときは、どのテストのどのファイルが違ったかを表示する（[TESTS.md](TESTS.md) 7 章） |
 | `expected/tests.json`、`expected/llvm_test.json.gz` | `ci_check.py` が比べる正しい結果 |
 | `conv_times.py`、`conv-times.csv` | `ll/` の `.ll` を 1 つずつ変換器に通して時間を測り、ソースの行数・`.ll` の行数とともに CSV に書く（[TESTS.md](TESTS.md) 6 章）。`conv-times.csv` は作業環境で測った結果 |
-| `llvmtest/run_suite.py`、`llvmtest/mknorm.py`、`llvmtest/summarize.py`、`llvmtest/check_schema.py`、`llvmtest/spacing.py` | LLVM 18.1.3 のテスト（`llvm/test`）の `.ll` での確認。`llvm-as` が受け付ける `.ll` を `llvm-as`／`llvm-dis` で IR出力処理の形にそろえ、変換・往復・XML の検査を行う（[TESTS.md](TESTS.md) 5 章） |
+| `rev_times.py`、`rev-times.csv` | `xml/` の XML を 1 つずつ逆変換器に通して時間を測り、CSV に書く（[TESTS.md](TESTS.md) 6 章）。`rev-times.csv` は作業環境で測った結果 |
+| `llvmtest/run_suite.py`、`llvmtest/mknorm.py`、`llvmtest/summarize.py`、`llvmtest/check_schema.py`、`llvmtest/spacing.py` | LLVM 18.1.3 のテスト（`llvm/test`）の `.ll` での確認。`llvm-as` が受け付ける `.ll` を `llvm-as`／`llvm-dis` で IR出力処理の形にそろえ、変換・往復・XML の検査を行う。元の `.ll` をそのまま変換する確認（変換できたものが仕様どおりの XML で、同じ IR に戻ること）も行う（[TESTS.md](TESTS.md) 5 章） |
 | `gen_tests/gen.py` | `src_variants/`・`src_features/` などのソースを、さまざまなオプションとターゲットで Clang 18.1.3 に通し、`ll/clang/` に `.ll` を書き出す。`.ll` の名前は、ソースの名前とオプションから付ける（`c_basic_O2_fprofile-generate.ll` など） |
 | `gen_tests/gen_cxx.py` | `src_c++/`・`src_variants/`・`src_features/` の C++ のソースを、1 つの決まったコマンド（`-O3 -march=skylake-avx512 -stdlib=libc++` など）で Clang 18.1.3 に通し、`ll/cxx/` に `.ll` を書き出す |
 | `gen_tests/src_variants/` | `gen.py` が多くのオプションとターゲットの組み合わせでコンパイルする、C / C++ / Objective-C / OpenCL などの基本のソース（11 個） |
@@ -157,8 +162,8 @@ $ python3 xml2llvmir.py out.xml -o back.ll
 | `gen_tests/src_c++/` | `gen_cxx.py` が使う C++ のソース（109 個）。ベクトル化、標準ライブラリ、言語の機能、テンプレート、小さなプログラムを試す |
 | `ll/clang/` | Clang の出力の `.ll` 1,791 個と、それぞれを作ったコマンドの `.cmd` ファイル。作業環境で `gen.py` が作ったもの |
 | `ll/cxx/` | C++ のソースからの `.ll` 114 個と、それぞれを作ったコマンドの `.cmd` ファイル、ベクトル化の報告の `.remarks` ファイル。作業環境で `gen_cxx.py` が作ったもの |
-| `ll/direct/` | 機能ごとのテスト入力の `.ll` 93 個。Clang の出力ではなく、1 つのファイルで 1 つの機能を試すように直接書いたもの。コメント（`t_comments*.ll`）、header の誤った行（`t_header_bad.ll`）、サマリー（`t_summary.ll`）などがある |
-| `xml/clang/`、`xml/direct/`、`xml/cxx/` | `ll/clang/`・`ll/direct/`・`ll/cxx/` の `.ll` を `runconv.py` で変換した XML（1,791 個、88 個、114 個）。変換の例として参照できる。`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll`、`t_no_initializer.ll` はエラーで止まる入力のため、XML は無い |
+| `ll/direct/` | 機能ごとのテスト入力の `.ll` 94 個。Clang の出力ではなく、1 つのファイルで 1 つの機能を試すように直接書いたもの。コメント（`t_comments*.ll`）、header の誤った行（`t_header_bad.ll`）、サマリー（`t_summary.ll`）などがある |
+| `xml/clang/`、`xml/direct/`、`xml/cxx/` | `ll/clang/`・`ll/direct/`・`ll/cxx/` の `.ll` を `runconv.py` で変換した XML（1,791 個、88 個、114 個）。変換の例として参照できる。`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll`、`t_no_initializer.ll`、`t_delimiter.ll` はエラーで止まる入力のため、XML は無い |
 
 `conv_results.json`、`rt_results.json`、`gen_tests/gen_failures.txt` は、スクリプトを実行すると作られる。`xml/` は `runconv.py` を実行すると作り直される。`roundtrip.py` には今は使っていない関数 `regroup` が残っているが、動作には影響しない。使い方は [TESTS.md](TESTS.md) に記す。
 

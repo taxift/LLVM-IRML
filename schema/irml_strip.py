@@ -1,6 +1,6 @@
-"""Remove the <comment> elements (IR comments, 3.1 節) from an LLVM-IRML
+"""Remove the <comment> elements (IR comments, section 3.1) from an LLVM-IRML
 document, keeping any text around them, for checks that look only at the
-structure (the XML Schema and the structural Schematron patterns, 18 章)."""
+structure (the XML Schema and the structural Schematron patterns, chapter 18)."""
 from lxml import etree
 
 

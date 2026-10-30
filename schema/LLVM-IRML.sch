@@ -3,7 +3,7 @@
   LLVM-IRML: ISO Schematron rules (query binding xslt, XPath 1.0).
 
   These check the conditions of LLVM-IRML-spec.md that the XML Schema
-  (LLVM-IRML.xsd, 18 章) cannot state: the order of children, which
+  (LLVM-IRML.xsd, chapter 18) cannot state: the order of children, which
   elements may or must appear together, and references between parts of
   the document (block labels, attribute groups, metadata, named types).
   Every assertion names the section of the specification it comes from.
@@ -24,8 +24,8 @@
   <xsl:key name="gvname" match="define/func_name | declare/func_name | global/name"
            use="."/>
 
-  <!-- Two phases (18.1 節).  "structure" checks the document with its
-       <comment> elements (IR comments, 3.1 節) removed, so that the rules
+  <!-- Two phases (section 18.1).  "structure" checks the document with its
+       <comment> elements (IR comments, section 3.1) removed, so that the rules
        about the order and number of children see only the structure;
        "comments" checks the <comment> elements in the document as it is. -->
   <sch:phase id="structure">
@@ -78,8 +78,8 @@
                        | /LLVM-IRML/declarations | /LLVM-IRML/attribute_groups
                        | /LLVM-IRML/metadata_defs | /LLVM-IRML/uselistorders
                        | /LLVM-IRML/unparsed">
-      <sch:assert test="*">3 章: a section element with no item is not output (&lt;<sch:name/>&gt;).</sch:assert>
-      <sch:assert test="not(preceding-sibling::*[1][name() = name(current())])">3 章: consecutive items of one kind form one section; &lt;<sch:name/>&gt; follows another &lt;<sch:name/>&gt;.</sch:assert>
+      <sch:assert test="*">chapter 3: a section element with no item is not output (&lt;<sch:name/>&gt;).</sch:assert>
+      <sch:assert test="not(preceding-sibling::*[1][name() = name(current())])">chapter 3: consecutive items of one kind form one section; &lt;<sch:name/>&gt; follows another &lt;<sch:name/>&gt;.</sch:assert>
     </sch:rule>
   </sch:pattern>
 
@@ -107,7 +107,7 @@
       <sch:assert test="block">6.2: &lt;define&gt; <sch:value-of select="func_name"/> has at least one &lt;block&gt;.</sch:assert>
     </sch:rule>
     <sch:rule context="declare">
-      <sch:assert test="not(block) and not(uselistorders)">12 章: &lt;declare&gt; <sch:value-of select="func_name"/> has no &lt;block&gt;.</sch:assert>
+      <sch:assert test="not(block) and not(uselistorders)">chapter 12: &lt;declare&gt; <sch:value-of select="func_name"/> has no &lt;block&gt;.</sch:assert>
     </sch:rule>
   </sch:pattern>
 
@@ -116,14 +116,14 @@
          18.1.3 parser, which merges only the groups it finds
          (validateEndOfModule), so this is a warning, not an error. -->
     <sch:rule context="attrs/attribute">
-      <sch:report test="not(key('attrgroup', .))" role="warning">9.3/13 章: attribute group <sch:value-of select="."/> is not defined by an &lt;attribute_group&gt; (LLVM ignores it).</sch:report>
+      <sch:report test="not(key('attrgroup', .))" role="warning">section 9.3, chapter 13: attribute group <sch:value-of select="."/> is not defined by an &lt;attribute_group&gt; (LLVM ignores it).</sch:report>
     </sch:rule>
   </sch:pattern>
 
   <!-- ===================================================== blocks (8) -->
   <sch:pattern id="block">
     <sch:rule context="block">
-      <sch:assert test="label/name or not(preceding-sibling::block)">8 章: only the entry block may have an empty &lt;label/&gt;.</sch:assert>
+      <sch:assert test="label/name or not(preceding-sibling::block)">chapter 8: only the entry block may have an empty &lt;label/&gt;.</sch:assert>
     </sch:rule>
     <!-- References to blocks of the same function.  An entry block without a
          label has an implicit number: the one after the unnamed (numbered)
@@ -137,7 +137,7 @@
                         and string-length(value) &gt; 1
                         and translate(substring(value, 2), '0123456789', '') = '']))"/>
       <sch:assert test="key('block', concat(generate-id($d), '|', normalize-space(.)))
-                        or (not($d/block[1]/label/name) and normalize-space(.) = $entry)">8 章/10.8: &lt;<sch:name/>&gt; <sch:value-of select="."/> names no block of <sch:value-of select="$d/func_name"/>.</sch:assert>
+                        or (not($d/block[1]/label/name) and normalize-space(.) = $entry)">chapter 8, section 10.8: &lt;<sch:name/>&gt; <sch:value-of select="."/> names no block of <sch:value-of select="$d/func_name"/>.</sch:assert>
     </sch:rule>
   </sch:pattern>
 
@@ -223,7 +223,7 @@
       <sch:assert test="key('packed', .)">5.2: <sch:value-of select="."/> is not defined by an &lt;ident_packed_struct&gt;.</sch:assert>
     </sch:rule>
     <sch:rule context="ident_struct | ident_packed_struct">
-      <sch:assert test="count(key('struct', name)) + count(key('packed', name)) = 1">5 章: type <sch:value-of select="name"/> is defined once.</sch:assert>
+      <sch:assert test="count(key('struct', name)) + count(key('packed', name)) = 1">chapter 5: type <sch:value-of select="name"/> is defined once.</sch:assert>
     </sch:rule>
     <sch:rule context="value_info">
       <sch:assert test="parent::array or parent::vector or parent::value_info">11.1: &lt;value_info&gt; appears in &lt;array&gt;, &lt;vector&gt; or &lt;value_info&gt;.</sch:assert>
@@ -233,14 +233,14 @@
   <!-- ===================================================== globals (11) -->
   <sch:pattern id="globals">
     <sch:rule context="global">
-      <sch:assert test="*[1][self::name] and *[2][self::kind]">11 章: &lt;global&gt; starts with &lt;name&gt; and &lt;kind&gt;.</sch:assert>
+      <sch:assert test="*[1][self::name] and *[2][self::kind]">chapter 11: &lt;global&gt; starts with &lt;name&gt; and &lt;kind&gt;.</sch:assert>
       <sch:assert test="count(key('gvname', name)) = 1">Global names are unique: <sch:value-of select="name"/>.</sch:assert>
-      <sch:assert test="count(attrs) = 1 and attrs/following-sibling::*[1][self::metadata]">11 章: &lt;attrs&gt; and &lt;metadata&gt; are output together (<sch:value-of select="name"/>).</sch:assert>
-      <sch:assert test="kind = 'alias' or kind = 'ifunc' or (not(aliasee) and not(resolver))">11 章: only an alias has &lt;aliasee&gt; and only an ifunc has &lt;resolver&gt; (<sch:value-of select="name"/>).</sch:assert>
-      <sch:assert test="kind != 'alias' or aliasee">11 章: an alias has &lt;aliasee&gt; (<sch:value-of select="name"/>).</sch:assert>
-      <sch:assert test="kind != 'ifunc' or resolver">11 章: an ifunc has &lt;resolver&gt; (<sch:value-of select="name"/>).</sch:assert>
+      <sch:assert test="count(attrs) = 1 and attrs/following-sibling::*[1][self::metadata]">chapter 11: &lt;attrs&gt; and &lt;metadata&gt; are output together (<sch:value-of select="name"/>).</sch:assert>
+      <sch:assert test="kind = 'alias' or kind = 'ifunc' or (not(aliasee) and not(resolver))">chapter 11: only an alias has &lt;aliasee&gt; and only an ifunc has &lt;resolver&gt; (<sch:value-of select="name"/>).</sch:assert>
+      <sch:assert test="kind != 'alias' or aliasee">chapter 11: an alias has &lt;aliasee&gt; (<sch:value-of select="name"/>).</sch:assert>
+      <sch:assert test="kind != 'ifunc' or resolver">chapter 11: an ifunc has &lt;resolver&gt; (<sch:value-of select="name"/>).</sch:assert>
       <sch:assert test="(kind != 'global' and kind != 'constant') or external or extern_weak
-                        or .//*[self::value or self::value_info][not(ancestor::metadata) and not(ancestor::attrs)]">11 章: a global variable whose linkage is neither external nor extern_weak has an initializer (<sch:value-of select="name"/>).</sch:assert>
+                        or .//*[self::value or self::value_info][not(ancestor::metadata) and not(ancestor::attrs)]">chapter 11: a global variable whose linkage is neither external nor extern_weak has an initializer (<sch:value-of select="name"/>).</sch:assert>
     </sch:rule>
   </sch:pattern>
 
@@ -286,7 +286,7 @@
   <!-- ================================================== unparsed (14) -->
   <sch:pattern id="unparsed">
     <sch:rule context="unparsed">
-      <sch:report test="true()" role="warning">14 章: part of the input was not mapped: <sch:value-of select="normalize-space(.)"/></sch:report>
+      <sch:report test="true()" role="warning">chapter 14: part of the input was not mapped: <sch:value-of select="normalize-space(.)"/></sch:report>
     </sch:rule>
   </sch:pattern>
 

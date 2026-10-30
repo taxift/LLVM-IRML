@@ -5,7 +5,7 @@ usage: ci_check.py [--llvm-test DIR] [--only STEP ...] [--work DIR]
                    [--llvm-test-list FILE] [--write-expected]
 
 Each step runs one of the test scripts and compares what it reports with
-tests/expected/ (TESTS.md 7 章).  A step is PASS only when every result is
+tests/expected/ (TESTS.md chapter 7).  A step is PASS only when every result is
 the expected one.  For each step the script prints "PASS step" or, after the
 results that differ from the expected ones (up to 50), "FAIL step".  At the
 end it lists every step with PASS or FAIL, then prints PASS and exits with 0
@@ -22,18 +22,28 @@ Steps on the files in tests/ (always run, unless --only is given):
   xmllint     xmllint --schema: every XML without <comment> is valid
   schematron  check_sch.py: the errors and warnings
   neg-tests   neg_tests.py: every mutation is detected
+  exit-codes  llvmir2xml.py and xml2llvmir.py end with each of the exit
+              codes of the spec (section 14.5) in the case that calls for it
   spacing     spacing.py on ll/cxx, with spaces and with tabs: the counts
               of each mode
 
-Steps on llvm/test of LLVM 18.1.3 (only with --llvm-test DIR).  Only the
+Steps on llvm/test of LLVM 18.1.3 (only with --llvm-test DIR).  The
 normalized files are checked: every .ll that llvm-as accepts, passed
-through llvm-as | llvm-dis (the form the IR printer writes, TESTS.md 5 章):
+through llvm-as | llvm-dis (the form the IR printer writes, TESTS.md chapter 5);
+then the files as they are in llvm/test (llvm-orig):
 
   llvm-norm    mknorm.py, then run_suite.py on the normalized files: the
                exit code and the round-trip result of each file
   llvm-schema  check_schema.py: the files with errors
   llvm-spacing spacing.py on every 34th normalized file, with spaces and
                with tabs: the counts
+  llvm-orig    run_suite.py and check_schema.py on every .ll of llvm/test as
+               it is (hand-written IR; TESTS.md section 5.5): the exit code and
+               the round-trip result of each file, and the files whose XML
+               has schema errors.  Besides the comparison with the expected
+               results: for a file llvm-as accepts, exit code 0 means no
+               schema error and the round trip "same", and exit code 2
+               never occurs; no Traceback.
 
 --llvm-test-list FILE checks only the files of llvm/test listed in FILE
 (paths relative to DIR), for a quick try; llvm-spacing is then skipped.
@@ -65,10 +75,31 @@ LLVM_DIS = os.environ.get("IRML_LLVM_DIS") or "llvm-dis"
 PY = sys.executable
 
 BASIC = ["tools", "conv", "roundtrip", "xsd", "xmllint", "schematron",
-         "neg-tests", "spacing"]
-LLVM = ["llvm-norm", "llvm-schema", "llvm-spacing"]
+         "neg-tests", "exit-codes", "spacing"]
+LLVM = ["llvm-norm", "llvm-schema", "llvm-spacing", "llvm-orig"]
 SPACING_STEP = 34          # llvm-spacing uses every 34th normalized file
 NEG_FILE = "xml/clang/c_basic_O2_fprofile-generate.xml"
+# exit-codes: (converter, arguments, expected exit code, what the case is).
+# "MISSING" is a path that does not exist.  The converters' exit codes are
+# the spec's section 14.5 (llvmir2xml.py) and IMPL-xml2llvmir.md section 1.3
+# (xml2llvmir.py).
+EXIT_CASES = [
+    ("llvmir2xml.py", ["ll/direct/t_comments_all.ll"], 0, "converted"),
+    ("llvmir2xml.py", ["ll/direct/t_typed_ptr.ll"], 1, "wrong input IR"),
+    ("llvmir2xml.py", ["ll/direct/t_no_initializer.ll"], 1, "wrong input IR"),
+    ("llvmir2xml.py", ["ll/direct/t_delimiter.ll"], 2, "delimiter in an element (section 3.2)"),
+    ("llvmir2xml.py", ["ll/direct/t_delimiter.ll", "--allow-unparse"], 2,
+     "delimiter in an element, even with --allow-unparse"),
+    ("llvmir2xml.py", ["MISSING"], 2, "input file not found"),
+    ("llvmir2xml.py", ["--no-such-option", "ll/direct/t_comments_all.ll"], 2, "unknown option"),
+    ("llvmir2xml.py", ["ll/direct/t_b15.ll"], 3, "<unparsed> reported, no XML"),
+    ("llvmir2xml.py", ["ll/direct/t_b15.ll", "--allow-unparse"], 0, "<unparsed> written"),
+    ("xml2llvmir.py", ["xml/direct/t_comments_all.xml"], 0, "restored"),
+    ("xml2llvmir.py", ["ll/direct/t_comments_all.ll"], 1, "not an XML file"),
+    ("xml2llvmir.py", ["MISSING"], 2, "input file not found"),
+    ("xml2llvmir.py", ["--no-such-option", "xml/direct/t_comments_all.xml"], 2, "unknown option"),
+    ("xml2llvmir.py", ["xml/direct/t_b15.xml"], 3, "<unparsed> fragments not restored"),
+]
 
 
 def run(cmd, cwd=HERE):
@@ -213,6 +244,22 @@ class Checker:
                         bad.append(f"xmllint exited with {rc}: {err.strip()[-300:]}")
         return bad[:50]
 
+    def exit_codes(self):
+        """Every case of EXIT_CASES ends with its exit code; llvmir2xml.py
+        writes the XML (to stdout) only when it ends with 0, and never
+        writes it when it ends with 1, 2 or 3."""
+        bad = []
+        missing = os.path.join(self.work, "no-such-file")
+        for tool, args, want, what in EXIT_CASES:
+            argv = [missing if a == "MISSING" else a for a in args]
+            rc, out, err = run([PY, os.path.join(ROOT, tool), *argv])
+            if rc != want:
+                bad.append(f"{tool} {' '.join(args)}: exit code {rc}, expected {want} ({what})")
+            if tool == "llvmir2xml.py" and (rc == 0) != out.startswith("<?xml"):
+                bad.append(f"{tool} {' '.join(args)}: XML {'written' if out else 'not written'} "
+                           f"with exit code {rc}")
+        return bad
+
     @staticmethod
     def sch_lines(out):
         """The 'N error: ...' and 'N warning: ...' lines of check_sch.py."""
@@ -316,7 +363,7 @@ class Checker:
         with open(self.args.llvm_test_list) as fh:
             return [l.strip() for l in fh if l.strip()]
 
-    def suite(self, name, test_dir, subset):
+    def suite(self, name, test_dir, subset, extra=()):
         out_dir = os.path.join(self.work, name)
         # run_suite.py skips the files already in results.jsonl (so that a
         # run that stopped can be resumed); a check must convert every file
@@ -325,7 +372,13 @@ class Checker:
         if os.path.isdir(out_dir):
             shutil.rmtree(out_dir)
         cmd = [PY, os.path.join(HERE, "llvmtest", "run_suite.py"), out_dir,
-               "--test-dir", test_dir, "--llvm-as", LLVM_AS, "--llvm-dis", LLVM_DIS]
+               "--test-dir", test_dir, "--llvm-as", LLVM_AS, "--llvm-dis", LLVM_DIS,
+               *extra]
+        # llvm-as 18.1.3 is fixed: whether it accepts a file is taken from
+        # the recorded results when they exist (run_suite.py --as-ok).
+        expected = os.path.join(EXPECTED, "llvm_test.json.gz")
+        if os.path.exists(expected) and name in load("llvm_test.json.gz"):
+            cmd += ["--as-ok", expected, name]
         if subset is not None:
             lst = os.path.join(self.work, name + "_list.txt")
             with open(lst, "w") as fh:
@@ -350,9 +403,18 @@ class Checker:
             want = {k: v for k, v in want.items() if k in keep}
         return want
 
-    def llvm_norm(self):
-        subset = self.llvm_list()
+    def make_norm(self, subset):
+        """mknorm.py into <work>/norm-ll, unless --keep-norm and it is there
+        from an earlier run (it depends only on llvm/test and llvm-as, not
+        on the converter).  Returns the problems."""
         norm_ll = os.path.join(self.work, "norm-ll")
+        stamp = os.path.join(norm_ll, "mknorm.done")
+        if self.args.keep_norm and os.path.exists(stamp):
+            with open(stamp) as fh:
+                print(f"   norm-ll kept from an earlier run ({fh.read().strip()})")
+            return []
+        if os.path.isdir(norm_ll):
+            shutil.rmtree(norm_ll)
         cmd = [PY, os.path.join(HERE, "llvmtest", "mknorm.py"), "--test-dir",
                self.args.llvm_test, "--out", norm_ll,
                "--llvm-as", LLVM_AS, "--llvm-dis", LLVM_DIS]
@@ -365,6 +427,16 @@ class Checker:
         m = re.match(r"(\d+) of (\d+) valid file", out)
         if rc or not m or m.group(1) != m.group(2):
             return [f"mknorm.py exited with {rc}: {out.strip()} {err.strip()[-300:]}"]
+        with open(stamp, "w") as fh:
+            fh.write(out.strip().splitlines()[0] + "\n")
+        return []
+
+    def llvm_norm(self):
+        subset = self.llvm_list()
+        norm_ll = os.path.join(self.work, "norm-ll")
+        bad = self.make_norm(subset)
+        if bad:
+            return bad
         written = sorted(os.path.relpath(os.path.join(d, f), norm_ll)
                          for d, _, fs in os.walk(norm_ll) for f in fs if f.endswith(".ll"))
         got, bad = self.suite("norm", norm_ll, written if subset is not None else None)
@@ -404,6 +476,46 @@ class Checker:
             for f in sorted(set(v) - set(want)):
                 bad.append(f"{k}: {f} has an error, not expected")
         return bad[:50]
+
+    def llvm_orig(self):
+        """The .ll files of llvm/test as they are (section 5.4)."""
+        subset = self.llvm_list()
+        got, bad = self.suite("orig", self.args.llvm_test, subset)
+        if got is None:
+            return bad
+        out_dir = os.path.join(self.work, "orig")
+        rc, out, err = run([PY, os.path.join(HERE, "llvmtest", "check_schema.py"), out_dir])
+        if rc:
+            return bad + [f"check_schema.py orig exited with {rc}: {err.strip()[-300:]}"]
+        schema_bad = {}
+        for kind in ("xsd", "sch"):
+            with open(os.path.join(out_dir, f"{kind}_bad.json")) as fh:
+                schema_bad[kind] = sorted(r["file"] for r in json.load(fh))
+        # The criteria that hold whatever the expected results are.
+        for f, (as_ok, rc, rt) in sorted(got.items()):
+            if as_ok and rc == 0 and rt != "same":
+                bad.append(f"{f}: valid IR converted, but the round trip is {rt}")
+            if as_ok and rc == 2:
+                bad.append(f"{f}: valid IR, but exit code 2")
+            if as_ok and rc == 0 and (f in schema_bad["xsd"] or f in schema_bad["sch"]):
+                bad.append(f"{f}: valid IR converted, but the XML has a schema error")
+        if self.write:
+            self.new["llvm_test.json.gz:orig"] = got
+            for kind in ("xsd", "sch"):
+                self.new[f"llvm_test.json.gz:orig_{kind}_bad"] = schema_bad[kind]
+            return bad
+        bad += compare(self.expected_llvm("orig", subset), got, "llvm/test")[:50]
+        exp = load("llvm_test.json.gz")
+        for kind in ("xsd", "sch"):
+            want = exp[f"orig_{kind}_bad"]
+            if subset is not None:
+                keep = set(subset)
+                want = [f for f in want if f in keep]
+            for f in sorted(set(want) - set(schema_bad[kind])):
+                bad.append(f"orig_{kind}_bad: {f} expected, but has no error")
+            for f in sorted(set(schema_bad[kind]) - set(want)):
+                bad.append(f"orig_{kind}_bad: {f} has an error, not expected")
+        return bad[:60]
 
     def llvm_spacing(self):
         norm_ll = os.path.join(self.work, "norm-ll")
@@ -478,6 +590,9 @@ def main() -> int:
                          "results of an earlier run there are removed, not reused")
     ap.add_argument("--write-expected", action="store_true",
                     help="write the results to tests/expected/ instead of checking them")
+    ap.add_argument("--keep-norm", action="store_true",
+                    help="reuse the normalized llvm/test (<work>/norm-ll) of an earlier "
+                         "run with the same --work (it does not depend on the converter)")
     args = ap.parse_args()
     if args.llvm_test:
         args.llvm_test = os.path.abspath(args.llvm_test)

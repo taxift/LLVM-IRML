@@ -12,27 +12,29 @@ Usage
 As a library
 ------------
     from llvmir2xml import irml_parse_module, xml_to_string
-    root = irml_parse_module(open("input.ll").read())
+    root = irml_parse_module(open("input.ll"))     # any iterable of lines
     print(xml_to_string(root))
 
-Schema conventions
-------------------
-* The opcode is the element name; operands are child elements, not attributes.
-* <type> always holds the type token written immediately after the opcode
-  (result type for load/call, value type for store, source type for casts).
+The .ll is read once, from the top, one statement at a time; the elements
+are made as the statements are read (IMPL-llvmir2xml.md, chapter 2).
+
+Schema conventions (LLVM-IRML-spec.md)
+--------------------------------------
+* The opcode is the element name; operands are child elements, not
+  attributes (chapter 10).
 * Valueless keywords become empty elements: <noundef/>, <nsw/>, <dso_local/>.
-* Named types are resolved: %class.bm2 = type { [512 x double] } contributes
-  <class><bm2/><type><double/></type></class>, and an `alloca %class.bm2`
-  reports <len>512</len>.
-* Basic-block boundaries appear as <label> markers inside <body>, so a
-  single-block function's body is a flat instruction list.
+* A named type is kept as written, <structure><type>%name</type></structure>
+  (or <packed_structure>); its definition is a top-level <ident_struct> /
+  <ident_packed_struct> (chapters 5 and 7).
+* A function is <define> with one <block><label/><body>...</body></block>
+  per basic block (chapter 8).
 """
 
 from __future__ import annotations
 
 import argparse
-import re
 import sys
+from itertools import islice
 
 from lxml import etree
 
@@ -43,26 +45,82 @@ from lxml import etree
 OPEN_BRACKETS = "([{<"
 CLOSE_BRACKETS = ")]}>"
 
-PRIMITIVE_TYPE_RE = re.compile(
-    r"(?:void|i\d+|half|bfloat|float|double|fp128|x86_fp80|x86_mmx|x86_amx|"
-    r"ppc_fp128|label|metadata|token|ptr|opaque)\b"
-)
+# The characters of the words of the IR (LLLexer): a name after its `%`
+# `@` `!` `$` `^` prefix, an identifier, the lower-case letters.
+_NAME_CHARS = "-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.$"
+_NAME_CHARS_DEL = str.maketrans("", "", _NAME_CHARS)
+_IDENT_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+_LOWER_CHARS = "abcdefghijklmnopqrstuvwxyz_"
+_LOWER_WORD_CHARS = "abcdefghijklmnopqrstuvwxyz_0123456789"
+_DIGITS = "0123456789"
 
-LOCAL_RE = r'(?:%[-a-zA-Z0-9_.$]+|%"[^"]*")'
-GLOBAL_RE = r'(?:@[-a-zA-Z0-9_.$]+|@"[^"]*")'
-META_RE = r'(?:![-a-zA-Z0-9_.$]+|!"[^"]*")'
-# The same three, compiled once for the places that match them most often.
-LOCAL_PAT = re.compile(LOCAL_RE)
-GLOBAL_DEF_RE = re.compile(rf"\s*({GLOBAL_RE})\s*=")
-IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-LOWER_WORD_RE = re.compile(r"([a-z_][a-z_0-9]*)")
-TARGET_TYPE_RE = re.compile(r"target\s*\(")
-EMPTY_ARRAY_RE = re.compile(r"\[\s*\]")
-EMPTY_STRUCT_RE = re.compile(r"<?\{\s*\}>?")
-SPLAT_RE = re.compile(r"splat\s*\((.*)\)$", re.S)
-CONSTEXPR_OP_RE = re.compile(r"([a-z]+)(?![-A-Za-z0-9_.$])")
-MD_STORAGE_WORD_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*(?=!)")
-MD_NODE_START_RE = re.compile(r"!([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+
+def word_at(s: str, i: int, chars: str = _IDENT_CHARS) -> str:
+    """The run of `chars` that starts at s[i] ('' when s[i] is not one)."""
+    rest = s[i:] if i else s
+    return rest[:len(rest) - len(rest.lstrip(chars))]
+
+
+_WORD_CHARS = "-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_."
+
+
+def keyword_at(s: str, i: int = 0) -> str:
+    """The keyword (`[A-Za-z_][-A-Za-z0-9_.]*`: a letter or `_`, then
+    letters, digits, `-` `_` `.`) at s[i], or ''."""
+    w = word_at(s, i, _WORD_CHARS)
+    return w if w[:1].isalpha() or w[:1] == "_" else ""
+
+
+def token_end(t: str, i: int) -> int:
+    """The end of the token at t[i]: up to white space or one of `, { } (
+    ) [ ]`."""
+    n = len(t)
+    j = i
+    while j < n and not t[j].isspace() and t[j] not in ",{}()[]":
+        j += 1
+    return j
+
+
+def digits_after(t: str, j: int, space: bool) -> "tuple[str, int] | None":
+    """Decimal digits at t[j] after white space (at least one character of
+    it when `space`): (digits, end index), or None."""
+    k = _skip_ws(t, j)
+    if space and k == j:
+        return None
+    digits = word_at(t, k, _DIGITS)
+    return (digits, k + len(digits)) if digits else None
+
+
+def ident_at(s: str, i: int = 0) -> str:
+    """The identifier (`[A-Za-z_][A-Za-z0-9_]*`) at s[i], or ''."""
+    w = word_at(s, i)
+    return "" if w[:1].isdigit() else w
+
+
+def name_end(s: str, i: int, chars: str = _NAME_CHARS) -> int:
+    """`s[i]` is a name prefix (`%` `@` `!` `$` `^`): the index just past the
+    name that follows it (quoted `"..."`, or a run of `chars`), or -1 when
+    no name follows."""
+    if s[i + 1:i + 2] == '"':
+        j = s.find('"', i + 2)
+        return -1 if j < 0 else j + 1
+    rest = s[i + 1:]
+    k = len(rest) - len(rest.lstrip(chars))
+    return i + 1 + k if k else -1
+
+
+def global_def(line: str) -> "tuple[str, str] | None":
+    """`@name = rest` (white space allowed around) -> (`@name`, rest)."""
+    i = _skip_ws(line, 0)
+    if line[i:i + 1] != "@":
+        return None
+    j = name_end(line, i)
+    if j < 0:
+        return None
+    k = _skip_ws(line, j)
+    if line[k:k + 1] != "=":
+        return None
+    return line[i:j], line[k + 1:]
 
 CALL_PREFIXES = {"tail", "musttail", "notail"}
 
@@ -157,119 +215,110 @@ ATTRS_CARRIERS = {"call", "invoke", "callbr"}
 def skip_string(s: str, i: int) -> int:
     # LLLexer::ReadString: a string ends at the first '"'; a backslash
     # does not escape it (escapes are \\ and \XX, decoded afterwards).
-    i += 1
-    while i < len(s):
-        if s[i] == '"':
-            return i + 1
-        i += 1
-    return i
+    j = s.find('"', i + 1)
+    return len(s) if j < 0 else j + 1
+
+
+# The scanning helpers below look for a character or word outside string
+# literals and brackets.  They work on the text with its string contents
+# masked (_mask_strings; the positions do not change), find the next
+# occurrence with str.find, and keep the bracket depth with str.count over
+# the text in between (_depth_change) -- no character loop in Python.
+
+def _has_bracket(m: str) -> bool:
+    return ("(" in m or ")" in m or "[" in m or "]" in m or "{" in m
+            or "}" in m or "<" in m or ">" in m)
+
+
+def _depth_change(m: str, a: int, b: int) -> int:
+    """Openings minus closings of the four kinds of bracket in m[a:b]."""
+    count = m.count
+    return (count("(", a, b) + count("[", a, b) + count("{", a, b) + count("<", a, b)
+            - count(")", a, b) - count("]", a, b) - count("}", a, b) - count(">", a, b))
+
+
+def _top_level(m: str, target: str, start: int = 0):
+    """The indices of `target` in `m` (its strings masked) that are outside
+    brackets, in order."""
+    nested = _has_bracket(m)
+    depth = 0
+    pos = start
+    find = m.find
+    while True:
+        j = find(target, pos)
+        if j < 0:
+            return
+        if nested:
+            depth += _depth_change(m, pos, j)
+        if depth == 0:
+            yield j
+        pos = j + len(target)
 
 
 def strip_comment(line: str) -> tuple[str, str]:
     """Split a line into (code, comment) honouring string literals."""
     if ";" not in line:
         return line, ""
-    if '"' not in line:
-        i = line.index(";")
-        return line[:i], line[i + 1:]
-    i = 0
-    while i < len(line):
-        c = line[i]
-        if c == '"':
-            i = skip_string(line, i)
-            continue
-        if c == ";":
+    pos = 0
+    while True:
+        i = line.find(";", pos)
+        if i < 0:
+            return line, ""
+        q = line.find('"', pos, i)
+        if q < 0:
             return line[:i], line[i + 1:]
-        i += 1
-    return line, ""
+        pos = skip_string(line, q)     # the `;` is after a string: look again
 
 
 def match_bracket(s: str, i: int) -> int:
+    """Index just past the bracket that closes the one at `s[i]`, or
+    len(s) when it is not closed."""
     opener = s[i]
     closer = CLOSE_BRACKETS[OPEN_BRACKETS.index(opener)]
+    m = _mask_strings(s) if '"' in s else s
     depth = 0
-    while i < len(s):
-        c = s[i]
-        if c == '"':
-            i = skip_string(s, i)
-            continue
-        if c == opener:
-            depth += 1
-        elif c == closer:
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        i += 1
-    return i
+    pos = i
+    while True:
+        j = m.find(closer, pos)
+        if j < 0:
+            return len(s)
+        depth += m.count(opener, pos, j) - 1
+        if depth == 0:
+            return j + 1
+        pos = j + 1
 
 
 def split_top_level(s: str, sep: str = ",") -> list[str]:
+    """`s` split at the `sep` outside brackets and strings, each part
+    stripped; [] for a blank `s`.  `sep` is not white space (the string
+    contents are masked with spaces)."""
+    if '"' not in s and not _has_bracket(s):
+        parts = [p.strip() for p in s.split(sep)]
+        return [] if len(parts) == 1 and not parts[0] else parts
+    m = _mask_strings(s) if '"' in s else s
     parts: list[str] = []
-    buf: list[str] = []
-    depth = 0
-    i = 0
-    while i < len(s):
-        c = s[i]
-        if c == '"':
-            j = skip_string(s, i)
-            buf.append(s[i:j])
-            i = j
-            continue
-        if c in OPEN_BRACKETS:
-            depth += 1
-        elif c in CLOSE_BRACKETS:
-            depth -= 1
-        if c == sep and depth == 0:
-            parts.append("".join(buf).strip())
-            buf = []
-        else:
-            buf.append(c)
-        i += 1
-    tail = "".join(buf).strip()
+    start = 0
+    for i in _top_level(m, sep):
+        parts.append(s[start:i].strip())
+        start = i + len(sep)
+    tail = s[start:].strip()
     if tail or parts:
         parts.append(tail)
     return parts
 
 
-def top_level_paren_spans(s: str) -> list[tuple[int, int]]:
-    """(start, end) of every `( ... )` group not nested in `[ ]` or `{ }`.
-
-    Operand bundles `[ "tag"(...) ]` and aggregate constants contain their
-    own parentheses; those must not be mistaken for a call's argument list.
-    """
-    spans = []
-    i = 0
-    while i < len(s):
-        c = s[i]
-        if c == '"':
-            i = skip_string(s, i)
-            continue
-        if c in "[{":
-            i = match_bracket(s, i)
-            continue
-        if c == "(":
-            j = match_bracket(s, i)
-            spans.append((i, j))
-            i = j
-            continue
-        i += 1
-    return spans
 
 
 def bracket_delta(code: str) -> int:
-    depth = 0
-    i = 0
-    while i < len(code):
-        c = code[i]
-        if c == '"':
-            i = skip_string(code, i)
-            continue
-        if c in "([{":
-            depth += 1
-        elif c in ")]}":
-            depth -= 1
-        i += 1
-    return depth
+    """Openings minus closings of `()`, `[]` and `{}` outside strings (`<`
+    `>` not counted: they also occur in comparisons' names of vectors)."""
+    if ("(" not in code and ")" not in code and "[" not in code and "]" not in code
+            and "{" not in code and "}" not in code and '"' not in code):
+        return 0
+    if '"' in code:
+        code = _mask_strings(code)
+    return (code.count("(") + code.count("[") + code.count("{")
+            - code.count(")") - code.count("]") - code.count("}"))
 
 
 def _is_name_char(c: str) -> bool:
@@ -280,27 +329,17 @@ def _is_name_char(c: str) -> bool:
 def find_top_level_word(s: str, word: str) -> int:
     """Index of the last `word` standing alone outside brackets and strings,
     or -1."""
+    if word not in s:
+        return -1
     found = -1
-    depth = 0
-    i = 0
     n = len(word)
-    while i < len(s):
-        c = s[i]
-        if c == '"':
-            i = skip_string(s, i)
-            continue
-        if c in OPEN_BRACKETS:
-            depth += 1
-        elif c in CLOSE_BRACKETS:
-            depth -= 1
-        elif (depth == 0 and s.startswith(word, i)
-              # A whole token: the lexer ends a word at a character that
-              # cannot be in it, so `)to i64` holds the word `to` too.
-              and (i == 0 or not (_is_name_char(s[i - 1])
-                                  or s[i - 1] in '%@!#^"'))
-              and (i + n == len(s) or not _is_name_char(s[i + n]))):
+    m = _mask_strings(s) if '"' in s else s
+    for i in _top_level(m, word):
+        # A whole token: the lexer ends a word at a character that cannot
+        # be in it, so `)to i64` holds the word `to` too.
+        if ((i == 0 or not (_is_name_char(s[i - 1]) or s[i - 1] in '%@!#^"'))
+                and (i + n == len(s) or not _is_name_char(s[i + n]))):
             found = i
-        i += 1
     return found
 
 
@@ -317,18 +356,28 @@ def read_type(s: str, i: int = 0) -> tuple[str | None, int]:
     if c in "{[<":
         i = match_bracket(s, i)
     elif c == "%":
-        m = LOCAL_PAT.match(s, i)
-        if not m:
-            return None, start
-        i = m.end()
-    elif TARGET_TYPE_RE.match(s, i):
+        # `%name` or `%"..."`
+        if s[i + 1:i + 2] == '"':
+            j = s.find('"', i + 2)
+            if j < 0:
+                return None, start
+            i = j + 1
+        else:
+            rest = s[i + 1:]
+            k = len(rest) - len(rest.lstrip(_NAME_CHARS))
+            if k == 0:
+                return None, start
+            i += 1 + k
+    elif s.startswith("target", i) and s[_skip_ws(s, i + 6):][:1] == "(":
         # Target extension type: `target("name", <types>, <ints>)`
         i = match_bracket(s, s.index("(", i))
     else:
-        m = PRIMITIVE_TYPE_RE.match(s, i)
-        if not m:
+        # A primitive type word (the word at `i` as a whole)
+        rest = s[i:]
+        word = rest[:len(rest) - len(rest.lstrip(_IDENT_CHARS))]
+        if not word or not is_primitive(word):
             return None, start
-        i = m.end()
+        i += len(word)
 
     while True:
         j = i
@@ -367,8 +416,60 @@ def read_type(s: str, i: int = 0) -> tuple[str | None, int]:
 
 
 STRING_ATTR = "string_attr"
-STRING_ATTR_RE = re.compile(
-    r'^"([^"]*)"(?:\s*=\s*"([^"]*)")?')
+
+
+def string_attr_tail(text: str) -> "tuple[str, str | None, int] | None":
+    """`"key"` or `"key"="value"` at the end of `text`, after white space:
+    (key, value or None, the index where it starts), or None."""
+    r = text.rstrip()
+    if r[-1:] != '"':
+        return None
+    q = r.rfind('"', 0, len(r) - 1)
+    if q < 0:
+        return None
+    key, value, start = r[q + 1:-1], None, q
+    before = r[:q].rstrip()
+    if before.endswith("="):
+        quoted = before[:-1].rstrip()
+        q2 = quoted.rfind('"', 0, len(quoted) - 1) if quoted[-1:] == '"' else -1
+        if q2 >= 0:
+            key, value, start = quoted[q2 + 1:-1], r[q + 1:-1], q2
+    if start == 0 or not text[start - 1].isspace():
+        return None
+    return key, value, start
+
+
+def md_node_opens(value: str) -> bool:
+    """`!{`, `!(`, `!DIExpression(`, ...: a metadata node written in place
+    begins so (`!` and an optional name of letters and digits, then `{` or
+    `(`)."""
+    name = word_at(value, 1, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") \
+        if value[:1] == "!" else None
+    if name is None or (name and not name[0].isalpha()):
+        return False
+    return value[1 + len(name):2 + len(name)] in ("{", "(")
+
+
+def string_attr_at(text: str, i: int = 0) -> "tuple[str, str | None, int] | None":
+    """`"key"` or `"key"="value"` at text[i] (white space allowed around
+    `=`): (key, value or None, the end index), or None."""
+    if i:
+        found = string_attr_at(text[i:])
+        return None if found is None else (found[0], found[1], i + found[2])
+    if text[:1] != '"':
+        return None
+    j = text.find('"', 1)
+    if j < 0:
+        return None
+    key, end, value = text[1:j], j + 1, None
+    rest = text[end:].lstrip()
+    if rest[:1] == "=":
+        quoted = rest[1:].lstrip()
+        k = quoted.find('"', 1) if quoted[:1] == '"' else -1
+        if k >= 0:
+            value = quoted[1:k]
+            end = len(text) - len(quoted) + k + 1
+    return key, value, end
 
 
 def strip_param_attributes(text: str) -> tuple[list[tuple[str, object]], str]:
@@ -380,29 +481,38 @@ def strip_param_attributes(text: str) -> tuple[list[tuple[str, object]], str]:
     """
     attrs: list[tuple[str, object]] = []
     text = text.strip()
+    if text and text[0] in "%@-0123456789<[{":
+        # A value (name, number, aggregate): no attribute before it, since
+        # attributes are lower-case words or quoted strings.
+        return attrs, text
     while True:
-        m = STRING_ATTR_RE.match(text)
-        if m:
-            attrs.append((STRING_ATTR, (m.group(1), m.group(2))))
-            text = text[m.end():].lstrip()
-            continue
-        m = LOWER_WORD_RE.match(text)
-        if not m or m.group(1) not in PARAM_ATTR_KEYWORDS:
+        if text[:1] == '"':
+            found = string_attr_at(text)
+            if found:
+                key, value, end = found
+                attrs.append((STRING_ATTR, (key, value)))
+                text = text[end:].lstrip()
+                continue
+        # The leading lower-case word (`[a-z_][a-z_0-9]*`).
+        word = text[:len(text) - len(text.lstrip(_LOWER_WORD_CHARS))]
+        if not word or word[0].isdigit() or word not in PARAM_ATTR_KEYWORDS:
             break
-        word = m.group(1)
-        rest = text[m.end():]
+        rest = text[len(word):]
         lead = len(rest) - len(rest.lstrip())
         if rest.lstrip().startswith("("):
             j = match_bracket(rest, lead)
             attrs.append((word, rest[lead + 1:j - 1].strip()))
             text = rest[j:].lstrip()
             continue
-        m2 = re.match(r"^\s+(\d+)", rest)
         if word in ("align", "alignstack", "dereferenceable",
-                    "dereferenceable_or_null") and m2:
-            attrs.append((word, m2.group(1)))
-            text = rest[m2.end():].lstrip()
-            continue
+                    "dereferenceable_or_null") and lead:
+            # `align N`: the number right after the white space
+            after = rest[lead:]
+            number = after[:len(after) - len(after.lstrip("0123456789"))]
+            if number:
+                attrs.append((word, number))
+                text = after[len(number):].lstrip()
+                continue
         attrs.append((word, ""))
         text = rest.lstrip()
     return attrs, text
@@ -414,18 +524,61 @@ def strip_param_attributes(text: str) -> tuple[list[tuple[str, object]], str]:
 
 # An element count is an unsigned integer literal: decimal, or hexadecimal
 # written `u0x...` (LangRef "Integer constants"; parseArrayVectorType).  It is
-# kept as written (14.6 節).
-LEN_LITERAL = r"(?:\d+|u0x[0-9A-Fa-f]+)"
-ARRAY_RE = re.compile(r"^[\[<]\s*(" + LEN_LITERAL + r")\s*x\s*(.*?)\s*[\]>]$", re.S)
-ARRAY_ONLY_RE = re.compile(r"^\[\s*(" + LEN_LITERAL + r")\s*x\s*(.*?)\s*\]$", re.S)
-VECTOR_RE = re.compile(
-    r"^<\s*(?P<vscale>vscale\s+x\s+)?(?P<len>" + LEN_LITERAL
-    + r")\s*x\s*(?P<elem>.*?)\s*>$", re.S)
+# kept as written (section 14.6).
+_HEX_CHARS = "0123456789abcdefABCDEF"
+
+
+def len_literal_at(s: str) -> str:
+    """The element count at the start of `s`: decimal digits or `u0x`
+    and hexadecimal digits; '' when there is none."""
+    if s.startswith("u0x"):
+        digits = word_at(s, 3, _HEX_CHARS)
+        return "u0x" + digits if digits else ""
+    return word_at(s, 0, _DIGITS)
+
+
+def array_type(t: str) -> "tuple[str, str] | None":
+    """`[N x T]` -> (N as written, T); None for any other text."""
+    if t[:1] != "[" or not t.endswith("]"):
+        return None
+    inner = t[1:-1].strip()
+    n = len_literal_at(inner)
+    rest = inner[len(n):].lstrip()
+    if not n or rest[:1] != "x":
+        return None
+    return n, rest[1:].strip()
+
+
+def vector_type(t: str) -> "tuple[bool, str, str] | None":
+    """`<N x T>` or `<vscale x N x T>` -> (scalable?, N as written, T);
+    None for any other text."""
+    if t[:1] != "<" or not t.endswith(">"):
+        return None
+    inner = t[1:-1].strip()
+    vscale = False
+    if inner.startswith("vscale") and inner[6:7].isspace():
+        rest = inner[6:].lstrip()
+        if rest[:1] == "x" and rest[1:2].isspace():
+            vscale = True
+            inner = rest[1:].lstrip()
+    n = len_literal_at(inner)
+    rest = inner[len(n):].lstrip()
+    if not n or rest[:1] != "x":
+        return None
+    return vscale, n, rest[1:].strip()
 
 
 # An integer literal: decimal, or hexadecimal `u0x...` / `s0x...`
 # (LangRef "Integer constants").
-INT_LITERAL_RE = re.compile(r"[-+]?\d+|[us]0x[0-9A-Fa-f]+")
+
+
+def is_int_literal(s: str) -> bool:
+    """An integer literal: decimal with an optional sign, or hexadecimal
+    `u0x...` / `s0x...` (LangRef "Integer constants")."""
+    if s[:1] in "us" and s[1:3] == "0x":
+        return len(s) > 3 and not s[3:].strip(_HEX_CHARS)
+    return s.removeprefix("-").removeprefix("+").isdecimal() if s[:1] in "-+" \
+        else s.isdecimal()
 
 
 class WrittenInt(int):
@@ -460,14 +613,55 @@ class TypeTable:
 
     def __init__(self) -> None:
         self.defs: dict[str, str] = {}
+        # The .ll is read once, from the top (chapter 3), so a named type may be
+        # used before its definition.  Until the definition comes, a use is
+        # made as if the type were not packed and recorded here; the
+        # definition then retags it (`add`), and checks that need the
+        # definition (struct initializers, chapter 11) wait in `checks`.
+        self.pending: dict[str, list[etree._Element]] = {}
+        self.checks: dict[str, list] = {}
 
     def add(self, name: str, definition: str) -> None:
-        self.defs[name.strip()] = definition.strip()
+        name, definition = name.strip(), definition.strip()
+        self.defs[name] = definition
+        if definition.startswith("<{"):
+            for node in self.pending.pop(name, ()):
+                node.tag = "packed_structure"
+        else:
+            self.pending.pop(name, None)
+        for check in self.checks.pop(name, ()):
+            check()
 
     def is_packed(self, name: str) -> bool:
         """True if `name` is defined as a packed struct `<{ ... }>`."""
         body = self.defs.get((name or "").strip())
         return body is not None and body.startswith("<{")
+
+    def structure(self, parent: etree._Element, name: str) -> etree._Element:
+        """`<structure>` or `<packed_structure>` for a use of the named
+        type `name` (retagged by `add` when the definition comes later)."""
+        name = name.strip()
+        body = self.defs.get(name)
+        node = etree.SubElement(parent, "packed_structure"
+                                if body is not None and body.startswith("<{")
+                                else "structure")
+        if body is None:
+            self.pending.setdefault(name, []).append(node)
+        return node
+
+    def when_defined(self, name: str, check) -> None:
+        """Run `check()` now if `name` is defined, else when it is; a check
+        still waiting at the end of the module is run by `finish`."""
+        name = name.strip()
+        if name in self.defs:
+            check()
+        else:
+            self.checks.setdefault(name, []).append(check)
+
+    def finish(self) -> None:
+        for checks in self.checks.values():
+            for check in checks:
+                check()
 
     def peel(self, type_text: str | None) -> tuple[list[int], str]:
         """Strip array dimensions down to the core type.
@@ -480,10 +674,10 @@ class TypeTable:
         t = (type_text or "").strip()
         dims: list[int] = []
         for _ in range(64):
-            m = ARRAY_ONLY_RE.match(t)
-            if m:
-                dims.append(WrittenInt(m.group(1)))
-                t = m.group(2).strip()
+            found = array_type(t) if t[:1] == "[" else None
+            if found:
+                dims.append(WrittenInt(found[0]))
+                t = found[1]
                 continue
             break
         return dims, t
@@ -500,41 +694,47 @@ class TypeTable:
         for _ in range(64):
             # Only array dimensions `[N x T]` are peeled.  Vectors, structs
             # and named types are element types, as in peel() (7.1).
-            m = ARRAY_ONLY_RE.match(t)
-            if m:
-                inner = m.group(2).strip()
-                steps.append((WrittenInt(m.group(1)), inner))
-                t = inner
+            found = array_type(t) if t[:1] == "[" else None
+            if found:
+                steps.append((WrittenInt(found[0]), found[1]))
+                t = found[1]
                 continue
             break
         return steps, t
-
-
 
 
 # ---------------------------------------------------------------------------
 # XML helpers
 # ---------------------------------------------------------------------------
 
-TAG_SAFE_RE = re.compile(r"[^A-Za-z0-9_.\-]")
+_TAG_SAFE = _NAME_CHARS.replace("$", "")      # letters, digits, `_` `.` `-`
+
+
+_TAGS: dict[str, str] = {}   # sanitize_tag results (a few hundred names)
 
 
 def sanitize_tag(name: str) -> str:
-    tag = TAG_SAFE_RE.sub("_", name.strip())
-    if not tag or not (tag[0].isascii() and (tag[0].isalpha() or tag[0] == "_")):
-        tag = "_" + tag
+    tag = _TAGS.get(name)
+    if tag is None:
+        tag = "".join(c if c in _TAG_SAFE and c.isascii() else "_" for c in name.strip())
+        if not tag or not (tag[0].isascii() and (tag[0].isalpha() or tag[0] == "_")):
+            tag = "_" + tag
+        if len(_TAGS) < 10000:    # the names come from the input too
+            _TAGS[name] = tag
     return tag
 
 
 def el(parent: etree._Element, tag: str, text=None) -> etree._Element:
-    node = etree.SubElement(parent, sanitize_tag(tag))
-    if text is not None and str(text) != "":
-        node.text = str(text)
+    node = etree.SubElement(parent, _TAGS.get(tag) or sanitize_tag(tag))
+    if text is not None:
+        text = str(text)
+        if text:
+            node.text = text
     return node
 
 
 # ---------------------------------------------------------------------------
-# attributes whose argument is decomposed (6.3 節、6.4 節、13 章)
+# attributes whose argument is decomposed (sections 6.3, 6.4, chapter 13)
 # ---------------------------------------------------------------------------
 
 # Attributes that take one type (`byval(<ty>)`; Attributes.td TypeAttr,
@@ -560,7 +760,7 @@ _TABLE: "TypeTable | None" = None
 
 def _uint(text: str, what: str) -> str:
     t = text.strip()
-    if not re.fullmatch(r"\d+", t):
+    if not t.isdecimal():
         raise IRMLError(f"{what}: expected an unsigned integer, got {t!r}")
     return str(int(t))
 
@@ -577,8 +777,8 @@ def attr_element(name: str, content: str | None,
         node.text = c or None
         return node
     if name in TYPE_ATTRS:
-        # 7.10 節: the type in a <type> inside the element.  A function type
-        # (`elementtype(void ())`) is a <function>, as for an alias (11 章).
+        # section 7.10: the type in a <type> inside the element.  A function type
+        # (`elementtype(void ())`) is a <function>, as for an alias (chapter 11).
         tbl = table or _TABLE or TypeTable()
         ret, pos = read_type(c)
         rest = c[pos:].strip() if ret else ""
@@ -592,18 +792,21 @@ def attr_element(name: str, content: str | None,
         modes = {"default": "none", "argmem": "none", "inaccessiblemem": "none"}
         seen_loc = False
         for item in split_top_level(c):
-            item = item.strip()
-            m = re.fullmatch(r"(?:(argmem|inaccessiblemem)\s*:\s*)?(\w+)", item)
-            if not m or m.group(2) not in MOD_REF_KINDS:
+            location, colon, kind = item.strip().partition(":")
+            location, kind = location.strip(), kind.strip()
+            if not colon:
+                location, kind = "", location
+            if kind not in MOD_REF_KINDS or (
+                    colon and location not in ("argmem", "inaccessiblemem")):
                 raise IRMLError(f"invalid memory attribute: memory({c})")
-            if m.group(1):
-                modes[m.group(1)] = m.group(2)
+            if colon:
+                modes[location] = kind
                 seen_loc = True
             else:
                 if seen_loc:
                     raise IRMLError("memory: the default access kind must "
                                     f"be specified first: memory({c})")
-                modes = dict.fromkeys(modes, m.group(2))
+                modes = dict.fromkeys(modes, kind)
         for key in ("default",) + MEMORY_LOCATIONS:
             el(node, key, modes[key])
     elif name == "nofpclass":
@@ -640,10 +843,9 @@ def attr_element(name: str, content: str | None,
         # vscale_range(N) is vscale_range(N,N); 0 means no upper bound.
         el(node, "max", _uint(parts[1], "vscale_range") if len(parts) == 2 else lo)
     elif name == "allockind":
-        m = re.fullmatch(r'"([^"]*)"', c)
-        if not m:
+        if not (len(c) >= 2 and c[0] == '"' and c[-1] == '"' and '"' not in c[1:-1]):
             raise IRMLError(f"expected allockind value: allockind({c})")
-        kinds = m.group(1).split(",")
+        kinds = c[1:-1].split(",")
         for k in kinds:
             if k not in ALLOC_KINDS:
                 raise IRMLError(f"unknown allockind {k}")
@@ -672,53 +874,10 @@ LEGACY_FN_ATTRS = {"readnone", "readonly", "writeonly", "argmemonly",
                    "inaccessiblememonly", "inaccessiblemem_or_argmemonly"}
 
 
-def inline_fn_attrs(text: str) -> tuple[list[str], str]:
-    """Function attributes written after a call's argument list (LangRef
-    `[fn attrs]`): attribute group references `#N`, valueless function
-    attributes (`nounwind`), attributes with an argument list
-    (`memory(none)`) and string attributes (`"a"="b"`), in any order.
-
-    Returns the `#N` references and the rest of `text`; the other
-    attributes are skipped, to be reported by the residual check
-    (10.7 節).  Stops at the first thing that is none of these (an operand
-    bundle `[`, `to label`, ...)."""
-    groups: list[str] = []
-    i = 0
-    while True:
-        i = _skip_ws(text, i)
-        if i >= len(text):
-            break
-        m = re.compile(r"#\d+").match(text, i)
-        if m:
-            groups.append(m.group(0))
-            i = m.end()
-            continue
-        # Function attributes written directly (not as `#N`) are not printed
-        # by the 18.1 IR printer, which always writes `#N` (printInstruction).
-        # No element: they are skipped here and the residual check reports
-        # them in <unparsed> (6.3 節、10.7 節、14 章).
-        if text[i] == '"':
-            m = ATTR_STRING_RE.match(text, i)
-            if not m:
-                break
-            i = m.end()
-            continue
-        m = WORD_AT_RE.match(text, i)
-        if not m or m.group(0) not in (FN_ATTR_KEYWORDS | LEGACY_FN_ATTRS):
-            break
-        j = m.end()
-        k = _skip_ws(text, j)
-        if k < len(text) and text[k] == "(":
-            i = match_bracket(text, k)
-        else:
-            i = j
-    return groups, text[i:].strip()
-
-
 def emit_string_attr(parent: etree._Element, key: str,
                      value: str | None) -> etree._Element:
     """`"key"="value"` -> `<string_attr><key>key</key><value>value</value>
-    </string_attr>`; `"key"` alone has no `<value>` (13 章)."""
+    </string_attr>`; `"key"` alone has no `<value>` (chapter 13)."""
     attr = etree.SubElement(parent, "string_attr")
     etree.SubElement(attr, "key").text = key or None
     if value is not None:
@@ -731,8 +890,8 @@ def emit_metadata(parent: etree._Element,
     node = etree.SubElement(parent, "metadata")
     for name, value in items:
         data = etree.SubElement(node, "data")
-        el(data, "name", name)
-        el(data, "value", value)
+        etree.SubElement(data, "name").text = name or None
+        etree.SubElement(data, "value").text = value or None
     return node
 
 
@@ -763,10 +922,10 @@ def emit_len_info(node: etree._Element, type_text: str | None,
     return len_info
 
 
-PTR_ADDRSPACE_RE = re.compile(r"^ptr\s+addrspace\s*\(\s*(\d+)\s*\)$")
-
-
-TARGET_EXT_RE = re.compile(r"^target\s*\((?P<inner>.*)\)$", re.S)
+def target_ext_inner(t: str) -> "str | None":
+    """The `...` of `target(...)`, or None for any other text."""
+    inner = t[6:].lstrip() if t.startswith("target") else ""
+    return inner[1:-1] if inner[:1] == "(" and inner.endswith(")") else None
 
 
 def emit_target_ext(parent: etree._Element, text: str,
@@ -779,7 +938,7 @@ def emit_target_ext(parent: etree._Element, text: str,
     an unsigned integer, or a type parameter after an integer one, is
     rejected as LLVM 18.1 rejects it (14.5).
     """
-    inner = TARGET_EXT_RE.match(text).group("inner")
+    inner = target_ext_inner(text)
     parts = split_top_level(inner)
     name = parts[0].strip() if parts else ""
     if not (len(name) >= 2 and name.startswith('"') and name.endswith('"')
@@ -790,7 +949,7 @@ def emit_target_ext(parent: etree._Element, text: str,
     types: list[str] = []
     ints: list[str] = []
     for p in (q.strip() for q in parts[1:]):
-        if re.fullmatch(r"\d+", p):
+        if p.isdecimal():
             ints.append(p)
             continue
         if ints:
@@ -823,12 +982,19 @@ def emit_scalar_type(parent: etree._Element, text: str | None,
     described by `<target_ext>` inside the `<type>` (7.3).
     """
     t = (text or "").strip()
-    m = PTR_ADDRSPACE_RE.match(t)
-    if m:
-        node = el(parent, tag, "ptr")
-        el(parent, "addrspace", m.group(1))
-        return node
-    if TARGET_EXT_RE.match(t):
+    if not (t.startswith("ptr") or t.startswith("target")):
+        # Neither `ptr addrspace(N)` (the white space may be a tab) nor
+        # `target(...)`: the text itself (nearly every scalar type).
+        return el(parent, tag, t or None)
+    if t[3:4].isspace():
+        # `ptr addrspace(N)`
+        rest = t[4:].lstrip()
+        inner = rest[9:].lstrip() if rest.startswith("addrspace") else ""
+        if inner[:1] == "(" and inner[-1:] == ")" and inner[1:-1].strip().isdecimal():
+            node = el(parent, tag, "ptr")
+            el(parent, "addrspace", inner[1:-1].strip())
+            return node
+    if target_ext_inner(t) is not None:
         node = etree.SubElement(parent, tag)
         emit_target_ext(node, t, table)
         return node
@@ -838,9 +1004,11 @@ def emit_scalar_type(parent: etree._Element, text: str | None,
 def is_aggregate_type(text: str | None) -> bool:
     """True for an array, vector, literal struct or named (struct) type."""
     t = (text or "").strip()
-    return bool(ARRAY_ONLY_RE.match(t) or VECTOR_RE.match(t)
+    if not t or t[0] not in "[<{%":
+        return False        # an array, vector, struct or named type starts so
+    return bool(array_type(t) or vector_type(t)
                 or struct_fields(t) is not None
-                or LOCAL_PAT.fullmatch(t))
+                or is_local_name(t))
 
 
 def describe_type(parent: etree._Element, type_text: str | None,
@@ -852,6 +1020,10 @@ def describe_type(parent: etree._Element, type_text: str | None,
     core-type element inside `<type>`.
     """
     t = (type_text or "").strip()
+    if is_primitive(t) if t else False:
+        node = etree.SubElement(parent, _TAGS.get(tag) or sanitize_tag(tag))
+        node.text = t
+        return node
     if not is_aggregate_type(t):
         return emit_scalar_type(parent, t, tag, table)
     holder = etree.SubElement(parent, tag)
@@ -883,25 +1055,25 @@ def _render_core(parent: etree._Element, core: str, fallback: str | None,
     scalar there becomes `<var><type>..</type></var>`.  Nested inside an
     `<array>` or `<structure>`, a scalar is a bare `<type>` instead.
     """
-    vector = VECTOR_RE.match(core)
+    vector = vector_type(core) if core[:1] == "<" else None
     fields = struct_fields(core)
 
     if vector:
+        scalable, count, elem_type = vector
         node = etree.SubElement(parent, "vector")
-        length = el(node, "len", vector.group("len"))
-        if vector.group("vscale"):
+        length = el(node, "len", count)
+        if scalable:
             # <vscale x 4 x i32>: the element count is 4 x vscale, fixed only
             # at run time, so the literal 4 is marked like a dynamic length.
             length.set("vscale", "true")
-        _, element = table.peel(vector.group("elem"))
-        emit_scalar_type(node, element or vector.group("elem"), table=table)
+        _, element = table.peel(elem_type)
+        emit_scalar_type(node, element or elem_type, table=table)
         return node
     if (core or "").startswith("%"):
         # A named type is kept as written, as <structure><type>%name</type>
         # </structure>; its body is in <ident_struct>.  Being an element (not
         # text), it leaves room for a global's initializer beside it.
-        tag = "packed_structure" if table.is_packed(core) else "structure"
-        node = etree.SubElement(parent, tag)
+        node = table.structure(parent, core)
         el(node, "type", core)
         return node
     if fields is not None:
@@ -945,6 +1117,16 @@ def render_type(parent: etree._Element, type_text: str | None,
     either way.  A length that is not an integer literal is marked with
     `dynamic="true"`.  `initializer` is placed inside the returned element.
     """
+    if leading is None and initializer is None and type_text and is_primitive(type_text):
+        # A primitive scalar (`i32`, `ptr`, `double`: most types), without
+        # the general path (peel, _render_core, emit_scalar_type).
+        if top:
+            node = etree.SubElement(parent, "var")
+            etree.SubElement(node, "type").text = type_text
+            return node
+        node = etree.SubElement(parent, "type")
+        node.text = type_text
+        return node
     dims, core = table.peel(type_text)
     lens: list[str | int] = list(dims)
     if leading is not None:
@@ -958,11 +1140,11 @@ def render_type(parent: etree._Element, type_text: str | None,
             if index == 0 and leading is not None and leading_type:
                 # The element-count operand of alloca carries its own type.
                 node_len.set("type", leading_type)
-            if not INT_LITERAL_RE.fullmatch(str(length).strip()):
+            if not is_int_literal(str(length).strip()):
                 node_len.set("dynamic", "true")
                 if index == 0 and leading is not None:
                     # The element-count operand of alloca is a value like
-                    # any other operand (9.5 節): a constant expression is
+                    # any other operand (section 9.5): a constant expression is
                     # its element, e.g. <len dynamic="true"><ptrtoint>..</len>.
                     node_len.text = None
                     fill_value(node_len, leading_type, str(length), table)
@@ -993,7 +1175,7 @@ def _struct_literal_items(text: str) -> list[str] | None:
 
 def _same_type(a: str | None, b: str | None) -> bool:
     """Compare two type texts, ignoring whitespace."""
-    return re.sub(r"\s+", "", a or "") == re.sub(r"\s+", "", b or "")
+    return "".join((a or "").split()) == "".join((b or "").split())
 
 
 def _check_struct_initializer(fields: list[str], packed: bool, init: str,
@@ -1019,13 +1201,14 @@ def _check_struct_initializer(fields: list[str], packed: bool, init: str,
 
 
 def empty_aggregate(value: str) -> str:
-    """An empty aggregate constant as LLVM 18.1 prints it (7.6 節): `[]`
+    """An empty aggregate constant as LLVM 18.1 prints it (section 7.6): `[]`
     (an array of no elements) is printed `undef`, `{}` and `<{}>` (a struct
     of no members) `zeroinitializer`; the XML is that of the printed form."""
     v = value.strip()
-    if EMPTY_ARRAY_RE.fullmatch(v):
+    if v[:1] == "[" and v[-1:] == "]" and not v[1:-1].strip():
         return "undef"
-    if EMPTY_STRUCT_RE.fullmatch(v):
+    w = v.removeprefix("<").removesuffix(">")
+    if w[:1] == "{" and w[-1:] == "}" and not w[1:-1].strip():
         return "zeroinitializer"
     return value
 
@@ -1059,14 +1242,18 @@ def _attach_initializer(node: etree._Element, init: str, table: TypeTable,
         named = node.find("type")
         if named is not None and not members:
             name = (named.text or "").strip()
-            body = table.defs.get(name)
-            fields = struct_fields(body) if body else None
-            if fields is None:
-                raise IRMLError(
-                    f"struct initializer for {name}, whose definition is "
-                    f"missing or opaque: {init}")
-            _check_struct_initializer(fields, table.is_packed(name), init,
-                                      items, name)
+
+            def check(name=name, init=init, items=items) -> None:
+                body = table.defs.get(name)
+                fields = struct_fields(body) if body else None
+                if fields is None:
+                    raise IRMLError(
+                        f"struct initializer for {name}, whose definition is "
+                        f"missing or opaque: {init}")
+                _check_struct_initializer(fields, table.is_packed(name), init,
+                                          items, name)
+            # The definition may come later in the .ll (TypeTable).
+            table.when_defined(name, check)
             for item in items:
                 itype, ipos = read_type(item)
                 render_type(node, itype, table,
@@ -1123,19 +1310,21 @@ IMPLIED_ATTR = "irml-implied"
 def _constexpr_parts(text: str) -> tuple[str, list[str], str] | None:
     """`op [words] ( inner )` -> (op, words, inner), or None."""
     t = text.strip()
-    m = CONSTEXPR_OP_RE.match(t)
-    if not m or m.group(1) not in CONSTEXPR_OPS:
+    op = word_at(t, 0, "abcdefghijklmnopqrstuvwxyz")
+    # (the operator is a whole word: no name character follows it)
+    if not op or op not in CONSTEXPR_OPS or (t[len(op):len(op) + 1] in _NAME_CHARS
+                                             and len(t) > len(op)):
         return None
-    k = t.find("(", m.end())
+    k = t.find("(", len(op))
     if k < 0:
         return None
-    words = t[m.end():k].split()
-    if not all(re.fullmatch(r"[a-z_]+", w) for w in words):
+    words = t[len(op):k].split()
+    if not all(not w.strip(_LOWER_CHARS) for w in words):
         return None
     end = match_bracket(t, k)
     if t[end:].strip():
         return None
-    return m.group(1), words, t[k + 1:end - 1]
+    return op, words, t[k + 1:end - 1]
 
 
 def _drop_second_type(inner: str, text: str) -> tuple[str, str]:
@@ -1160,7 +1349,7 @@ def emit_constexpr(parent: etree._Element, text: str,
                    table: TypeTable) -> etree._Element | None:
     """A constant expression as the element of the same-named instruction.
 
-    The children are those of the instruction (10 章), without `<output>`:
+    The children are those of the instruction (chapter 10), without `<output>`:
     `getelementptr inbounds (i8, ptr @g, i64 1)` ->
     `<getelementptr><flag><inbounds/></flag><var>..</var><input>..</input><indices>..`.
     Returns None if `text` is not a constant expression.
@@ -1199,10 +1388,9 @@ def emit_constexpr(parent: etree._Element, text: str,
     return node
 
 
-BLOCKADDRESS_RE = re.compile(
-    rf"^blockaddress\s*\(\s*({GLOBAL_RE})\s*,\s*({LOCAL_RE})\s*\)$")
-GLOBAL_REF_RE = re.compile(
-    rf"^(dso_local_equivalent|no_cfi)\s+({GLOBAL_RE})$")
+def whole_name(s: str, prefix: str) -> bool:
+    """`s` is one name with the prefix `%` `@` `!` `$` `^` (and nothing else)."""
+    return s[:1] == prefix and name_end(s, 0) == len(s)
 
 
 def emit_special_constant(node: etree._Element, v: str,
@@ -1218,21 +1406,28 @@ def emit_special_constant(node: etree._Element, v: str,
                                  parses `splat` but never prints it)
     Returns False if `v` is none of these.
     """
-    m = BLOCKADDRESS_RE.match(v)
-    if m:
-        holder = etree.SubElement(node, "blockaddress")
-        el(holder, "func_name", m.group(1))
-        el(holder, "block_ref", m.group(2))
-        return True
-    m = GLOBAL_REF_RE.match(v)
-    if m:
-        holder = etree.SubElement(node, m.group(1))
-        el(holder, "func_name" if m.group(1) == "dso_local_equivalent"
-           else "name", m.group(2))
-        return True
-    m = SPLAT_RE.match(v)
-    if m:
-        inner = m.group(1).strip()
+    if v.startswith("blockaddress"):
+        # blockaddress(@f, %bb)
+        inner = v[12:].lstrip()
+        if inner[:1] == "(" and inner.endswith(")"):
+            func, comma, block = inner[1:-1].partition(",")
+            func, block = func.strip(), block.strip()
+            if comma and whole_name(func, "@") and whole_name(block, "%"):
+                holder = etree.SubElement(node, "blockaddress")
+                el(holder, "func_name", func)
+                el(holder, "block_ref", block)
+                return True
+    for keyword in ("dso_local_equivalent", "no_cfi"):
+        if v.startswith(keyword) and v[len(keyword):len(keyword) + 1].isspace():
+            name = v[len(keyword):].lstrip()
+            if whole_name(name, "@"):
+                holder = etree.SubElement(node, keyword)
+                el(holder, "func_name" if keyword == "dso_local_equivalent"
+                   else "name", name)
+                return True
+    after = v[5:].lstrip() if v.startswith("splat") else ""
+    if after[:1] == "(" and after.endswith(")"):
+        inner = after[1:-1].strip()
         itype, ipos = read_type(inner)
         if itype and inner[ipos:].strip():
             holder = etree.SubElement(node, "splat")
@@ -1281,14 +1476,22 @@ def fill_value(node: etree._Element, type_text: str | None, value: str,
                                    -> emit_special_constant
     * `{..}` `<{..}>` `[..]` `<..>` -> the core-type element of `type_text`
                                       holding the value, as for a global's
-                                      initializer (11 章)
+                                      initializer (chapter 11)
     * anything else                -> the text as written
     """
-    v = empty_aggregate(value or "").strip()
+    v = (value or "").strip()
     if not v:
         return
+    if v[0] in "[{<":
+        v = empty_aggregate(v).strip()
     if (type_text or "").strip() == "metadata":
         fill_metadata_value(node, v, table)
+        return
+    if v[0] not in "[{<" and "(" not in v and " " not in v and "\t" not in v:
+        # A name, a number, a keyword (`undef`, `null`, ...), a string: the
+        # text as written.  The other forms below all hold a bracket or a
+        # space.
+        node.text = v
         return
     if emit_constexpr(node, v, table) is not None:
         return
@@ -1309,8 +1512,15 @@ def fill_value(node: etree._Element, type_text: str | None, value: str,
 
 def emit_value(parent: etree._Element, tag: str, type_text: str | None,
                value: str, table: TypeTable) -> etree._Element:
-    node = etree.SubElement(parent, sanitize_tag(tag))
-    fill_value(node, type_text, value, table)
+    node = etree.SubElement(parent, _TAGS.get(tag) or sanitize_tag(tag))
+    v = value.strip() if value else ""
+    if v and v[0] not in "[{<" and "(" not in v and " " not in v and "\t" not in v \
+            and (type_text or "").strip() != "metadata":
+        # A name, a number, a keyword: the text as written (the first case
+        # of fill_value).
+        node.text = v
+    else:
+        fill_value(node, type_text, v, table)
     return node
 
 def _is_nested_array(items: list[str], table: TypeTable) -> bool:
@@ -1389,58 +1599,26 @@ def emit_typed_value(parent: etree._Element, tag: str, text: str,
 # instruction parsing
 # ---------------------------------------------------------------------------
 
-RESULT_RE = re.compile(rf"^\s*({LOCAL_RE}|\d+)\s*=\s*(.*)$", re.S)
-ALIGN_RE = re.compile(r"^align\s+(\d+)$")
-METADATA_TAIL_RE = re.compile(
-    rf",\s*(!(?:[-a-zA-Z0-9_.$]|\\[0-9A-Fa-f]{{2}})+)\s*({META_RE}|!?\{{[^{{}}]*\}}|![A-Za-z]+\((?:[^()]|\([^()]*\))*\))\s*$"
-)
-MD_ATTACH_NAME_RE = re.compile(
-    r",\s*(!(?:[-a-zA-Z0-9_.$]|\\[0-9A-Fa-f]{2})+)\s*$")
-
-
-def metadata_tail(body: str) -> "tuple[int, str, str] | None":
-    """The last metadata attachment `, !name value` of an instruction, as
-    (start, name, value).  The value is a reference (`!7`, `!"s"`) or a node
-    written in place (`!{...}`, `!DILocation(...)`), which may nest."""
-    m = METADATA_TAIL_RE.search(body)
-    if m:
-        return m.start(), m.group(1), m.group(2)
-    masked = _mask_strings(body).rstrip()
-    if not masked or masked[-1] not in "})":
-        return None
-    close = masked[-1]
-    open_ = "{" if close == "}" else "("
-    depth, k = 0, len(masked) - 1
-    while k >= 0:
-        if masked[k] == close:
-            depth += 1
-        elif masked[k] == open_:
-            depth -= 1
-            if depth == 0:
-                break
-        k -= 1
-    if k < 0:
-        return None
-    v = re.search(r"!(?:[A-Za-z][A-Za-z0-9]*)?$", masked[:k])
-    if not v:
-        return None
-    n = MD_ATTACH_NAME_RE.search(masked[:v.start()])
-    if not n:
-        return None
-    return n.start(), body[n.start(1):n.end(1)], body[v.start():len(masked)]
-
-
-ATTR_GROUP_TAIL_RE = re.compile(r"((?:\s*#\d+)+)\s*$")
+def cut_attr_groups(text: str) -> tuple[str, list[str]]:
+    """The `#N` attribute groups at the end of `text` taken off: (the text
+    before them, the groups in order)."""
+    groups: list[str] = []
+    r = text.rstrip()
+    while True:
+        i = r.rfind("#")
+        if i < 0 or not r[i + 1:] or not r[i + 1:].isdecimal():
+            break
+        groups.insert(0, r[i:])
+        r = r[:i].rstrip()
+    return r, groups
 
 
 # ---------------------------------------------------------------------------
 # residual check: surface source text the converter did not consume
 # ---------------------------------------------------------------------------
 
-COVERAGE_TOKEN_RE = re.compile(
-    r'"[^"]*"|[%@!#$][-A-Za-z0-9_.$]+|[-A-Za-z0-9_.$]+'
-)
-WORD_CHAR_RE = re.compile(r"[-A-Za-z0-9_.$]")
+_COVERAGE_TO_SPACE = {c: " " for c in range(128)
+                      if chr(c) not in _NAME_CHARS + "%@!#"}
 
 # Purely structural words: they are carried by the shape of the XML rather
 # than by any text, so a leftover made only of these is not reported.
@@ -1452,19 +1630,65 @@ STRUCTURAL_TOKENS = frozenset({
     "attributes",   # `attributes #0 = { ... }`
     "...",          # varargs, carried by <vararg/>
 })
-STRUCTURAL_WORD_RE = re.compile(
-    r"^(?:x|to|label|type|attributes|\.\.\.)(?![-A-Za-z0-9_.$])\s*")
-TRAILING_STRUCTURAL_RE = re.compile(
-    r"(?<![-A-Za-z0-9_.$])(?:x|to|label|type|attributes|\.\.\.)\s*$")
 SEPARATORS = ",=:*"
 
 
 def coverage_tokens(text: str | None) -> list[str]:
-    return COVERAGE_TOKEN_RE.findall(text or "")
+    """The tokens of `text` for the residual check: quoted strings, names
+    with their `%` `@` `!` `#` prefix, and bare words of name characters;
+    every other character separates tokens."""
+    out: list[str] = []
+    text = text or ""
+    pos = 0
+    while True:
+        q = text.find('"', pos)
+        _coverage_words(text[pos:] if q < 0 else text[pos:q], out)
+        if q < 0:
+            return out
+        end = text.find('"', q + 1)
+        if end < 0:
+            # An unclosed quote is no token; the rest is words.
+            _coverage_words(text[q + 1:], out)
+            return out
+        out.append(text[q:end + 1])
+        pos = end + 1
+
+
+def _coverage_words(seg: str, out: list[str]) -> None:
+    """The name and word tokens of `seg` (no quotes in it), appended to
+    `out`.  A prefix character with no name after it is dropped; a prefix
+    inside a word ends the word before it."""
+    if not seg.isascii():
+        seg = "".join(c if c.isascii() else " " for c in seg)
+    for piece in seg.translate(_COVERAGE_TO_SPACE).split():
+        while piece:
+            if piece[0] in "%@!#":
+                name = word_at(piece, 1, _NAME_CHARS)
+                if name:
+                    out.append(piece[:1 + len(name)])
+                piece = piece[1 + len(name):]
+            else:
+                word = word_at(piece, 0, _NAME_CHARS)
+                out.append(word)
+                piece = piece[len(word):]
+
+
+_PIECE_TOKENS: dict[str, list[str]] = {}   # coverage_tokens of short pieces
+
+
+def _piece_tokens(piece: str) -> list[str]:
+    """coverage_tokens(piece), remembered for the short pieces (tags, type
+    names, keywords) that come back thousands of times."""
+    tokens = _PIECE_TOKENS.get(piece)
+    if tokens is None:
+        tokens = coverage_tokens(piece)
+        if len(piece) <= 24 and len(_PIECE_TOKENS) < 20000:
+            _PIECE_TOKENS[piece] = tokens
+    return tokens
 
 
 def _is_word_char(c: str) -> bool:
-    return bool(WORD_CHAR_RE.match(c))
+    return len(c) == 1 and c in _NAME_CHARS
 
 
 def _consume(source: str, consumed: list[bool], piece: str,
@@ -1523,30 +1747,34 @@ QUOTED_CHILD_PARENTS = {"string_attr"}
 def _emitted_pieces(node: etree._Element) -> list[str]:
     """Everything the converter wrote for this node: tags, text, values."""
     pieces: list[str] = []
+    append = pieces.append
     for element in node.iter():
-        if (not isinstance(element.tag, str) or element.tag == "unparsed"
-                or element.tag == "comment" or element.tag == "Function_Attrs"):
+        tag = element.tag
+        if (not isinstance(tag, str) or tag == "unparsed"
+                or tag == "comment" or tag == "Function_Attrs"):
             # <Function_Attrs> holds the `; Function Attrs:` comment, which
             # is not part of the code and must not mask code words.
             # <comment> carries IR comments, which the residual check never
             # sees (it works on the code part of each line).
             continue
-        pieces.append(element.tag)
-        parent = element.getparent()
-        if element.tag == "vararg":
+        append(tag)
+        text = element.text
+        if tag == "vararg":
             # `...` in an argument list.
-            pieces.append("...")
-        if element.tag == "target_ext":
+            append("...")
+        elif tag == "target_ext":
             # `target("name", ...)`: the keyword is implied by the element.
-            pieces.append("target")
-        if (element.tag == "name" and parent is not None
-                and parent.tag == "target_ext"):
-            pieces.append(f'"{element.text or ""}"')
-        elif element.tag in QUOTED_TEXT_TAGS or (
+            append("target")
+        parent = element.getparent()
+        if tag == "name" and parent is not None and parent.tag == "target_ext":
+            append(f'"{text or ""}"')
+        elif tag in QUOTED_TEXT_TAGS or (
                 parent is not None and parent.tag in QUOTED_CHILD_PARENTS):
-            pieces.append(f'"{element.text or ""}"')
-        elif element.text and element.text.strip():
-            pieces.append(element.text.strip())
+            append(f'"{text or ""}"')
+        elif text and text.strip():
+            append(text.strip())
+        if not element.attrib:
+            continue
         for key, value in element.attrib.items():
             if key == IMPLIED_ATTR:
                 # Source text carried by the element itself; several pieces
@@ -1585,10 +1813,11 @@ def _clean_span(text: str) -> tuple[int, int]:
         strip(SEPARATORS)
         strip()
         t = text[lo:hi]
-        m = re.match(r"^([\(\[\{<])\s*([\)\]\}>])", t)
-        if m and OPEN_BRACKETS.index(m.group(1)) == \
-                CLOSE_BRACKETS.index(m.group(2)):
-            lo += m.end()
+        # An empty pair of brackets `( )` at the start.
+        if t[:1] in OPEN_BRACKETS and t[:1]:
+            after = _skip_ws(t, 1)
+            if t[after:after + 1] == CLOSE_BRACKETS[OPEN_BRACKETS.index(t[0])]:
+                lo += after + 1
         t = text[lo:hi]
         if t and t[0] in CLOSE_BRACKETS:
             lo += 1
@@ -1605,12 +1834,16 @@ def _clean_span(text: str) -> tuple[int, int]:
             open_ = OPEN_BRACKETS[CLOSE_BRACKETS.index(t[-1])]
             if t.count(t[-1]) > t.count(open_):
                 hi -= 1
-        m = STRUCTURAL_WORD_RE.match(text[lo:hi])
-        if m:
-            lo += m.end()
-        m = TRAILING_STRUCTURAL_RE.search(text[lo:hi])
-        if m:
-            hi = lo + m.start()
+        # A structural word at the start (with the white space after it)
+        # or at the end.
+        t = text[lo:hi]
+        word = word_at(t, 0, _NAME_CHARS)
+        if word in STRUCTURAL_TOKENS:
+            lo += _skip_ws(t, len(word))
+        t = text[lo:hi].rstrip()
+        word = t[len(t.rstrip(_NAME_CHARS)):]
+        if word in STRUCTURAL_TOKENS:
+            hi = lo + len(t) - len(word)
         if (lo, hi) == before:
             break
     t = text[lo:hi]
@@ -1629,23 +1862,26 @@ def _fully_covered(pieces: list[str], source: str,
     fast path for the common case (a statement fully converted), which
     skips the character-by-character consumption."""
     available: dict[str, int] = {}
+    get = available.get
     for piece in pieces:
-        for token in coverage_tokens(piece):
-            available[token] = available.get(token, 0) + 1
+        for token in _piece_tokens(piece):
+            available[token] = get(token, 0) + 1
     for piece in implied or []:
-        for token in coverage_tokens(piece):
-            available[token] = available.get(token, 0) + 1
+        for token in _piece_tokens(piece):
+            available[token] = get(token, 0) + 1
     names = table.defs if table is not None else {}
     for token in coverage_tokens(source):
         if token in STRUCTURAL_TOKENS or token in names:
             continue
+        if get(token, 0) > 0:
+            available[token] -= 1
+            continue
         # The slow check consumes a piece at the start of a token, so it
         # takes `DIExpression` out of `!DIExpression` (the `!` and `#`
         # prefixes are not name characters to it; `%` `@` `^` `$` are).
-        unquoted = token.removeprefix('"').removesuffix('"')
-        unprefixed = token.removeprefix("!").removeprefix("#")
-        for candidate in (token, f'"{token}"', unquoted, unprefixed):
-            if available.get(candidate, 0) > 0:
+        for candidate in (f'"{token}"', token.removeprefix('"').removesuffix('"'),
+                          token.removeprefix("!").removeprefix("#")):
+            if get(candidate, 0) > 0:
                 available[candidate] -= 1
                 break
         else:
@@ -1655,12 +1891,18 @@ def _fully_covered(pieces: list[str], source: str,
 
 def unconsumed_spans(node: etree._Element, source: str,
                      table: "TypeTable | None" = None,
-                     implied: "list[str] | None" = None) -> list[tuple[int, int]]:
+                     implied: "list[str] | None" = None,
+                     known: "list[str] | None" = None) -> list[tuple[int, int]]:
     """The bounds of the contiguous slices of `source` that no emitted
-    value accounts for (14.3 節), trimmed by `_clean_span`."""
-    pieces = _emitted_pieces(node)
+    value accounts for (section 14.3), trimmed by `_clean_span`.  `known` is
+    what the caller wrote into `node` (the pieces _emitted_pieces would
+    collect), when it can say so: then the fast path needs no walk of the
+    subtree; a leftover is still decided on the subtree itself."""
+    pieces = _emitted_pieces(node) if known is None else known
     if _fully_covered(pieces, source, table, implied):
         return []
+    if known is not None:
+        pieces = _emitted_pieces(node)
     consumed = [False] * len(source)
     starts: dict = {}
 
@@ -1720,30 +1962,49 @@ def unconsumed_spans(node: etree._Element, source: str,
 
 
 def _mask_strings(code: str) -> str:
-    """`code` with the inside of every string literal replaced by spaces."""
-    if '"' not in code:
+    """`code` with the inside of every string literal replaced by spaces
+    (the quotes stay; an unclosed string is masked to the end)."""
+    i = code.find('"')
+    if i < 0:
         return code
-    out, i = [], 0
-    while i < len(code):
-        if code[i] == '"':
-            j = skip_string(code, i)
-            out.append('"' + " " * max(j - i - 2, 0) + ('"' if j - i >= 2 else ""))
-            i = j
-            continue
-        out.append(code[i])
-        i += 1
-    return "".join(out)[:len(code)]
+    out, pos = [], 0
+    while i >= 0:
+        j = skip_string(code, i)
+        # `"` + spaces + `"`, as long as the literal (an unclosed one at the
+        # end gets a closing quote in place of its last character).
+        out.append(code[pos:i])
+        out.append('"' + " " * (j - i - 2) + '"' if j - i >= 2 else '"')
+        pos = j
+        i = code.find('"', j)
+    out.append(code[pos:])
+    return "".join(out)
 
 
-TYPED_POINTER_RE = re.compile(
-    r'(?:%"[^"]*"|[%@]?[-A-Za-z0-9_.$]+|[)\]}>])'
-    r'(?:\s*addrspace\s*\(\s*\d+\s*\))?\s*\*+')
+def _type_element_before(masked: str, k: int) -> int:
+    """The start of the type element that ends at `k` (white space before
+    `k` skipped): a quoted `%"..."` name, a name or word with its `%`/`@`
+    prefix, or a closing bracket; -1 when there is none."""
+    while k > 0 and masked[k - 1].isspace():
+        k -= 1
+    if k == 0:
+        return -1
+    c = masked[k - 1]
+    if c == '"':
+        q = masked.rfind('"', 0, k - 1)
+        return q - 1 if q > 0 and masked[q - 1] == "%" else -1
+    if c in CLOSE_BRACKETS:
+        return k - 1
+    if c in _NAME_CHARS:
+        before = masked[:k]
+        start = len(before.rstrip(_NAME_CHARS))
+        return start - 1 if start > 0 and masked[start - 1] in "%@" else start
+    return -1
 
 
 def typed_pointer_spans(source: str) -> list[tuple[int, int]]:
     """Typed pointers (`i8*`, `%T addrspace(1)*`) in a line.  LLVM 18.1 has
     only the opaque `ptr` (LangRef "Pointer Type"), so this converter rejects
-    them (14.5 節).  A `*` occurs in LLVM 18.1 IR only there, outside string
+    them (section 14.5).  A `*` occurs in LLVM 18.1 IR only there, outside string
     literals and comments."""
     if "*" not in source:
         return []
@@ -1752,8 +2013,31 @@ def typed_pointer_spans(source: str) -> list[tuple[int, int]]:
     if "*" not in masked:
         return []
     spans = []
-    for m in TYPED_POINTER_RE.finditer(masked):
-        start = m.start()
+    j = -1
+    while True:
+        j = masked.find("*", j + 1)
+        if j < 0:
+            break
+        stars = word_at(masked, j, "*")
+        end = j + len(stars)
+        # Before the `*`: an optional `addrspace(N)`, then the type element.
+        k = j
+        while k > 0 and masked[k - 1].isspace():
+            k -= 1
+        start = -1
+        if masked[k - 1:k] == ")":
+            o = masked.rfind("(", 0, k)
+            if o > 0 and masked[o + 1:k - 1].strip().isdecimal() and \
+                    masked[:o].rstrip().endswith("addrspace"):
+                start = _type_element_before(
+                    masked, len(masked[:o].rstrip()) - len("addrspace"))
+        if start < 0:
+            # (no type element before an `addrspace(N)`: its `)` counts as
+            # the closing bracket of the element, as in the pattern)
+            start = _type_element_before(masked, k)
+        j = end - 1
+        if start < 0:
+            continue
         if masked[start] in CLOSE_BRACKETS:
             # `<4 x i32>*`, `{ i32 }*`, `[2 x i8]*`, `void (i32)*`: the
             # whole bracketed type.
@@ -1772,27 +2056,39 @@ def typed_pointer_spans(source: str) -> list[tuple[int, int]]:
                 start = k
                 if close == ")":
                     # A function type: its return type comes before `(`.
-                    r = re.search(r'(?:%"[^"]*"|[%@]?[-A-Za-z0-9_.$]+|[)\]}>])\s*$',
-                                  masked[:k])
-                    if r:
-                        start = r.start()
+                    r = _type_element_before(masked, k)
+                    if r >= 0:
+                        start = r
                 if close in ">}" and start > 0 and masked[start - 1] == "<":
                     start -= 1          # a packed struct `<{ ... }>`
         if spans and start < spans[-1][1]:
-            spans[-1] = (min(spans[-1][0], start), m.end())
+            spans[-1] = (min(spans[-1][0], start), end)
         else:
-            spans.append((start, m.end()))
+            spans.append((start, end))
     return spans
 
 
-# The logical lines being converted (logical_lines' result), and for each
-# line that normalize_line changed, the line before the change with the
+# The logical lines of the statement being converted (statements), and for
+# each line that normalize_line changed, the line before the change with the
 # position maps between the two (`_segment_maps`).  `_CTX` holds the indices
 # of the lines of the statement being converted, in order.  Set by
-# irml_parse_module and emit_function_body.
-_LINES: list[str] = []
+# irml_parse_module and FunctionBody.
+_LINES: dict[int, str] = {}
 _WRITTEN: dict[int, tuple[str, list[int], list[int]]] = {}
 _CTX: list[int] = []
+
+
+def forget_lines(upto: int) -> None:
+    """Drop the lines up to index `upto` from `_LINES` and `_WRITTEN`: the
+    statements they belong to are converted (the .ll is read once, so only
+    the lines of the statement being converted are held)."""
+    for k in list(_LINES):
+        if k <= upto:
+            del _LINES[k]
+    if _WRITTEN:
+        for k in list(_WRITTEN):
+            if k <= upto:
+                del _WRITTEN[k]
 
 
 def written_slices(source: str, spans: list[tuple[int, int]]) -> list[str]:
@@ -1801,8 +2097,8 @@ def written_slices(source: str, spans: list[tuple[int, int]]) -> list[str]:
     `source` is the code of the statement (the code of the lines in `_CTX`
     without their comments, stripped and joined with a space, or a part of
     that).  A slice is mapped back through the maps of `_WRITTEN` to the
-    text before the spacing and name rewrites (14.6 節), so `<unparsed>`
-    keeps the text as written (14.2 節).  When `source` cannot be found in
+    text before the spacing and name rewrites (section 14.6), so `<unparsed>`
+    keeps the text as written (section 14.2).  When `source` cannot be found in
     the statement, the slice is returned as it is.
     """
     out = [source[a:b] for a, b in spans]
@@ -1814,9 +2110,9 @@ def written_slices(source: str, spans: list[tuple[int, int]]) -> list[str]:
     hi_map: list[int] = []
     olen = 0
     for k in _CTX:
-        if k >= len(_LINES):
+        line = _LINES.get(k)
+        if line is None:
             return out
-        line = _LINES[k]
         code, _ = strip_comment(line)
         s = len(code) - len(code.lstrip())
         e = len(code.rstrip())
@@ -1858,9 +2154,16 @@ def written_slices(source: str, spans: list[tuple[int, int]]) -> list[str]:
     return result
 
 
+# The <unparsed> elements (and the module-level <line>s) of the module being
+# converted, in document order, counted as they are made (section 14.4): the
+# converter then knows at the end whether there are any without a walk of
+# the tree.  Reset by irml_parse_module.
+_UNPARSED: list[etree._Element] = []
+
+
 def _append_unparsed(node: etree._Element, fragments: list[str]) -> None:
     for fragment in fragments:
-        el(node, "unparsed", fragment)
+        _UNPARSED.append(el(node, "unparsed", fragment))
     if fragments:
         # <Function_Attrs> stays the last child of a function element.
         tail = node.find("Function_Attrs")
@@ -1871,53 +2174,25 @@ def _append_unparsed(node: etree._Element, fragments: list[str]) -> None:
 
 def report_unparsed(node: etree._Element, source: str,
                     table: "TypeTable | None" = None,
-                    implied: "list[str] | None" = None) -> list[str]:
+                    implied: "list[str] | None" = None,
+                    known: "list[str] | None" = None) -> list[str]:
     """Append one `<unparsed>` per slice of `source` left unconsumed.
 
     Each `<unparsed>` holds source text verbatim, so `//unparsed` finding
     nothing means every part of every line reached the output.  The text is
     that of the lines as written, before the spacing and name rewrites of
-    14.6 節 (`written_slices`).
+    section 14.6 (`written_slices`).
     """
     fragments = written_slices(source, unconsumed_spans(node, source, table,
-                                                        implied))
-    _append_unparsed(node, fragments)
-    return fragments
-
-
-def report_unparsed_header(node: etree._Element, source: str,
-                           table: "TypeTable | None" = None) -> list[str]:
-    """Check a `define` header, ignoring everything inside its body.
-
-    Body content (<block> and the trailing <uselistorders>) is detached while
-    the header is checked, so its text cannot mask header leftovers, and is
-    then put back in its original order just before <Function_Attrs>.
-    """
-    # The body runs from the first <block> (with the comment-only lines
-    # just before it) to the end; comments between blocks move with it, so
-    # each stays right before the block it precedes (3.1 節).
-    children = [c for c in node if c.tag != "Function_Attrs"]
-    first = next((k for k, c in enumerate(children)
-                  if c.tag in ("block", "uselistorders")), len(children))
-    while first > 0 and children[first - 1].tag == "comment":
-        first -= 1
-    body = children[first:]
-    for child in body:
-        node.remove(child)
-    fragments = written_slices(source, unconsumed_spans(node, source, table))
-    anchor = node.find("Function_Attrs")
-    for child in body:
-        if anchor is not None:
-            anchor.addprevious(child)
-        else:
-            node.append(child)
+                                                        implied, known))
     _append_unparsed(node, fragments)
     return fragments
 
 
 class Instruction:
-    __slots__ = ("source", "result", "opcode", "flags", "rest",
-                 "attrs", "metadata", "ordering", "syncscope")
+    """A constant expression taken apart for its operator's handler
+    (emit_constexpr): the operator, its flags and its operand text."""
+    __slots__ = ("source", "result", "opcode", "flags", "rest")
 
     def __init__(self) -> None:
         self.source = ""
@@ -1925,87 +2200,9 @@ class Instruction:
         self.opcode = ""
         self.flags: list[str] = []
         self.rest = ""
-        self.attrs: list[str] = []
-        self.metadata: list[tuple[str, str]] = []
-        self.ordering: list[str] = []
-        self.syncscope: str | None = None
 
 
-def parse_instruction(text: str) -> Instruction:
-    ins = Instruction()
-    ins.source = text.strip()
-    body = text.strip()
-
-    m = RESULT_RE.match(body)
-    if m:
-        ins.result = m.group(1)
-        body = m.group(2).strip()
-
-    while True:
-        tail = metadata_tail(body)
-        if tail is None:
-            break
-        start, name, value = tail
-        ins.metadata.insert(0, (name, value))
-        body = body[:start].strip()
-
-    m = ATTR_GROUP_TAIL_RE.search(body)
-    if m and not body.strip().endswith(","):
-        ins.attrs = m.group(1).split()
-        body = body[: m.start()].strip().removesuffix(",").strip()
-
-    while True:
-        head = body.split(None, 1)
-        if head and head[0] in CALL_PREFIXES:
-            ins.flags.append(head[0])
-            body = head[1] if len(head) > 1 else ""
-        else:
-            break
-
-    # The opcode is a word; LLVM 18.1 also reads it when no space follows,
-    # as in `fmul<4 x float> ...` or `ret{ i32 } ...` (14.6 節).
-    m = IDENT_RE.match(body)
-    if m and m.end() < len(body) and not body[m.end()].isspace() \
-            and body[m.end()] not in "<{[(,\"":
-        m = None
-    if m:
-        ins.opcode = m.group(0)
-        rest = body[m.end():].strip()
-    else:
-        parts = body.split(None, 1)
-        ins.opcode = parts[0] if parts else ""
-        rest = parts[1] if len(parts) > 1 else ""
-
-    while True:
-        head = rest.split(None, 1)
-        if head and head[0] in INSTR_FLAGS:
-            ins.flags.append(head[0])
-            rest = head[1] if len(head) > 1 else ""
-        else:
-            break
-
-    if ins.opcode in ("load", "store", "atomicrmw", "cmpxchg", "fence"):
-        m = re.search(r'syncscope\(\s*"([^"]*)"\s*\)', rest)
-        if m:
-            ins.syncscope = m.group(1)
-            rest = rest[: m.start()] + " " + rest[m.end():]
-        # An ordering is a keyword of its own, never part of a name
-        # (`%release`) or a string.
-        order_re = re.compile(r'(?<![-\w.$%@!"])('
-                              + "|".join(sorted(ATOMIC_ORDERINGS)) + r')(?![-\w.$])')
-        masked = _mask_strings(rest)
-        spans = [(m.start(), m.end()) for m in order_re.finditer(masked)]
-        if spans:
-            ins.ordering = [rest[a:b] for a, b in spans]
-            for a, b in reversed(spans):
-                rest = rest[:a] + " " + rest[b:]
-        rest = re.sub(r"\s+", " ", rest).strip()
-
-    ins.rest = rest.strip()
-    return ins
-
-
-# Optimization flags (9.2 節): what the IR printer writes in
+# Optimization flags (section 9.2): what the IR printer writes in
 # WriteOptimizationInfo (AsmWriter.cpp, 18.1.3; 19.1.0 and 20.1.0 for the
 # preparatory nusw / trunc nuw nsw / samesign).  They go into one <flag>, in
 # the printer's order; everything else (volatile, atomic, weak, inalloca,
@@ -2042,11 +2239,13 @@ def optimization_flag_order(flags: list[str], opcode: str) -> list[str]:
 
 
 def build_flag_nodes(flags: list[str], opcode: str) -> list[etree._Element]:
-    """The flag elements of an instruction, in the printer's order (9.2 節):
+    """The flag elements of an instruction, in the printer's order (section 9.2):
     call prefixes (`tail`, ...), which the printer writes before the opcode,
     then `atomic` `weak` `volatile`, then one `<flag>` holding the
     optimization flags (only when there is one), then the other flags
     (`inalloca`, `swifterror`, ...) in the order written."""
+    if not flags:
+        return []
     nodes: list[etree._Element] = []
     seen: set[str] = set()
     for flag in flags:
@@ -2079,90 +2278,8 @@ def build_flag_nodes(flags: list[str], opcode: str) -> list[etree._Element]:
     return nodes
 
 
-def emit_instruction(body_el: etree._Element, ins: Instruction,
-                     table: TypeTable) -> etree._Element:
-    node = etree.SubElement(body_el, sanitize_tag(ins.opcode or "unknown"))
-    handler = _HANDLERS.get(ins.opcode)
-    if handler is None:
-        if ins.opcode in BINARY_OPS:
-            handler = _emit_binary
-        elif ins.opcode in CAST_OPS:
-            handler = _emit_cast
-        else:
-            handler = _emit_generic
-    try:
-        handler(node, ins, table)
-    except (IndexError, ValueError, KeyError, AttributeError, TypeError):
-        # A form the handler does not expect (it is not one LLVM 18.1
-        # prints): keep only the result; the residual check then reports the
-        # rest of the instruction as <unparsed> (14 章).
-        for child in list(node):
-            node.remove(child)
-        if ins.result:
-            el(node, "output", ins.result)
-        etree.SubElement(node, "metadata")
-        report_unparsed(node, ins.source, table)
-        return node
-
-    # Flags sit where they are written in the .ll: right after the opcode,
-    # i.e. after <output> (which stands for the `%x =` prefix), in source
-    # order.
-    insert_at = 1 if len(node) and node[0].tag == "output" else 0
-    for offset, flag_node in enumerate(
-            build_flag_nodes(ins.flags, ins.opcode)):
-        node.insert(insert_at + offset, flag_node)
-    # 18.1.3 prints `syncscope("...")`, then the ordering(s), then
-    # `, align N` (writeAtomic / writeAtomicCmpXchg in printInstruction), so
-    # they are placed before a direct <align> child, in that order.
-    atomic: list[etree._Element] = []
-    if ins.syncscope is not None:
-        scope = etree.Element("syncscope")
-        scope.text = ins.syncscope
-        atomic.append(scope)
-    orders = [etree.Element(sanitize_tag(order)) for order in ins.ordering]
-    if ins.opcode == "cmpxchg" and len(orders) == 2:
-        # cmpxchg has a success ordering and then a failure ordering
-        # (parseCmpXchg: SuccessOrdering, FailureOrdering).
-        for role, order in zip(("success", "failure"), orders):
-            holder = etree.Element(role)
-            holder.append(order)
-            atomic.append(holder)
-    else:
-        atomic.extend(orders)
-    align = node.find("align")
-    for item in atomic:
-        if align is not None:
-            align.addprevious(item)
-        else:
-            node.append(item)
-    if ins.opcode in ATTRS_CARRIERS:
-        # Only calls take attribute groups (9.3 節); `#N` written on another
-        # instruction gets no element and the residual check reports it.
-        emit_attrs(node, ins.attrs)
-    emit_metadata(node, ins.metadata)
-    report_unparsed(node, ins.source, table)
-    return node
-
-
-# -- individual opcode handlers ---------------------------------------------
-
-def _emit_generic(node, ins, table) -> None:
-    if ins.result:
-        el(node, "output", ins.result)
-    parts = [p for p in split_top_level(ins.rest) if p]
-    # `align N` is not an operand: the operands are numbered without it
-    # (10.15 節).
-    operands = [p for p in parts if not ALIGN_RE.match(p)]
-    index = 1
-    for part in parts:
-        m = ALIGN_RE.match(part)
-        if m:
-            el(node, "align", m.group(1))
-            continue
-        emit_typed_value(node, f"input{index}" if len(operands) > 1 else "input",
-                         part, table)
-        index += 1
-
+# -- constant-expression operators (emit_constexpr; the instructions are read
+# by the token parser below) ---------------------------------------------------
 
 def _emit_binary(node, ins, table) -> None:
     el(node, "output", ins.result)
@@ -2188,43 +2305,16 @@ def _emit_cast(node, ins, table) -> None:
         describe_type(etree.SubElement(node, "to"), dest.strip(), table)
 
 
-def _emit_alloca(node, ins, table) -> None:
-    """alloca [inalloca] [swifterror] <ty>[, <ty> <n>][, align N][, addrspace(N)]
-
-    The flags are picked up as instruction flags.  The element-count operand
-    becomes the outermost <len> with its type as an attribute; a trailing
-    address space becomes <addrspace>, as for call-like instructions.
-    """
-    el(node, "output", ins.result)
-    parts = split_top_level(ins.rest)
-    type_, pos = read_type(parts[0]) if parts else (None, 0)
-
-    count = None
-    count_type = None
-    align = None
-    addrspace = None
-    for part in parts[1:]:
-        m = ALIGN_RE.match(part)
-        if m:
-            align = m.group(1)
-            continue
-        m = re.match(r"^addrspace\s*\(\s*([^)]*?)\s*\)$", part)
-        if m:
-            addrspace = m.group(1)
-            continue
-        ctype, cpos = read_type(part)
-        count = part[cpos:].strip()
-        count_type = ctype
-
-    render_type(node, type_, table, leading=count or None,
-                leading_type=count_type)
-    if align:
-        el(node, "align", align)
-    if addrspace is not None:
-        el(node, "addrspace", addrspace)
-
-
-ADDRSPACE_RE = re.compile(r"addrspace\s*\((.*?)\)")
+def addrspace_in(type_text: str) -> "str | None":
+    """The N of the first `addrspace(N)` in `type_text`, or None."""
+    i = type_text.find("addrspace")
+    if i < 0:
+        return None
+    j = _skip_ws(type_text, i + 9)
+    if type_text[j:j + 1] != "(":
+        return None
+    k = type_text.find(")", j + 1)
+    return None if k < 0 else type_text[j + 1:k]
 
 
 def _pointer_node(node, tag, text, table) -> etree._Element:
@@ -2237,59 +2327,18 @@ def _pointer_node(node, tag, text, table) -> etree._Element:
     """
     sub = etree.SubElement(node, tag)
     type_, pos = read_type(text)
-    if VECTOR_RE.match((type_ or "").strip()):
+    if vector_type((type_ or "").strip()):
         # A vector of pointers (`getelementptr i32, <4 x ptr> %p, i64 3`):
         # the type is not implied, so it is written in <type> (7.10).
         describe_type(sub, type_, table)
     else:
-        m = ADDRSPACE_RE.search(type_ or "")
-        if m:
-            el(sub, "addrspace", m.group(1).strip())
+        space = addrspace_in(type_) if type_ else None
+        if space is not None:
+            el(sub, "addrspace", space.strip())
     attrs, value = strip_param_attributes(text[pos:])
     emit_value(sub, "ptr", type_, value, table)
     emit_param_attrs(sub, attrs)
     return sub
-
-
-def _emit_load(node, ins, table) -> None:
-    el(node, "output", ins.result)
-    parts = split_top_level(ins.rest)
-    type_, _ = read_type(parts[0]) if parts else (None, 0)
-    # The loaded type is described with a core-type element, as for
-    # alloca and getelementptr.
-    render_type(node, type_, table)
-    align = None
-    pointer = None
-    for part in parts[1:]:
-        m = ALIGN_RE.match(part)
-        if m:
-            align = m.group(1)
-            continue
-        pointer = part
-    sub = _pointer_node(node, "input", pointer or "", table)
-    if align:
-        el(sub, "align", align)
-
-
-def _emit_store(node, ins, table) -> None:
-    parts = split_top_level(ins.rest)
-    value = parts[0] if parts else ""
-    type_, pos = read_type(value)
-    # The stored type is described with a core-type element, as for
-    # alloca and getelementptr; the stored value stays in <input>.
-    render_type(node, type_, table)
-    emit_value(node, "input", type_, value[pos:].strip(), table)
-    align = None
-    pointer = None
-    for part in parts[1:]:
-        m = ALIGN_RE.match(part)
-        if m:
-            align = m.group(1)
-            continue
-        pointer = part
-    sub = _pointer_node(node, "output", pointer or "", table)
-    if align:
-        el(sub, "align", align)
 
 
 def _emit_gep(node, ins, table) -> None:
@@ -2301,92 +2350,13 @@ def _emit_gep(node, ins, table) -> None:
         _pointer_node(node, "input", parts[1], table)
     indices = etree.SubElement(node, "indices")
     for part in parts[2:]:
-        m = re.match(r"^\s*inrange\s+", part)
+        stripped = part.lstrip()
+        inrange = stripped.startswith("inrange") and stripped[7:8].isspace()
         index = emit_typed_value(indices, "index",
-                                 part[m.end():] if m else part, table)
-        if m:
+                                 stripped[7:].lstrip() if inrange else part, table)
+        if inrange:
             # `inrange` (constant expressions only), before the index.
             index.insert(0, etree.Element("inrange"))
-
-
-def _call_head_starts(t: str) -> bool:
-    """True if `[ret attrs] [addrspace(N)] <type> <callee...>` starts `t`."""
-    _, rest = strip_param_attributes(t)
-    m = re.match(r"addrspace\s*\(\s*[^)]*?\s*\)\s*", rest)
-    if m:
-        rest = rest[m.end():]
-    ret_type, pos = read_type(rest)
-    return bool(ret_type) and rest[pos:].strip() != ""
-
-
-def _split_callee(rest: str):
-    """Split a call-like instruction after its opcode.
-
-    18.1 prints: [cconv] [ret attrs] [addrspace(N)] <ty> [fnty] callee(args) tail
-    Returns (return_type, function_type, callee, arg_text, tail,
-             ret_attrs, modifiers) where modifiers is a list of
-    (name, value) for the calling convention and addrspace, in source order.
-    """
-    spans = top_level_paren_spans(rest)
-    if not spans:
-        return "", "", rest.strip(), "", "", [], []
-    start, end = spans[-1]
-    for s_, e in spans:
-        head = rest[:s_].rstrip()
-        if (re.search(rf"(?:{GLOBAL_RE}|{LOCAL_RE})$", head)
-                or head.endswith(")")
-                or re.search(r'(?:^|\s)asm(?:\s+[a-z]+)*\s*"[^"]*"'
-                             r'\s*,\s*"[^"]*"$', head)):
-            # The callee is a name, a constant expression or inline asm.
-            start, end = s_, e
-            break
-    head = rest[:start].strip()
-    args = rest[start + 1:end - 1]
-    tail = rest[end:].strip()
-
-    modifiers: list[tuple[str, str | None]] = []
-
-    # Calling convention: a keyword, `ccN` or `cc N`.
-    conv, head = read_calling_conv(head)
-    if conv is not None:
-        printed = printed_calling_conv(conv)
-        if printed is not None:
-            modifiers.append(("callingconv", printed))
-        if printed != conv:
-            modifiers.append((IMPLIED_ATTR, conv))
-    head = head.strip()
-
-    # An unknown leading word (e.g. a calling convention missing from the
-    # table) would otherwise end up inside <func_name>.  Skip such words only
-    # when what follows reads as [ret attrs] [addrspace] <type> <callee>; the
-    # skipped words stay unconsumed and are reported by the residual check.
-    if not _call_head_starts(head):
-        t = head
-        for _ in range(8):
-            m = WORD_AT_RE.match(t)
-            if not m:
-                break
-            t = t[m.end():].lstrip()
-            if _call_head_starts(t):
-                head = t
-                break
-
-    # Return attributes, then the call's address space.
-    ret_attrs, head = strip_param_attributes(head)
-    m = re.match(r"addrspace\s*\(\s*([^)]*?)\s*\)\s*", head)
-    if m:
-        modifiers.append(("addrspace", m.group(1)))
-        head = head[m.end():]
-
-    ret_type, pos = read_type(head)
-    remainder = head[pos:].strip()
-    fn_type = ""
-    if remainder.startswith("("):
-        j = match_bracket(remainder, 0)
-        fn_type = remainder[:j]
-        remainder = remainder[j:].strip()
-    return (ret_type or "", fn_type, remainder or head.strip(), args, tail,
-            ret_attrs, modifiers)
 
 
 def emit_func_type(node: etree._Element, fn_type: str,
@@ -2412,9 +2382,35 @@ def emit_func_type(node: etree._Element, fn_type: str,
 # Keywords printed between `asm` and the asm string by the 18.1.3 AsmWriter
 # (writeAsOperandInternal), in this order.
 INLINE_ASM_FLAGS = ("sideeffect", "alignstack", "inteldialect", "unwind")
-INLINE_ASM_RE = re.compile(
-    r'^asm((?:\s+[a-z]+)*)\s+"([^"]*)"\s*,\s*"([^"]*)"\s*$',
-    re.S)
+def inline_asm_parts(text: str) -> "tuple[list[str], str, str] | None":
+    """`asm [flags] "string", "constraints"` -> (the flag words, the two
+    strings between their quotes); None for any other text."""
+    if not text.startswith("asm") or not text[3:4].isspace():
+        return None
+    rest = text[3:]
+    words: list[str] = []
+    while True:
+        rest = rest.lstrip()
+        if rest[:1] == '"':
+            break
+        word = word_at(rest, 0, "abcdefghijklmnopqrstuvwxyz")
+        if not word or not rest[len(word):len(word) + 1].isspace():
+            return None
+        words.append(word)
+        rest = rest[len(word):]
+    q = rest.find('"', 1)
+    if q < 0:
+        return None
+    string, rest = rest[1:q], rest[q + 1:].lstrip()
+    if rest[:1] != ",":
+        return None
+    rest = rest[1:].lstrip()
+    if rest[:1] != '"':
+        return None
+    q = rest.find('"', 1)
+    if q < 0 or rest[q + 1:].strip():
+        return None
+    return words, string, rest[1:q]
 
 
 def emit_inline_asm(node: etree._Element, callee: str) -> bool:
@@ -2425,18 +2421,19 @@ def emit_inline_asm(node: etree._Element, callee: str) -> bool:
     written between their quotes.  Returns False if `callee` is not inline
     assembly.
     """
-    m = INLINE_ASM_RE.match(callee.strip())
-    if not m:
+    parts = inline_asm_parts(callee.strip())
+    if parts is None:
         return False
+    words, asm_string, constraints = parts
     holder = etree.SubElement(node, "inline_asm")
     # The `asm` keyword is carried by <inline_asm> itself.
     holder.set(IMPLIED_ATTR, "asm")
-    for word in m.group(1).split():
+    for word in words:
         # Unknown words are left out and reported by the residual check.
         if word in INLINE_ASM_FLAGS:
             etree.SubElement(holder, word)
-    el(holder, "asm_string", m.group(2))
-    el(holder, "constraints", m.group(3))
+    el(holder, "asm_string", asm_string)
+    el(holder, "constraints", constraints)
     return True
 
 
@@ -2446,136 +2443,17 @@ def _emit_bundles(node: etree._Element, text: str, table: TypeTable) -> None:
     for entry in split_top_level(text):
         if not entry:
             continue
-        m = re.match(r'^"([^"]*)"\s*\((.*)\)\s*$', entry, re.S)
-        if not m:
+        close = entry.find('"', 1) if entry[:1] == '"' else -1
+        rest = entry[close + 1:].strip() if close > 0 else ""
+        if not (rest[:1] == "(" and rest.endswith(")")):
             # Left for the residual check to report verbatim.
             continue
         bundle = etree.SubElement(bundles, "bundle")
-        el(bundle, "tag", m.group(1))
+        el(bundle, "tag", entry[1:close])
         args = etree.SubElement(bundle, "args")
-        for arg in split_top_level(m.group(2)):
+        for arg in split_top_level(rest[1:-1]):
             if arg:
                 emit_typed_value(args, "arg", arg, table)
-
-
-def _emit_call(node, ins, table) -> None:
-    """call / invoke / callbr, laid out like <define>:
-
-    <output> <type> [<ret_attrs>] [<func_type>] <func_name> <args>
-    [<bundles>] [<normal> <unwind> | <fallthrough> <indirects>]
-    [modifiers: calling convention, <addrspace>] (then <attrs> <metadata>)
-    """
-    if ins.result:
-        el(node, "output", ins.result)
-    (ret_type, fn_type, callee, args, tail,
-     ret_attrs, modifiers) = _split_callee(ins.rest)
-    describe_type(node, ret_type, table)
-    if ret_attrs:
-        emit_param_attrs(etree.SubElement(node, "ret_attrs"), ret_attrs)
-    if fn_type:
-        emit_func_type(node, fn_type, table)
-    if not emit_inline_asm(node, callee):
-        emit_value(node, "func_name", None, callee, table)
-    args_el = etree.SubElement(node, "args")
-    for part in split_top_level(args):
-        if part.strip() == "...":
-            # `musttail call` in a varargs function: 18.1 prints `...` after
-            # the arguments (for readability only), as in a signature.
-            etree.SubElement(args_el, "vararg")
-        elif part:
-            emit_typed_value(args_el, "arg", part, table)
-    if tail:
-        _emit_call_tail(node, ins, tail, table)
-    # Modifiers come after everything call-specific and right before the
-    # <attrs>/<metadata> that emit_instruction appends, as in <define>.
-    for name, value in modifiers:
-        if name == IMPLIED_ATTR:
-            _add_implied(node, value)   # `ccc`: not written (6.3 節)
-            continue
-        el(node, name, value)
-
-
-def _emit_call_tail(node, ins, tail: str, table) -> None:
-    """Attribute groups, operand bundles and the invoke/callbr targets."""
-    # Function attribute groups are written after the argument list and
-    # before `to label`, so they are not at the end of the line and the
-    # generic trailing `#N` extraction cannot see them.
-    groups, tail = inline_fn_attrs(tail)
-    ins.attrs.extend(groups)
-    if not tail:
-        return
-
-    # Operand bundles follow the function attributes:
-    #   [ "tag"(ty val, ...), "tag"(), ... ]
-    if tail.startswith("["):
-        end = match_bracket(tail, 0)
-        _emit_bundles(node, tail[1:end - 1], table)
-        tail = tail[end:].strip()
-        if not tail:
-            return
-
-    # invoke: to label %normal unwind label %unwind
-    m = re.match(rf"^to\s+label\s*({LOCAL_RE})\s+unwind\s+label\s*({LOCAL_RE})", tail)
-    if m:
-        el(node, "normal", m.group(1))
-        el(node, "unwind", m.group(2))
-        return
-
-    # callbr: to label %fallthrough [label %a, label %b, ...]
-    m = re.match(rf"^to\s+label\s*({LOCAL_RE})\s*\[(.*)\]\s*$", tail, re.S)
-    if m:
-        el(node, "fallthrough", m.group(1))
-        indirects = etree.SubElement(node, "indirects")
-        for part in split_top_level(m.group(2)):
-            if part:
-                el(indirects, "indirect", part.replace("label", "", 1).strip())
-        return
-
-
-def _emit_ret(node, ins, table) -> None:
-    if not ins.rest or ins.rest.strip() == "void":
-        el(node, "type", "void")
-        return
-    type_, pos = read_type(ins.rest)
-    describe_type(node, type_, table)
-    emit_value(node, "input", type_, ins.rest[pos:].strip(), table)
-
-
-def _emit_br(node, ins, table) -> None:
-    parts = split_top_level(ins.rest)
-    if len(parts) == 1:
-        el(node, "dest", parts[0].replace("label", "", 1).strip())
-        return
-    type_, pos = read_type(parts[0])
-    describe_type(node, type_, table)
-    emit_value(node, "input", type_, parts[0][pos:].strip(), table)
-    el(node, "iftrue", parts[1].replace("label", "", 1).strip())
-    el(node, "iffalse", parts[2].replace("label", "", 1).strip())
-
-
-def _emit_switch(node, ins, table) -> None:
-    # The table is the first `[` outside strings (a quoted label may hold
-    # `[`, `]` or spaces).
-    masked = _mask_strings(ins.rest)
-    k = masked.find("[")
-    head = ins.rest if k < 0 else ins.rest[:k]
-    tabletext = "" if k < 0 else ins.rest[k + 1:masked.rfind("]")]
-    parts = split_top_level(head)
-    type_, pos = read_type(parts[0])
-    describe_type(node, type_, table)
-    emit_value(node, "input", type_, parts[0][pos:].strip(), table)
-    if len(parts) > 1:
-        el(node, "default", parts[1].replace("label", "", 1).strip())
-    cases = etree.SubElement(node, "cases")
-    for chunk in re.findall(rf"\s*(.+?,\s*label\s+{LOCAL_RE})", tabletext):
-        bits = split_top_level(chunk.strip())
-        if len(bits) < 2:
-            continue
-        case = etree.SubElement(cases, "case")
-        ctype, cpos = read_type(bits[0])
-        describe_type(case, ctype, table)
-        emit_value(case, "value", ctype, bits[0][cpos:].strip(), table)
-        el(case, "dest", bits[1].replace("label", "", 1).strip())
 
 
 def _emit_cmp(node, ins, table) -> None:
@@ -2587,42 +2465,6 @@ def _emit_cmp(node, ins, table) -> None:
     describe_type(node, type_, table)
     for i, operand in enumerate(split_top_level(remainder[pos:]), start=1):
         emit_value(node, f"input{i}", type_, operand, table)
-
-
-def _emit_phi(node, ins, table) -> None:
-    el(node, "output", ins.result)
-    type_, pos = read_type(ins.rest)
-    describe_type(node, type_, table)
-    incomings = etree.SubElement(node, "incomings")
-    for chunk in split_top_level(ins.rest[pos:]):
-        chunk = chunk.strip()
-        if not (chunk.startswith("[") and chunk.endswith("]")):
-            continue
-        # `[ value, %bb ]`; the value may contain brackets of its own
-        # (`[ getelementptr inbounds ([5 x i64], ptr @g, i64 0, i64 4), %b ]`).
-        bits = split_top_level(chunk.removeprefix("[").removesuffix("]"))
-        inc = etree.SubElement(incomings, "incoming")
-        emit_value(inc, "value", type_, bits[0], table)
-        if len(bits) > 1:
-            el(inc, "label", bits[1])
-
-
-def _emit_select(node, ins, table) -> None:
-    el(node, "output", ins.result)
-    parts = split_top_level(ins.rest)
-    type_, pos = read_type(parts[0])
-    describe_type(node, type_, table)
-    emit_value(node, "input", type_, parts[0][pos:].strip(), table)
-    if len(parts) > 2:
-        emit_typed_value(node, "iftrue", parts[1], table)
-        emit_typed_value(node, "iffalse", parts[2], table)
-
-
-def _emit_fneg(node, ins, table) -> None:
-    el(node, "output", ins.result)
-    type_, pos = read_type(ins.rest)
-    describe_type(node, type_, table)
-    emit_value(node, "input", type_, ins.rest[pos:].strip(), table)
 
 
 def _emit_aggregate(node, ins, table) -> None:
@@ -2640,233 +2482,15 @@ def _emit_aggregate(node, ins, table) -> None:
             el(node, "index", part)
 
 
-def _emit_atomicrmw(node, ins, table) -> None:
-    el(node, "output", ins.result)
-    rest = ins.rest
-    bits = rest.split(None, 1)
-    if bits and not bits[0].startswith(("%", "@")) and \
-            read_type(bits[0])[0] is None:
-        el(node, "operation", bits[0])
-        rest = bits[1] if len(bits) > 1 else ""
-    parts = split_top_level(rest)
-    if parts:
-        _pointer_node(node, "input", parts[0], table)
-    for part in parts[1:]:
-        m = ALIGN_RE.match(part)
-        if m:
-            el(node, "align", m.group(1))
-            continue
-        emit_typed_value(node, "value", part, table)
-
-
-def _emit_cmpxchg(node, ins, table) -> None:
-    """cmpxchg [weak] [volatile] <ptr>, <ty> <cmp>, <ty> <new> ... [, align N]
-
-    The 18.1.3 parser reads the three operands as Ptr, Cmp and New
-    (parseCmpXchg); the pointer is laid out as for atomicrmw and load.
-    """
-    el(node, "output", ins.result)
-    parts = split_top_level(ins.rest)
-    operands = []
-    align = None
-    for part in parts:
-        m = ALIGN_RE.match(part)
-        if m:
-            align = m.group(1)
-        elif part.strip():
-            operands.append(part)
-    for index, part in enumerate(operands):
-        if index == 0:
-            _pointer_node(node, "input", part, table)
-        elif index <= 2:
-            emit_typed_value(node, ("cmp", "new")[index - 1], part, table)
-        # Further operands are left out and reported by the residual check.
-    if align:
-        el(node, "align", align)
-
-
-def _emit_landingpad(node, ins, table) -> None:
-    el(node, "output", ins.result)
-    type_, pos = read_type(ins.rest)
-    describe_type(node, type_, table)
-    clauses = etree.SubElement(node, "clauses")
-    # `cleanup`, `catch <ty> <val>`, `filter <ty> <val>` in order.  The value
-    # of a filter is an array constant (`[2 x ptr] [ptr @a, ptr @b]`), so
-    # each clause is read with read_type/_read_constant, not split at commas.
-    t = ins.rest[pos:]
-    i = 0
-    while True:
-        m = re.compile(r"\s*(cleanup|catch|filter)\b").match(t, i)
-        if not m:
-            break
-        clause = etree.SubElement(clauses, "clause")
-        el(clause, "kind", m.group(1))
-        i = m.end()
-        if m.group(1) == "cleanup":
-            continue
-        ptype, ppos = read_type(t, i)
-        value, end = _read_constant(t, ppos)
-        describe_type(clause, ptype, table)
-        emit_value(clause, "value", ptype, value.strip(), table)
-        i = end
-
-
-def _emit_indirectbr(node, ins, table) -> None:
-    """indirectbr <ty> <address>, [label %a, label %b, ...]
-
-    18.1 prints the address operand, then the possible destinations between
-    `[` and `]`, each as a typed `label` operand.
-    """
-    parts = split_top_level(ins.rest)
-    if parts:
-        atype, pos = read_type(parts[0])
-        describe_type(node, atype, table)
-        emit_value(node, "input", atype, parts[0][pos:].strip(), table)
-    dests = etree.SubElement(node, "dests")
-    if len(parts) > 1:
-        lst = parts[1].strip()
-        if lst.startswith("[") and lst.endswith("]"):
-            for dest in split_top_level(lst.removeprefix("[").removesuffix("]")):
-                if dest.strip():
-                    dtype, dpos = read_type(dest)
-                    el(dests, "dest", dest[dpos:].strip())
-
-
-def _emit_va_arg(node, ins, table) -> None:
-    """va_arg <ty> <op>, <result type>
-
-    The trailing type is the instruction's own (result) type, not an operand:
-    18.1 prints it with `TypePrinter.print(I.getType(), Out)`.
-    """
-    el(node, "output", ins.result)
-    parts = split_top_level(ins.rest)
-    if parts:
-        vtype, pos = read_type(parts[0])
-        describe_type(node, vtype, table)
-        emit_value(node, "input", vtype, parts[0][pos:].strip(), table)
-    if len(parts) > 1:
-        # The result type, described inside <result_type> as in <to>.
-        describe_type(etree.SubElement(node, "result_type"),
-                      parts[1].strip(), table)
-
-
-def _emit_unreachable(node, ins, table) -> None:
-    return
-
-
-def _strip_label(text: str) -> str:
-    """`label %bb` -> `%bb`."""
-    return re.sub(r"^\s*label\s+", "", text).strip()
-
-
-def _emit_unwind(node, text: str) -> None:
-    """`unwind label %bb` -> `<unwind>%bb</unwind>`;
-    `unwind to caller` -> `<unwind><caller/></unwind>`.
-
-    After `unwind`, the 18.1.3 parser reads either `to caller` (no unwind
-    destination) or a typed basic block (parseCleanupRet / parseCatchSwitch).
-    """
-    m = re.match(r"^\s*unwind\s+(.*)$", text, re.S)
-    if not m:
-        return
-    rest = m.group(1).strip()
-    if re.fullmatch(r"to\s+caller", rest):
-        etree.SubElement(etree.SubElement(node, "unwind"), "caller")
-        return
-    m = re.fullmatch(rf"label\s+({LOCAL_RE}|%\d+)", rest)
-    if m:
-        el(node, "unwind", m.group(1))
-        return
-    # Neither form: the 18.1.3 parser rejects this (after `to` it requires
-    # `caller`; otherwise a typed basic block), so the input is not valid IR.
-    raise IRMLError(
-        f"expected 'to caller' or 'label %bb' after 'unwind' in "
-        f"{node.tag}: unwind {rest}")
-
-
-def _emit_within(node, text: str) -> str:
-    """`within <parent> ...` -> `<within>parent</within>`; returns the rest."""
-    m = re.match(rf"^\s*within(?:\s+|(?=%))(none|{LOCAL_RE}|%\d+)\s*(.*)$", text, re.S)
-    if not m:
-        return text
-    el(node, "within", m.group(1))
-    return m.group(2)
-
-
-def _emit_catchswitch(node, ins, table) -> None:
-    """catchswitch within <parent> [label %h, ...] unwind (label %bb|to caller)"""
-    el(node, "output", ins.result)
-    rest = _emit_within(node, ins.rest).strip()
-    if rest.startswith("["):
-        end = match_bracket(rest, 0)
-        handlers = etree.SubElement(node, "handlers")
-        for part in split_top_level(rest[1:end - 1]):
-            if part.strip():
-                el(handlers, "handler", _strip_label(part))
-        rest = rest[end:]
-    _emit_unwind(node, rest)
-
-
-def _emit_funclet_pad(node, ins, table) -> None:
-    """catchpad / cleanuppad within <parent> [typed args]"""
-    el(node, "output", ins.result)
-    rest = _emit_within(node, ins.rest).strip()
-    args = etree.SubElement(node, "args")
-    if rest.startswith("["):
-        end = match_bracket(rest, 0)
-        for part in split_top_level(rest[1:end - 1]):
-            if part.strip():
-                emit_typed_value(args, "arg", part, table)
-
-
-def _emit_catchret(node, ins, table) -> None:
-    """catchret from <pad> to label %bb"""
-    m = re.match(rf"^\s*from\s*({LOCAL_RE})\s+to\s+(.*)$", ins.rest, re.S)
-    if m:
-        el(node, "from", m.group(1))
-        el(node, "dest", _strip_label(m.group(2)))
-
-
-def _emit_cleanupret(node, ins, table) -> None:
-    """cleanupret from <pad> unwind (label %bb|to caller)"""
-    m = re.match(rf"^\s*from\s*({LOCAL_RE})\s+(unwind\b.*)$", ins.rest, re.S)
-    if m:
-        el(node, "from", m.group(1))
-        _emit_unwind(node, m.group(2))
-
-
+# The constant-expression operators with a handler of their own (the others
+# are binary operators or casts; emit_constexpr).
 _HANDLERS = {
-    "alloca": _emit_alloca,
-    "load": _emit_load,
-    "store": _emit_store,
     "getelementptr": _emit_gep,
-    "call": _emit_call,
-    "invoke": _emit_call,
-    "callbr": _emit_call,
-    "ret": _emit_ret,
-    "br": _emit_br,
-    "switch": _emit_switch,
     "icmp": _emit_cmp,
     "fcmp": _emit_cmp,
-    "phi": _emit_phi,
-    "select": _emit_select,
-    "fneg": _emit_fneg,
-    "extractvalue": _emit_aggregate,
-    "insertvalue": _emit_aggregate,
     "extractelement": _emit_aggregate,
     "insertelement": _emit_aggregate,
     "shufflevector": _emit_aggregate,
-    "atomicrmw": _emit_atomicrmw,
-    "cmpxchg": _emit_cmpxchg,
-    "landingpad": _emit_landingpad,
-    "unreachable": _emit_unreachable,
-    "va_arg": _emit_va_arg,
-    "indirectbr": _emit_indirectbr,
-    "catchswitch": _emit_catchswitch,
-    "catchpad": _emit_funclet_pad,
-    "cleanuppad": _emit_funclet_pad,
-    "catchret": _emit_catchret,
-    "cleanupret": _emit_cleanupret,
 }
 
 
@@ -2874,13 +2498,40 @@ _HANDLERS = {
 # function / module level
 # ---------------------------------------------------------------------------
 
-LABEL_RE = re.compile(r'^([-a-zA-Z0-9_.$]+|"[^"]*"):\s*$')
-MODULE_ID_RE = re.compile(r"^\s*ModuleID\s*=\s*'([^']*)'")
-FUNC_ATTRS_RE = re.compile(r"^\s*Function Attrs:\s*(.*)$")
-# `source_filename = "..."` / `target <name> = "..."` (4 章).  The value is a
-# single string constant; LLVM strings contain no `"` (it is written \22).
-HEADER_LINE_RE = re.compile(
-    r'^(?:(source_filename)|target\s+([A-Za-z_][A-Za-z0-9_]*))\s*=\s*("[^"]*")$')
+def module_id_of(comment: str) -> "str | None":
+    """The `...` of a `; ModuleID = '...'` comment, or None."""
+    t = comment.lstrip()
+    if not t.startswith("ModuleID"):
+        return None
+    t = t[8:].lstrip()
+    if t[:1] != "=":
+        return None
+    t = t[1:].lstrip()
+    end = t.find("'", 1) if t[:1] == "'" else -1
+    return None if end < 0 else t[1:end]
+
+
+def header_line(code: str) -> "tuple[str, str] | None":
+    """`source_filename = "..."` / `target <name> = "..."` (the header
+    lines of a module, chapter 4): (the attribute name `source_filename` or
+    `target_<name>`, the quoted value), or None.  The value is a single
+    string constant; LLVM strings contain no `"` (it is written \22)."""
+    if code.startswith("source_filename"):
+        attr, rest = "source_filename", code[15:]
+    elif code.startswith("target") and code[6:7].isspace():
+        name = ident_at(code, _skip_ws(code, 6))
+        if not name:
+            return None
+        attr, rest = "target_" + name, code[_skip_ws(code, 6) + len(name):]
+    else:
+        return None
+    rest = rest.lstrip()
+    if rest[:1] != "=":
+        return None
+    value = rest[1:].lstrip()
+    if len(value) < 2 or value[0] != '"' or value[-1] != '"' or '"' in value[1:-1]:
+        return None
+    return attr, value
 
 
 def _unquote(text: str) -> str:
@@ -2921,8 +2572,6 @@ STRING_VALUED = {"section", "partition", "gc"}
 # Keywords after the argument list that carry a typed constant.
 CONSTANT_VALUED = {"prefix", "prologue", "personality"}
 
-WORD_AT_RE = re.compile(r"[A-Za-z_][-A-Za-z0-9_.]*")
-TOKEN_AT_RE = re.compile(r"[^\s,{}()\[\]]+")
 
 
 def _skip_ws(t: str, i: int) -> int:
@@ -2945,31 +2594,31 @@ def _read_constant(t: str, i: int) -> tuple[str, int]:
     if t[i] == '"':
         j = skip_string(t, i)
         return t[i:j], j
-    m = re.compile(r'[@%](?:[-a-zA-Z0-9_.$]+|"[^"]*")').match(t, i)
-    if m:
+    if t[i] in "@%" and name_end(t, i) > 0:
         # A name ends at the first character that cannot be in it
         # (`@f!dbg !5` is `@f` and `!dbg`).
-        return t[i:m.end()], m.end()
-    m = TOKEN_AT_RE.match(t, i)
-    if not m:
+        j = name_end(t, i)
+        return t[i:j], j
+    j = token_end(t, i)
+    if j == i:
         return "", i
-    j = m.end()
-    word = m.group(0)
+    word = t[i:j]
     if word in ("dso_local_equivalent", "no_cfi"):
         # `dso_local_equivalent @f`, `no_cfi @f` (parseValID): the name too.
-        n = TOKEN_AT_RE.match(t, _skip_ws(t, j))
-        return (t[i:n.end()], n.end()) if n else (t[i:j], j)
+        k = _skip_ws(t, j)
+        n = token_end(t, k)
+        return (t[i:n], n) if n > k else (t[i:j], j)
     # A constant expression such as `bitcast (ptr @f to ptr)`, with any
     # keywords between the opcode and `(`: `getelementptr inbounds (...)`,
     # `icmp eq (...)`, `add nuw (...)`.
     k = _skip_ws(t, j)
     if word in CONSTEXPR_OPCODES or word == "splat":
         while True:
-            w = re.compile(r"[a-z_][a-z0-9_]*").match(t, k)
-            if not w:
+            w = word_at(t, k, _LOWER_WORD_CHARS)
+            if not w or w[0].isdigit():
                 break
-            k = _skip_ws(t, w.end())
-    if k < len(t) and t[k] == "(" and re.fullmatch(r"[a-z_]+", word):
+            k = _skip_ws(t, k + len(w))
+    if k < len(t) and t[k] == "(" and not word.strip(_LOWER_CHARS):
         j = match_bracket(t, k)
     return t[i:j], j
 
@@ -2980,14 +2629,13 @@ def _skip_token(t: str, i: int) -> int:
         return skip_string(t, i)
     if t[i] in OPEN_BRACKETS:
         return match_bracket(t, i)
-    m = TOKEN_AT_RE.match(t, i)
-    return m.end() if m else i + 1
+    j = token_end(t, i)
+    return j if j > i else i + 1
 
 
-CC_NUMBER_RE = re.compile(r"cc\d+")
 # Calling convention numbers the 18.1.3 IR printer writes by name
 # (AsmWriter.cpp PrintCallingConv, numbers from CallingConv.h); any other
-# number is written `ccN`, and C (0) is not written at all (6.3 節).
+# number is written `ccN`, and C (0) is not written at all (section 6.3).
 PRINTED_CALLING_CONVS = {
     8: "fastcc",
     9: "coldcc",
@@ -3048,9 +2696,9 @@ def printed_calling_conv(written: str) -> str | None:
     are `ghccc`, `cc 11` is `cc11`; the C convention (`ccc`, `cc 0`) is
     not written (None)."""
     w = written.strip()
-    m = re.fullmatch(r"cc\s*(\d+)", w)
-    if m:
-        n = int(m.group(1))
+    number = w[2:].lstrip() if w.startswith("cc") else ""
+    if number and number.isdecimal():
+        n = int(number)
     elif w in CALLING_CONV_NUMBERS:
         n = CALLING_CONV_NUMBERS[w]
     else:
@@ -3073,18 +2721,17 @@ def read_calling_conv(text: str) -> tuple[str | None, str]:
     accepts.  Returns (as_written, rest) or (None, text).
     """
     t = text.lstrip()
-    m = WORD_AT_RE.match(t)
-    if not m:
+    word = keyword_at(t)
+    if not word:
         return None, text
-    word = m.group(0)
     if word == "cc":
-        n = re.match(r"\s*\d+", t[m.end():])
-        if n:
-            end = m.end() + n.end()
+        found = digits_after(t, 2, space=False)
+        if found:
+            end = found[1]
             return t[:end].strip(), t[end:]
         return None, text
-    if word in CCONV_KEYWORDS or CC_NUMBER_RE.fullmatch(word):
-        return word, t[m.end():]
+    if word in CCONV_KEYWORDS or (word[:2] == "cc" and word[2:].isdecimal()):
+        return word, t[len(word):]
     return None, text
 
 
@@ -3094,7 +2741,8 @@ def _signature_starts(t: str) -> bool:
     ret_type, pos = read_type(rest)
     if not ret_type:
         return False
-    return re.match(rf"\s*{GLOBAL_RE}", rest[pos:]) is not None
+    k = _skip_ws(rest, pos)
+    return rest[k:k + 1] == "@" and name_end(rest, k) > 0
 
 
 def _reaches_signature(t: str, limit: int = 8) -> bool:
@@ -3102,10 +2750,10 @@ def _reaches_signature(t: str, limit: int = 8) -> bool:
     for _ in range(limit):
         if _signature_starts(t):
             return True
-        m = WORD_AT_RE.match(t)
-        if not m:
+        word = keyword_at(t)
+        if not word:
             return False
-        t = t[m.end():].lstrip()
+        t = t[len(word):].lstrip()
     return False
 
 
@@ -3130,25 +2778,28 @@ def emit_signature(node: etree._Element, header: str,
     # before the linkage: `declare !dbg !5 void @f(i32)`.
     lead_metadata: list[tuple[str, str]] = []
     while True:
-        m = re.match(rf"\s*({META_RE})\s*({META_RE})", text)
-        if not m:
+        pair = md_pair_at(text, 0)
+        if not pair:
             break
-        lead_metadata.append((m.group(1), m.group(2)))
-        text = text[m.end():].strip()
-    modifiers: list[etree._Element] = []
+        lead_metadata.append((pair[0], pair[1]))
+        text = text[pair[2]:].strip()
+    # The modifiers are written after <args> in the order written; the ones
+    # before the type wait here until <args> is made (`flush`).
+    pending: list[tuple[str, str | None]] = []
 
-    def modifier(name: str, value: str | None = None) -> etree._Element:
-        m_el = etree.Element(sanitize_tag(name))
-        if value:
-            m_el.text = value
-        modifiers.append(m_el)
-        return m_el
+    def modifier(name: str, value: str | None = None) -> None:
+        pending.append((name, value))
+
+    def flush() -> None:
+        for name, value in pending:
+            el(node, name, value)
+        pending.clear()
 
     # --- before the return type: linkage, visibility, cconv -------------
     while True:
         i = _skip_ws(text, 0)
-        m = WORD_AT_RE.match(text, i)
-        if not m:
+        word = keyword_at(text, i)
+        if not word:
             break
         conv, after = read_calling_conv(text)
         if conv is not None:
@@ -3160,15 +2811,14 @@ def emit_signature(node: etree._Element, header: str,
                 modifier("callingconv", printed)
             text = after.strip()
             continue
-        word = m.group(0)
         if word in LINKAGE_KEYWORDS:
             modifier(word)
-            text = text[m.end():].strip()
+            text = text[i + len(word):].strip()
             continue
         if _signature_starts(text):
             # The return attributes / return type begin here.
             break
-        rest = text[m.end():].strip()
+        rest = text[i + len(word):].strip()
         if _reaches_signature(rest):
             # An unknown modifier (e.g. a calling convention newer than this
             # table).  Leave just this word unconsumed so the residual check
@@ -3185,10 +2835,10 @@ def emit_signature(node: etree._Element, header: str,
         emit_param_attrs(etree.SubElement(node, "ret_attrs"), ret_attrs)
     text = text[pos:].strip()
 
-    m = re.match(rf"^({GLOBAL_RE})\s*", text)
-    if m:
-        el(node, "func_name", m.group(1))
-        text = text[m.end():]
+    if text[:1] == "@" and name_end(text, 0) > 0:
+        j = name_end(text, 0)
+        el(node, "func_name", text[:j])
+        text = text[_skip_ws(text, j):]
 
     args_el = etree.SubElement(node, "args")
     if text.startswith("("):
@@ -3217,24 +2867,26 @@ def emit_signature(node: etree._Element, header: str,
         if i >= len(text) or text[i] == "{":
             break
 
-        m = re.compile(r"#\d+").match(text, i)
-        if m:
-            attr_groups.append(m.group(0))
-            i = m.end()
+        if text[i] == "#" and word_at(text, i + 1, _DIGITS):
+            group = "#" + word_at(text, i + 1, _DIGITS)
+            attr_groups.append(group)
+            i += len(group)
             continue
 
         if text[i] == "!":
-            m = re.compile(rf"({META_RE})\s*({META_RE})").match(text, i)
-            if m and not text.startswith(("(", "{"), m.end()):
-                metadata.append((m.group(1), m.group(2)))
-                i = m.end()
+            pair = md_pair_at(text, i)
+            if pair and not text.startswith(("(", "{"), pair[2]):
+                metadata.append((pair[0], pair[1]))
+                i = pair[2]
                 continue
             # A node written in place: `!prof !{...}`, `!dbg !DILocation(...)`
             # (as on an instruction, 9.4).
-            m = re.compile(rf"({META_RE})\s*(!(?:[A-Za-z][A-Za-z0-9]*)?)(?=[({{])").match(text, i)
-            if m:
-                end = match_bracket(text, m.end())
-                metadata.append((m.group(1), text[m.start(2):end]))
+            j = name_end(text, i)
+            k = _skip_ws(text, j) if j > 0 else -1
+            if k > 0 and md_node_opens(text[k:]):
+                opens = k + 1 + len(word_at(text, k + 1, _IDENT_CHARS))
+                end = match_bracket(text, opens)
+                metadata.append((text[i:j], text[k:end]))
                 i = end
                 continue
             i = _skip_token(text, i)
@@ -3243,18 +2895,17 @@ def emit_signature(node: etree._Element, header: str,
         if text[i] == '"':
             # A string attribute written directly (`"frame-pointer"="all"`)
             # is not printed by the 18.1 IR printer (it writes `#N`): no
-            # element; the residual check reports it (6.3 節、14 章).
-            m = ATTR_STRING_RE.match(text, i)
-            if m:
-                i = m.end()
+            # element; the residual check reports it (section 6.3, chapter 14).
+            found = string_attr_at(text, i)
+            if found:
+                i = found[2]
                 continue
 
-        m = WORD_AT_RE.match(text, i)
-        if not m:
+        word = keyword_at(text, i)
+        if not word:
             i = _skip_token(text, i)
             continue
-        word = m.group(0)
-        j = m.end()
+        j = i + len(word)
 
         if word in STRING_VALUED:
             k = _skip_ws(text, j)
@@ -3269,7 +2920,8 @@ def emit_signature(node: etree._Element, header: str,
             if ctype:
                 value, end = _read_constant(text, cpos)
                 if value:
-                    holder = modifier(word)
+                    flush()
+                    holder = el(node, word)
                     describe_type(holder, ctype, table)
                     emit_value(holder, "value", ctype, value.strip(), table)
                     i = end
@@ -3287,10 +2939,10 @@ def emit_signature(node: etree._Element, header: str,
             continue
 
         if word == "align" and not text.startswith("(", j):
-            n = re.compile(r"\s+(\d+)").match(text, j)
-            if n:
-                modifier(word, n.group(1))
-                i = n.end()
+            found = digits_after(text, j, space=True)
+            if found:
+                modifier(word, found[0])
+                i = found[1]
                 continue
 
         k = _skip_ws(text, j)
@@ -3315,7 +2967,7 @@ def emit_signature(node: etree._Element, header: str,
             # A function attribute written directly (`nounwind`,
             # `memory(read)`): the 18.1 IR printer writes `#N` instead
             # (printFunction), so no element; the residual check reports it
-            # (6.3 節、14 章).
+            # (section 6.3, chapter 14).
             k = _skip_ws(text, j)
             i = match_bracket(text, k) if text.startswith("(", k) else j
             continue
@@ -3328,13 +2980,34 @@ def emit_signature(node: etree._Element, header: str,
         # Unknown: leave it for the residual check.
         i = _skip_token(text, i)
 
-    for m_el in modifiers:
-        node.append(m_el)
+    flush()
     emit_attrs(node, attr_groups)
     emit_metadata(node, metadata)
 
 
-DEBUG_RECORD_RE = re.compile(r"^#(dbg_[A-Za-z0-9_]+)\s*\(")
+def debug_record_kind(code: str) -> str:
+    """The `dbg_...` of a debug record `#dbg_...(...)` at the start of
+    `code`, or ''."""
+    if not code.startswith("#dbg_"):
+        return ""
+    kind = word_at(code, 1, _IDENT_CHARS)
+    return kind if code[_skip_ws(code, 1 + len(kind)):][:1] == "(" else ""
+
+
+def md_pair_at(text: str, i: int) -> "tuple[str, str, int] | None":
+    """`!name !value` (two metadata names, white space allowed between)
+    at text[i], after white space: (name, value, end index), or None."""
+    i = _skip_ws(text, i)
+    if text[i:i + 1] != "!":
+        return None
+    j = name_end(text, i)
+    if j < 0:
+        return None
+    k = _skip_ws(text, j)
+    if text[k:k + 1] != "!":
+        return None
+    end = name_end(text, k)
+    return None if end < 0 else (text[i:j], text[k:end], end)
 
 
 def emit_debug_record(body_el: etree._Element, code: str,
@@ -3345,9 +3018,9 @@ def emit_debug_record(body_el: etree._Element, code: str,
     position: the record kinds and their argument order are not part of the
     LLVM 18.1 IR this converter targets, so no meaning is asserted here.
     """
-    m = DEBUG_RECORD_RE.match(code)
-    node = etree.SubElement(body_el, sanitize_tag(m.group(1)))
-    open_at = code.index("(", m.start(1))
+    kind = debug_record_kind(code)
+    node = etree.SubElement(body_el, sanitize_tag(kind))
+    open_at = code.index("(", 1)
     close = match_bracket(code, open_at)
     for arg in split_top_level(code[open_at + 1:close - 1]):
         if arg:
@@ -3356,7 +3029,18 @@ def emit_debug_record(body_el: etree._Element, code: str,
     return node
 
 
-USELISTORDER_RE = re.compile(r"^(uselistorder(?:_bb)?)(?:\s+|(?=[@%]))(.*)$", re.S)
+def uselistorder_parts(code: str) -> "tuple[str, str] | None":
+    """`uselistorder ...` / `uselistorder_bb ...` -> (the keyword, the
+    rest); None for any other text.  The rest follows white space, or a
+    `@`/`%` name directly."""
+    kind = "uselistorder_bb" if code.startswith("uselistorder_bb") else (
+        "uselistorder" if code.startswith("uselistorder") else "")
+    if not kind:
+        return None
+    rest = code[len(kind):]
+    if rest[:1].isspace():
+        return kind, rest.lstrip()
+    return (kind, rest) if rest[:1] in "@%" else None
 
 
 def emit_uselistorder(parent: etree._Element, code: str,
@@ -3367,8 +3051,7 @@ def emit_uselistorder(parent: etree._Element, code: str,
     module level after all functions (both forms), when use-list order is
     preserved.
     """
-    m = USELISTORDER_RE.match(code.strip())
-    kind, rest = m.group(1), m.group(2)
+    kind, rest = uselistorder_parts(code.strip())
     node = etree.SubElement(parent, kind)
     parts = split_top_level(rest)
     shuffle = parts[-1].strip() if parts else ""
@@ -3381,9 +3064,9 @@ def emit_uselistorder(parent: etree._Element, code: str,
             el(node, "block_ref", operands[1].strip())
     elif operands:
         vtype, pos = read_type(operands[0])
-        # The type follows 7.10 節 like any other <type>.
+        # The type follows section 7.10 like any other <type>.
         describe_type(node, vtype, table)
-        # The value follows 9.5 節 (a constant expression is its element).
+        # The value follows section 9.5 (a constant expression is its element).
         emit_value(node, "value", vtype, operands[0][pos:].strip(), table)
     indices = etree.SubElement(node, "indices")
     if shuffle.startswith("{") and shuffle.endswith("}"):
@@ -3395,7 +3078,7 @@ def emit_uselistorder(parent: etree._Element, code: str,
 
 
 def comment_element(item) -> etree._Element:
-    """An IR comment as a <comment> element (3.1 節).
+    """An IR comment as a <comment> element (section 3.1).
 
     `item` is the text after `;`, kept exactly as written, or a pair
     (text, line) for a comment of a header line, where `line` is the
@@ -3430,7 +3113,7 @@ def header_comments(attribute: str, texts: list[str]) -> list[tuple]:
     """Comments of the lines mapped to <header> attributes.
 
     <header> holds several lines, so each <comment> gets the attribute name
-    of its line as its `line` attribute (3.1 節).  Line-end comments go
+    of its line as its `line` attribute (section 3.1).  Line-end comments go
     inside <header>; comment-only lines before a header line go right
     before <header>, with the attribute of that following line.
     """
@@ -3471,224 +3154,1704 @@ VALUE_OPCODES = {
 }
 
 
-def _yields_value(ins: "Instruction") -> bool:
-    """True if the instruction has a result even when no `%x =` is written:
-    every instruction of VALUE_OPCODES, and a call/invoke/callbr whose
-    return type is not void."""
-    if ins.opcode in VALUE_OPCODES:
-        return True
-    if ins.opcode in ("call", "invoke", "callbr"):
-        head = re.split(r"[@%]", ins.rest, maxsplit=1)[0]
-        return not re.search(_KW_BEFORE + r"void" + _KW_AFTER, head)
-    return False
-
-
 TERMINATOR_OPCODES = {"ret", "br", "switch", "indirectbr", "invoke", "callbr",
                       "resume", "catchswitch", "catchret", "cleanupret",
                       "unreachable"}
 
 
-def emit_function_body(define_el: etree._Element, body_lines: list[str],
-                       table: TypeTable,
-                       line_index: "list[int] | None" = None) -> list[str]:
-    """Emit `<block><label/><body>...</body></block>` directly under define.
+# ---------------------------------------------------------------------------
+# token parser for the instructions of a function body (chapter 10)
+# ---------------------------------------------------------------------------
+# An instruction's text is cut once into tokens (tokenize, with their
+# positions); emit_instruction reads them in order, following the
+# instruction's grammar (LangRef / LLParser), and makes the elements as it
+# goes, with the type and value primitives (describe_type, render_type,
+# emit_value) on exact slices of the text.  Every token is read by the
+# grammar, so an instruction fully read needs no residual check (section 14.3).
+# Tokens a handler passes over (function attributes written directly on a
+# call) or leaves unread, and a statement a handler cannot read at all
+# (Fallback: only the result and <metadata> are kept), go through the
+# residual check, which reports them in <unparsed> (chapter 14).
 
-    IR comments that the mapping does not otherwise capture become XML
-    comments on the element of their line (for a comment-only line, of the
-    next line).  Comments left over after the last line (they belong to the
-    closing `}`) are returned to the caller.
+# A token is a quoted string with its `%` `@` `!` `$` `c` prefix, a word
+# (the characters below, with a `%` `@` `!` `#` `^` `$` prefix: a prefix
+# begins a token even glued to the word before it, `i32%x`), or any other
+# character that is not white space, on its own.
+_TOK_WORD_CHARS = "-+abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$._0123456789\\"
+_TOK_PREFIXES = "%@!#^$"
+# The statement with its word characters, name prefixes, white space and
+# the twelve delimiters below removed: what is left (usually nothing) are
+# the other characters, each a token of its own.  `_TOK_OTHERS_NUL` also
+# removes the NUL marker of _with_strings.
+_TOK_OTHERS = str.maketrans("", "", _TOK_WORD_CHARS + "%@!#^ \t\n\r\x0b\x0c(),[]{}<>=*:")
+_TOK_OTHERS_NUL = str.maketrans("", "", _TOK_WORD_CHARS + "%@!#^ \t\n\r\x0b\x0c(),[]{}<>=*:\0")
 
-    `line_index` gives the index of each of `body_lines` among the logical
-    lines (`_LINES`), so that `<unparsed>` keeps the text as written
-    (`written_slices`).
-    """
-    state: dict = {"body": None, "terminated": False, "uselistorder": False}
-    # LLVM numbers unnamed values in order: unnamed arguments first, then
-    # the entry block if it has no label, then unnamed instructions and
-    # blocks.  A block that starts right after a terminator without a label
-    # line takes the next number (implicit label, 8 章).
-    args_el = define_el.find("args")
-    counter = {"next": 0}
-    # An unnamed argument gets its number as its name, as LLVM 18.1 prints
-    # it (`define void @f(ptr %0)`), so the XML is that of the printed form.
-    for a in (args_el if args_el is not None else []):
-        if a.tag == "arg":
-            v = a.find("value")
-            if v is None:
-                el(a, "value", f"%{counter['next']}").set(IMPLIED_ATTR, "")
-                counter["next"] += 1
+
+def _split_plain(src: str, others=_TOK_OTHERS) -> list[str]:
+    """The tokens of statement text without a string literal: each
+    delimiter and each other character (`others`) set apart with spaces,
+    each name prefix with a space before it, then split at white space.
+    (Chosen for speed: str has no split at several delimiters, so cutting
+    at the delimiters directly needs a Python loop, measured 2.5 times
+    slower; the chain of str.replace and str.split runs entirely in C and
+    is faster than a regular expression.  IMPL-llvmir2xml.md 4.10.3.)"""
+    rest = src.translate(others)
+    if rest:
+        for c in set(rest):
+            src = src.replace(c, " " + c + " ")
+    return (src.replace("(", " ( ").replace(")", " ) ").replace(",", " , ")
+            .replace("[", " [ ").replace("]", " ] ").replace("{", " { ")
+            .replace("}", " } ").replace("<", " < ").replace(">", " > ")
+            .replace("=", " = ").replace("*", " * ").replace(":", " : ")
+            .replace("%", " %").replace("@", " @").replace("!", " !")
+            .replace("#", " #").replace("^", " ^")).split()
+
+
+def _with_strings(src: str, prefixes: str, word_chars: str, glue: str,
+                  split_plain, others) -> list[str]:
+    """The tokens of `src`, text with string literals.  A string literal
+    is a `"` pair (paired from the left; an unclosed `"` is not a string)
+    with its prefix: the character before the opening quote when it is
+    one of `prefixes` and does not continue a word, that is, it is not a
+    word character (`a%"x"` is `a` `%"x"`) or the character before it is
+    not one of `glue` (word characters and name prefixes: `cc"x"` is
+    `cc` `"x"`, `^c"x"` is `^c` `"x"`).  The text outside the strings is
+    tokenized at once (`split_plain`, with `others`: the translation that
+    also removes the NUL marker standing for each string), unless the
+    text holds a NUL itself (then piece by piece)."""
+    parts: list[str] = []          # the text outside the strings
+    strings: list[str] = []
+    pos = 0
+    i = src.find('"')
+    while i >= 0:
+        j = src.find('"', i + 1)
+        if j < 0:
+            break
+        start = i - 1 if i and src[i - 1] in prefixes and (
+            src[i - 1] not in word_chars or i < 2
+            or src[i - 2] not in glue) else i
+        parts.append(src[pos:start])
+        strings.append(src[start:j + 1])
+        pos = j + 1
+        i = src.find('"', pos)
+    parts.append(src[pos:])
+    if "\0" in src:
+        out: list[str] = []
+        for piece, lit in zip(parts, strings):
+            out += split_plain(piece)
+            out.append(lit)
+        out += split_plain(parts[-1])
+        return out
+    toks = split_plain(" \0 ".join(parts), others)
+    k = 0
+    for lit in strings:              # each marker becomes its string
+        k = toks.index("\0", k)
+        toks[k] = lit
+    return toks
+
+
+def tokenize(src: str) -> list[str]:
+    """The tokens of a statement: quoted strings with their prefix
+    (`c"..."`, `%"..."`), words (names included), and every other
+    character on its own (the comment above)."""
+    if '"' not in src:
+        return _split_plain(src)
+    return _with_strings(src, '%@!$c', _TOK_WORD_CHARS,
+                         _TOK_WORD_CHARS + _TOK_PREFIXES,
+                         _split_plain, _TOK_OTHERS_NUL)
+
+
+OPEN = "([{<"
+CLOSE = ")]}>"
+PAIR = {"(": ")", "[": "]", "{": "}", "<": ">"}
+PAIR_REV = {")": "(", "]": "[", "}": "{", ">": "<"}
+PRIMITIVE_WORDS = frozenset({"void", "half", "bfloat", "float", "double", "fp128",
+                             "x86_fp80", "x86_mmx", "x86_amx", "ppc_fp128", "label",
+                             "metadata", "token", "ptr", "opaque"})
+
+
+def is_primitive(tok: str) -> bool:
+    """Whether the token is a primitive type word: one of PRIMITIVE_WORDS
+    or `iN`."""
+    return tok in PRIMITIVE_WORDS or (tok[0] == "i" and tok[1:].isdecimal())
+
+
+def is_word(tok: str) -> bool:
+    """`[A-Za-z_][-A-Za-z0-9_.]*` as a whole."""
+    return tok.isascii() and (tok[0].isalpha() or tok[0] == "_") and \
+        tok.replace("-", "").replace(".", "").isidentifier()
+
+
+def is_local_name(s: str) -> bool:
+    """A local name as a whole: `%name` or `%"..."`."""
+    if s[:1] != "%" or len(s) < 2:
+        return False
+    if s[1] == '"':
+        return len(s) >= 3 and s[-1] == '"' and '"' not in s[2:-1]
+    return s.isascii() and not s[1:].translate(_NAME_CHARS_DEL)
+
+
+def is_label_name(s: str) -> bool:
+    """The name of a label line `name:`: `[-a-zA-Z0-9_.$]+` or `"..."`."""
+    if s[:1] == '"':
+        return len(s) >= 2 and s[-1] == '"' and '"' not in s[1:-1]
+    return bool(s) and s.isascii() and not s.translate(_NAME_CHARS_DEL)
+
+
+def is_ident(tok: str) -> bool:
+    """`[A-Za-z_][A-Za-z0-9_]*` as a whole."""
+    return tok.isascii() and tok.isidentifier()
+FN_ATTR_WORDS = FN_ATTR_KEYWORDS | LEGACY_FN_ATTRS
+SubElement = etree.SubElement
+
+
+class Fallback(Exception):
+    pass
+
+
+class Toks:
+    """The tokens of one statement and a cursor over them."""
+    __slots__ = ("src", "t", "i", "n", "end", "sp_i", "sp_pos", "skipped")
+
+    def __init__(self, src: str):
+        self.src = src
+        self.t = tokenize(src)
+        self.i = 0
+        self.n = self.end = len(self.t)
+        # Set when a handler passed over tokens it makes no element for
+        # (function attributes written directly on a call, section 10.7): the
+        # statement then goes through the residual check (section 14.3).
+        self.skipped = False
+        # Position search: token `sp_i` starts at or after `sp_pos` in
+        # `src` (the tokens follow one another with only white space
+        # between them, so each is found from the end of the one before).
+        self.sp_i = self.sp_pos = 0
+
+    def start_of(self, a: int) -> int:
+        """The position in `src` of token `a`."""
+        t = self.t
+        find = self.src.find
+        if self.sp_i > a:
+            self.sp_i = self.sp_pos = 0
+        i, pos = self.sp_i, self.sp_pos
+        while i < a:
+            pos = find(t[i], pos) + len(t[i])
+            i += 1
+        start = find(t[a], pos)
+        self.sp_i, self.sp_pos = a + 1, start + len(t[a])
+        return start
+
+    def peek(self, k: int = 0):
+        j = self.i + k
+        return self.t[j] if j < self.end else None
+
+    def take(self) -> str:
+        if self.i >= self.end:
+            raise Fallback("unexpected end")
+        tok = self.t[self.i]
+        self.i += 1
+        return tok
+
+    def expect(self, tok: str) -> None:
+        if self.i >= self.end or self.t[self.i] != tok:
+            raise Fallback(f"expected {tok!r}")
+        self.i += 1
+
+    def accept(self, tok: str) -> bool:
+        if self.i < self.end and self.t[self.i] == tok:
+            self.i += 1
+            return True
+        return False
+
+    def text(self, a: int, b: int) -> str:
+        if b <= a:
+            return ""
+        if b == a + 1:
+            return self.t[a]            # one token: its own text
+        start = self.start_of(a)
+        self.start_of(b - 1)
+        return self.src[start:self.sp_pos]
+
+    def close_of(self, j: int) -> int:
+        """Index of the bracket closing the one at `j` (same kind only)."""
+        opener = self.t[j]
+        closer = PAIR[opener]
+        depth = 0
+        t = self.t
+        while j < self.end:
+            tok = t[j]
+            if tok == opener:
+                depth += 1
+            elif tok == closer:
+                depth -= 1
+                if depth == 0:
+                    return j
+            j += 1
+        raise Fallback("unclosed bracket")
+
+    def skip_group(self) -> None:
+        self.i = self.close_of(self.i) + 1
+
+    def next_sep(self) -> int:
+        """Index of the next `,` at bracket depth 0 from the cursor, or end."""
+        depth = 0
+        j = self.i
+        t = self.t
+        while j < self.end:
+            tok = t[j]
+            if tok in OPEN:
+                depth += 1
+            elif tok in CLOSE:
+                depth -= 1
+            elif tok == "," and depth == 0:
+                return j
+            j += 1
+        return j
+
+    def next_sep_from(self, j: int) -> int:
+        depth = 0
+        t = self.t
+        while j < self.end:
+            tok = t[j]
+            if tok in OPEN:
+                depth += 1
+            elif tok in CLOSE:
+                depth -= 1
+            elif tok == "," and depth == 0:
+                return j
+            j += 1
+        return j
+
+    def done(self) -> bool:
+        return self.i >= self.end
+
+
+# -- types and values ----------------------------------------------------------
+
+def read_type_text(tk: Toks) -> str | None:
+    """Read one type at the cursor; its source text, or None (cursor kept)."""
+    i0 = tk.i
+    tok = tk.peek()
+    if tok is None:
+        return None
+    if tok in "{[<":
+        tk.skip_group()
+    elif tok[0] == "%" and len(tok) > 1:
+        tk.i += 1
+    elif tok == "target" and tk.peek(1) == "(":
+        tk.i += 1
+        tk.skip_group()
+    elif is_primitive(tok):
+        tk.i += 1
+        if tok == "ptr" and tk.peek() == "addrspace" and tk.peek(1) == "(":
+            tk.i += 1
+            tk.skip_group()
+    else:
+        return None
+    if tk.peek() == "*":
+        raise Fallback("typed pointer")
+    return tk.text(i0, tk.i)
+
+
+def read_type_or_fail(tk: Toks) -> str:
+    t = read_type_text(tk)
+    if t is None:
+        raise Fallback("expected type")
+    return t
+
+
+def value_to_sep(tk: Toks) -> str:
+    """The text of the tokens up to the next top-level `,` (not consumed)."""
+    j = tk.next_sep()
+    if j == tk.i:
+        raise Fallback("empty value")
+    text = tk.text(tk.i, j)
+    tk.i = j
+    return text
+
+
+def read_param_attrs(tk: Toks) -> list:
+    attrs = []
+    while tk.i < tk.end:
+        tok = tk.t[tk.i]
+        if tok[0] == '"':
+            key = tok.removeprefix('"').removesuffix('"')
+            tk.i += 1
+            if tk.peek() == "=" and (tk.peek(1) or "").startswith('"'):
+                tk.i += 1
+                attrs.append((STRING_ATTR, (key, tk.take().removeprefix('"').removesuffix('"'))))
             else:
-                note = re.fullmatch(r"%(\d+)", (v.text or "").strip())
-                if note:
-                    counter["next"] = int(note.group(1)) + 1
-    pending_code: list[str] = []
-    pending_index: list[int] = []      # the logical line of each of them
-    pending_before: list[str] = []     # comment-only lines before it
-    pending_comments: list[str] = []   # comments at the end of its lines
-    pending_mid: list[str] = []        # comment-only lines inside it
-    carry: list[str] = []              # comment-only lines not yet placed
+                attrs.append((STRING_ATTR, (key, None)))
+            continue
+        if tok in PARAM_ATTR_KEYWORDS:
+            tk.i += 1
+            if tk.peek() == "(":
+                a = tk.i
+                tk.skip_group()
+                attrs.append((tok, tk.text(a + 1, tk.i - 1).strip()))
+            elif tok in ("align", "alignstack", "dereferenceable",
+                         "dereferenceable_or_null") and (tk.peek() or "").isdigit():
+                attrs.append((tok, tk.take()))
+            else:
+                attrs.append((tok, ""))
+            continue
+        break
+    return attrs
 
-    def note_number(name: str | None) -> None:
-        if name is not None and re.fullmatch(r"%?\d+", name):
-            counter["next"] = int(name.removeprefix("%")) + 1
 
-    def open_block(name: str | None, comment: str) -> None:
-        state["terminated"] = False
-        note_number(name)
-        block = etree.SubElement(define_el, "block")
+def typed_value(parent, tag: str, tk: Toks, table) -> etree._Element:
+    """`<tag><type/><value/>[attrs]</tag>` from `type [attrs] value` up to
+    the next top-level comma (emit_typed_value)."""
+    node = etree.SubElement(parent, sanitize_tag(tag))
+    j = tk.next_sep()
+    t = tk.t
+    i = tk.i
+    # The common shape first: a scalar type and a one-token value (`i32 %x`,
+    # `ptr @g`, `i64 0`), the elements written directly (what describe_type
+    # and emit_value would make for them).
+    if is_primitive(t[i]):
+        ty = t[i]
+        if j - i == 2:
+            v = t[i + 1]
+            if v[0] not in "[{<" and "(" not in v and v not in PARAM_ATTR_KEYWORDS:
+                SubElement(node, "type").text = ty
+                SubElement(node, "value").text = v
+                tk.i = j
+                return node
+        elif ty == "metadata":
+            # A metadata operand (fill_metadata_value): `metadata T v`
+            # with a scalar `T` and a one-token `v` is `<var>` holding the
+            # two; `metadata !DIExpression(a, b)` is `<DIExpression>` with
+            # a `<value>` per one-token argument.
+            if j - i == 3 and is_primitive(t[i + 1]):
+                v = t[i + 2]
+                if v[0] not in "[{<(" and "(" not in v and " " not in v \
+                        and "\t" not in v:
+                    SubElement(node, "type").text = "metadata"
+                    var = SubElement(SubElement(node, "value"), "var")
+                    SubElement(var, "type").text = t[i + 1]
+                    SubElement(var, "value").text = v
+                    tk.i = j
+                    return node
+            elif t[i + 1] == "!DIExpression" and t[i + 2] == "(" and t[j - 1] == ")":
+                args = t[i + 3:j - 1]
+                # `a , b , c`: one-token arguments at the odd positions.
+                if all(x == "," for x in args[1::2]) and all(
+                        x != "," and x[0] not in "([{<\"" and ")" not in x
+                        for x in args[::2]) and (not args or len(args) % 2 == 1):
+                    SubElement(node, "type").text = "metadata"
+                    expr = SubElement(SubElement(node, "value"), "DIExpression")
+                    for x in args[::2]:
+                        SubElement(expr, "value").text = x
+                    tk.i = j
+                    return node
+        else:
+            # `T attrs v`: the attributes between a scalar type and a
+            # one-token value (`ptr noundef nonnull align 8 %p`).
+            tk.i = i + 1
+            attrs = read_param_attrs(tk)
+            if tk.i == j - 1:
+                v = t[j - 1]
+                if v[0] not in "[{<" and "(" not in v and " " not in v \
+                        and "\t" not in v and v not in PARAM_ATTR_KEYWORDS:
+                    SubElement(node, "type").text = ty
+                    SubElement(node, "value").text = v
+                    emit_param_attrs(node, attrs)
+                    tk.i = j
+                    return node
+            tk.i = i
+    whole = tk.text(i, j)
+    type_ = read_type_text(tk)
+    attrs = read_param_attrs(tk) if type_ else []
+    value = tk.text(tk.i, j) if j > tk.i else ""
+    tk.i = j
+    if type_:
+        describe_type(node, type_, table)
+    emit_value(node, "value", type_, value or whole.strip(), table)
+    emit_param_attrs(node, attrs)
+    return node
+
+
+def pointer_node(parent, tag: str, tk: Toks, table) -> etree._Element:
+    """_pointer_node on the tokens up to the next top-level comma."""
+    sub = etree.SubElement(parent, tag)
+    j = tk.next_sep()
+    type_ = read_type_text(tk)
+    if type_ is not None and type_[:1] == "<" and vector_type(type_):
+        describe_type(sub, type_, table)
+    else:
+        space = addrspace_in(type_) if type_ else None
+        if space is not None:
+            el(sub, "addrspace", space.strip())
+    attrs = read_param_attrs(tk) if type_ else []
+    value = tk.text(tk.i, j) if j > tk.i else ""
+    tk.i = j
+    emit_value(sub, "ptr", type_, value, table)
+    emit_param_attrs(sub, attrs)
+    return sub
+
+
+def read_align(tk: Toks):
+    """`align N` at the cursor -> N (consumed), else None."""
+    if tk.peek() == "align" and (tk.peek(1) or "").isdigit() and (
+            tk.i + 2 >= tk.end or tk.t[tk.i + 2] == ","):
+        tk.i += 2
+        return tk.t[tk.i - 1]
+    return None
+
+
+def label_ref(tk: Toks) -> str:
+    """`label %bb` -> `%bb` (the `label` keyword optional, as _strip_label)."""
+    tk.accept("label")
+    return tk.take()
+
+
+# -- the tail: metadata attachments and attribute groups ------------------------
+
+def md_name(tok: str) -> bool:
+    return len(tok) > 1 and tok[0] == "!" and (tok[1].isalpha() or tok[1] in "-$._\\")
+
+
+def cut_tail(tk: Toks):
+    """Cut `, !name value` attachments and `#N` groups off the end (they are
+    read last); return (metadata, attrs) and set tk.end."""
+    t = tk.t
+    end = tk.n
+    metadata = []
+    while end >= 3:
+        last = t[end - 1]
+        if last in (")", "}"):
+            depth = 0
+            k = end - 1
+            opener = PAIR_REV[last]
+            while k >= 0:
+                if t[k] == last:
+                    depth += 1
+                elif t[k] == opener:
+                    depth -= 1
+                    if depth == 0:
+                        break
+                k -= 1
+            if k <= 1:
+                break
+            head = t[k - 1]
+            if last == ")" and md_name(head):
+                vstart = k - 1
+            elif last == "}" and head == "!":
+                vstart = k - 1
+            elif last == "}" and md_name(head):
+                vstart = k
+            else:
+                break
+            name_at = vstart - 1
+        else:
+            if not last.startswith("!"):
+                break
+            vstart = end - 1
+            name_at = end - 2
+        if name_at < 1 or not md_name(t[name_at]) or t[name_at - 1] != ",":
+            break
+        metadata.insert(0, (t[name_at], tk.text(vstart, end)))
+        end = name_at - 1
+    attrs = []
+    k = end
+    while k > 0 and t[k - 1].startswith("#") and t[k - 1].removeprefix("#").isdigit():
+        k -= 1
+    if k < end and not (k > 0 and t[k - 1] == ","):
+        attrs = t[k:end]
+        end = k
+        if end > 0 and t[end - 1] == ",":
+            end -= 1
+    tk.end = end
+    return metadata, attrs
+
+
+# -- instruction handlers --------------------------------------------------------
+
+# -- the common shapes, read directly from the tokens ----------------------
+#
+# Each handler below first tries the shape LLVM 18.1 prints most often for
+# its instruction (a primitive type, one-token operands) and makes the
+# elements of that shape directly; anything else goes through the general
+# path after it (the same elements, through the type and value primitives).
+
+def _plain(v: str) -> bool:
+    """A one-token operand written as it is (emit_value): not an
+    aggregate or a constant expression, not a parameter attribute."""
+    return v[0] not in "([{<" and v not in PARAM_ATTR_KEYWORDS
+
+
+def h_binary(node, tk, result, table):
+    el(node, "output", result)
+    t, i = tk.t, tk.i
+    if tk.end - i == 4 and t[i + 2] == "," and is_primitive(t[i]) \
+            and _plain(t[i + 1]) and _plain(t[i + 3]):
+        SubElement(node, "type").text = t[i]
+        SubElement(node, "input1").text = t[i + 1]
+        SubElement(node, "input2").text = t[i + 3]
+        tk.i = tk.end
+        return
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    emit_value(node, "input1", type_, value_to_sep(tk), table)
+    i = 2
+    while tk.accept(","):
+        emit_value(node, f"input{i}", type_, value_to_sep(tk), table)
+        i += 1
+
+
+def h_cast(node, tk, result, table):
+    el(node, "output", result)
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    # the operand runs to the last top-level `to`
+    t = tk.t
+    depth = 0
+    at = -1
+    for j in range(tk.i, tk.end):
+        tok = t[j]
+        if tok in OPEN:
+            depth += 1
+        elif tok in CLOSE:
+            depth -= 1
+        elif tok == "to" and depth == 0:
+            at = j
+    if at < 0:
+        emit_value(node, "input", type_, tk.text(tk.i, tk.end).strip(), table)
+        tk.i = tk.end
+        return
+    emit_value(node, "input", type_, tk.text(tk.i, at).strip(), table)
+    tk.i = at + 1
+    dest = read_type_or_fail(tk)
+    describe_type(etree.SubElement(node, "to"), dest, table)
+
+
+def h_cmp(node, tk, result, table):
+    el(node, "output", result)
+    el(node, "cond", tk.take())
+    t, i = tk.t, tk.i
+    if tk.end - i == 4 and t[i + 2] == "," and is_primitive(t[i]) \
+            and _plain(t[i + 1]) and _plain(t[i + 3]):
+        SubElement(node, "type").text = t[i]
+        SubElement(node, "input1").text = t[i + 1]
+        SubElement(node, "input2").text = t[i + 3]
+        tk.i = tk.end
+        return
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    emit_value(node, "input1", type_, value_to_sep(tk), table)
+    i = 2
+    while tk.accept(","):
+        emit_value(node, f"input{i}", type_, value_to_sep(tk), table)
+        i += 1
+
+
+def h_ret(node, tk, result, table):
+    if tk.done() or (tk.peek() == "void" and tk.i + 1 == tk.end):
+        tk.i = tk.end
+        el(node, "type", "void")
+        return
+    t, i = tk.t, tk.i
+    if tk.end - i == 2 and is_primitive(t[i]) and _plain(t[i + 1]):
+        SubElement(node, "type").text = t[i]
+        SubElement(node, "input").text = t[i + 1]
+        tk.i = tk.end
+        return
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    emit_value(node, "input", type_, tk.text(tk.i, tk.end).strip(), table)
+    tk.i = tk.end
+
+
+def h_br(node, tk, result, table):
+    if tk.peek() == "label":
+        el(node, "dest", label_ref(tk))
+        return
+    t, i = tk.t, tk.i
+    if tk.end - i == 8 and t[i] == "i1" and _plain(t[i + 1]) and t[i + 2] == "," \
+            and t[i + 3] == "label" and t[i + 5] == "," and t[i + 6] == "label":
+        SubElement(node, "type").text = "i1"
+        SubElement(node, "input").text = t[i + 1]
+        SubElement(node, "iftrue").text = t[i + 4]
+        SubElement(node, "iffalse").text = t[i + 7]
+        tk.i = tk.end
+        return
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    emit_value(node, "input", type_, value_to_sep(tk), table)
+    tk.expect(",")
+    el(node, "iftrue", label_ref(tk))
+    tk.expect(",")
+    el(node, "iffalse", label_ref(tk))
+
+
+def h_alloca(node, tk, result, table):
+    el(node, "output", result)
+    t, i, end = tk.t, tk.i, tk.end
+    if end - i in (4, 1) and is_primitive(t[i]) and (end - i == 1 or (
+            t[i + 1] == "," and t[i + 2] == "align" and t[i + 3].isdigit())):
+        # `alloca T[, align N]`
+        SubElement(SubElement(node, "var"), "type").text = t[i]
+        if end - i == 4:
+            SubElement(node, "align").text = t[i + 3]
+        tk.i = end
+        return
+    type_ = read_type_or_fail(tk)
+    count = count_type = align = addrspace = None
+    while tk.accept(","):
+        a = read_align(tk)
+        if a is not None:
+            align = a
+            continue
+        if tk.peek() == "addrspace" and tk.peek(1) == "(":
+            a0 = tk.i + 1
+            tk.i += 1
+            tk.skip_group()
+            addrspace = tk.text(a0 + 1, tk.i - 1).strip()
+            continue
+        count_type = read_type_or_fail(tk)
+        count = value_to_sep(tk)
+    render_type(node, type_, table, leading=count or None, leading_type=count_type)
+    if align:
+        el(node, "align", align)
+    if addrspace is not None:
+        el(node, "addrspace", addrspace)
+
+
+def h_gep(node, tk, result, table):
+    el(node, "output", result)
+    t, i, end = tk.t, tk.i, tk.end
+    if end - i >= 7 and t[i + 1] == "," and t[i + 2] == "ptr" and is_primitive(t[i]) \
+            and _plain(t[i + 3]) and t[i + 4] == "," and (end - i - 4) % 3 == 0 \
+            and all(t[k] == "," and is_primitive(t[k + 1]) and _plain(t[k + 2])
+                    for k in range(i + 4, end, 3)):
+        # `getelementptr T, ptr P, T1 V1, T2 V2, ...`
+        SubElement(SubElement(node, "var"), "type").text = t[i]
+        SubElement(SubElement(node, "input"), "ptr").text = t[i + 3]
+        indices = SubElement(node, "indices")
+        for k in range(i + 5, end, 3):
+            index = SubElement(indices, "index")
+            SubElement(index, "type").text = t[k]
+            SubElement(index, "value").text = t[k + 1]
+        tk.i = end
+        return
+    type_ = read_type_or_fail(tk)
+    render_type(node, type_, table)
+    if tk.accept(","):
+        pointer_node(node, "input", tk, table)
+    indices = etree.SubElement(node, "indices")
+    while tk.accept(","):
+        inrange = tk.accept("inrange")
+        index = typed_value(indices, "index", tk, table)
+        if inrange:
+            index.insert(0, etree.Element("inrange"))
+
+
+def h_phi(node, tk, result, table):
+    el(node, "output", result)
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    incomings = etree.SubElement(node, "incomings")
+    if tk.i >= tk.end:
+        return                 # no pair at all: `%r = phi i32` (section 10.10)
+    first = True
+    while first or tk.accept(","):
+        first = False
+        if tk.peek() != "[":
+            raise Fallback("phi incoming")
+        tk.i += 1
+        inc = etree.SubElement(incomings, "incoming")
+        emit_value(inc, "value", type_, value_to_sep(tk), table)
+        tk.expect(",")
+        el(inc, "label", tk.take())
+        tk.expect("]")
+
+
+def h_select(node, tk, result, table):
+    el(node, "output", result)
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    emit_value(node, "input", type_, value_to_sep(tk), table)
+    tk.expect(",")
+    typed_value(node, "iftrue", tk, table)
+    tk.expect(",")
+    typed_value(node, "iffalse", tk, table)
+
+
+def h_fneg(node, tk, result, table):
+    el(node, "output", result)
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    emit_value(node, "input", type_, tk.text(tk.i, tk.end).strip(), table)
+    tk.i = tk.end
+
+
+def h_unreachable(node, tk, result, table):
+    return
+
+
+def h_aggregate(node, tk, result, table):
+    el(node, "output", result)
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    emit_value(node, "input", type_, value_to_sep(tk), table)
+    i = 1
+    while tk.accept(","):
+        j = tk.i
+        ptype = read_type_text(tk)
+        tk.i = j
+        if ptype:
+            typed_value(node, f"operand{i}", tk, table)
+        else:
+            el(node, "index", value_to_sep(tk))
+        i += 1
+
+
+
+
+def _call_head_at(tk: Toks, i: int) -> bool:
+    """True if `[ret attrs] [addrspace(N)] <type> <callee...>` starts at
+    token `i` (the cursor is left where it was)."""
+    saved = tk.i
+    tk.i = i
+    try:
+        read_param_attrs(tk)
+        if tk.peek() == "addrspace" and tk.peek(1) == "(":
+            tk.i += 1
+            tk.skip_group()
+        ret_type = read_type_text(tk)
+        return bool(ret_type) and tk.i < tk.end
+    except Fallback:
+        return False
+    finally:
+        tk.i = saved
+
+
+def h_call(node, tk, result, table, opcode):
+    if result:
+        el(node, "output", result)
+    modifiers = []
+    # calling convention
+    tok = tk.peek()
+    if tok == "cc" and (tk.peek(1) or "").isdigit():
+        conv = tk.text(tk.i, tk.i + 2)
+        tk.i += 2
+    elif tok is not None and (tok in CCONV_KEYWORDS or (tok[:2] == "cc" and tok[2:].isdecimal())):
+        conv = tk.take()
+    else:
+        conv = None
+    if conv is not None:
+        printed = printed_calling_conv(conv)
+        if printed is not None:
+            modifiers.append(("callingconv", printed))
+        if printed != conv:
+            modifiers.append((IMPLIED_ATTR, conv))
+    # An unknown leading word (a calling convention missing from the table,
+    # say) would otherwise end up as the return type.  Pass over such words
+    # only when what follows reads as [ret attrs] [addrspace] <type>
+    # <callee>; the words are then reported by the residual check
+    # (_call_head_starts).
+    if not _call_head_at(tk, tk.i):
+        start = tk.i
+        found = False
+        for _ in range(8):
+            tok = tk.peek()
+            if tok is None or not is_word(tok):
+                break
+            tk.i += 1
+            if _call_head_at(tk, tk.i):
+                found = True
+                break
+        if found:
+            tk.skipped = True
+        else:
+            tk.i = start
+    ret_attrs = read_param_attrs(tk)
+    if tk.peek() == "addrspace" and tk.peek(1) == "(":
+        a0 = tk.i + 1
+        tk.i += 1
+        tk.skip_group()
+        modifiers.append(("addrspace", tk.text(a0 + 1, tk.i - 1).strip()))
+    ret_type = read_type_text(tk)
+    if ret_type is None:
+        raise Fallback("call return type")
+    describe_type(node, ret_type, table)
+    if ret_attrs:
+        emit_param_attrs(etree.SubElement(node, "ret_attrs"), ret_attrs)
+    # function type `(args)` before the callee
+    if tk.peek() == "(":
+        a0 = tk.i
+        tk.skip_group()
+        emit_func_type(node, tk.text(a0, tk.i), table)
+    # callee: a name, a constant expression `op (...)`, or inline asm; it
+    # ends at the `(` of the argument list, which is the last top-level `(`
+    # before the tail.  Find the argument list: scan for `(` at depth 0
+    # whose preceding token is a name or `)` or an asm string.
+    # (_split_callee: the first `(...)` group after a name, a `)` or an asm
+    # string; otherwise the last group.)
+    t = tk.t
+    j = tk.i
+    depth = 0
+    arg_open = -1
+    last_open = -1
+    while j < tk.end:
+        tok = t[j]
+        if tok == "(" and depth == 0:
+            last_open = j
+            if j > tk.i:
+                prev = t[j - 1]
+                if prev[0] in "@%" or prev == ")" or prev[0] == '"':
+                    arg_open = j
+                    break
+        if tok in OPEN:
+            depth += 1
+        elif tok in CLOSE:
+            depth -= 1
+        j += 1
+    if arg_open < 0:
+        arg_open = last_open
+    if arg_open < 0:
+        raise Fallback("call args")
+    callee = tk.text(tk.i, arg_open).strip()
+    if arg_open == tk.i + 1 and callee[0] in "@%":
+        SubElement(node, "func_name").text = callee     # a name (fill_value)
+    elif not emit_inline_asm(node, callee):
+        emit_value(node, "func_name", None, callee, table)
+    tk.i = arg_open
+    close = tk.close_of(arg_open)
+    args_el = etree.SubElement(node, "args")
+    tk.i = arg_open + 1
+    tk_end_saved = tk.end
+    tk.end = close
+    while tk.i < close:
+        if tk.peek() == "...":
+            tk.i += 1
+            etree.SubElement(args_el, "vararg")
+        else:
+            typed_value(args_el, "arg", tk, table)
+        if tk.i < close:
+            tk.expect(",")
+    tk.end = tk_end_saved
+    tk.i = close + 1
+    # tail: `#N` groups (into attrs), bundles, invoke/callbr targets
+    groups = []
+    while tk.i < tk.end:
+        tok = t[tk.i]
+        if tok[0] == "#" and tok.removeprefix("#").isdigit():
+            groups.append(tk.take())
+            continue
+        # Function attributes written directly (not as `#N`) are not printed
+        # by the 18.1 IR printer: no element; they are passed over here and
+        # the residual check reports them in <unparsed> (inline_fn_attrs).
+        if tok[0] == '"':
+            tk.i += 1
+            if tk.peek() == "=" and (tk.peek(1) or "")[:1] == '"':
+                tk.i += 2
+            tk.skipped = True
+            continue
+        if tok in FN_ATTR_WORDS:
+            tk.i += 1
+            if tk.peek() == "(":
+                tk.skip_group()
+            tk.skipped = True
+            continue
+        break
+    if tk.peek() == "[":
+        a0 = tk.i
+        tk.skip_group()
+        _emit_bundles(node, tk.text(a0 + 1, tk.i - 1), table)
+    if tk.peek() == "to":
+        tk.i += 1
+        tk.expect("label")
+        target = tk.take()
+        if tk.peek() == "unwind":
+            tk.i += 1
+            tk.expect("label")
+            el(node, "normal", target)
+            el(node, "unwind", tk.take())
+        elif tk.peek() == "[":
+            el(node, "fallthrough", target)
+            indirects = etree.SubElement(node, "indirects")
+            tk.i += 1
+            while tk.peek() != "]":
+                el(indirects, "indirect", label_ref(tk))
+                if not tk.accept(","):
+                    break
+            tk.expect("]")
+        else:
+            raise Fallback("call tail")
+    for name, value in modifiers:
+        if name == IMPLIED_ATTR:
+            _add_implied(node, value)
+            continue
+        el(node, name, value)
+    return groups
+
+
+def atomic_suffix(tk: Toks, j: int, atomic: list) -> int:
+    """From the end `j` of an operand backwards, take the ordering words and
+    a `syncscope("...")` written after the operand (sections 10.8 to 10.12) into
+    `atomic` (in source order) and return the operand's real end."""
+    t = tk.t
+    found = []
+    while j > tk.i:
+        if t[j - 1] in ATOMIC_ORDERINGS:
+            found.insert(0, ("ordering", t[j - 1]))
+            j -= 1
+        elif j - 4 >= tk.i and t[j - 4] == "syncscope" and t[j - 3] == "(" and t[j - 1] == ")":
+            found.insert(0, ("syncscope", t[j - 2].removeprefix('"').removesuffix('"')))
+            j -= 4
+        else:
+            break
+    atomic.extend(found)
+    return j
+
+
+def value_to(tk: Toks, j: int) -> str:
+    text = tk.text(tk.i, j)
+    if not text:
+        raise Fallback("empty value")
+    tk.i = j
+    return text
+
+
+def h_load_atomic(node, tk, result, table, atomic):
+    el(node, "output", result)
+    type_ = read_type_or_fail(tk)
+    render_type(node, type_, table)
+    tk.expect(",")
+    j = atomic_suffix(tk, tk.next_sep(), atomic)
+    sub = pointer_node_to(node, "input", tk, j, table)
+    tk.i = tk.next_sep()
+    align = None
+    while tk.accept(","):
+        a = read_align(tk)
+        if a is None:
+            raise Fallback("load operand")
+        align = a
+    if align:
+        el(sub, "align", align)
+
+
+def h_store_atomic(node, tk, result, table, atomic):
+    type_ = read_type_or_fail(tk)
+    render_type(node, type_, table)
+    emit_value(node, "input", type_, value_to_sep(tk), table)
+    tk.expect(",")
+    j = atomic_suffix(tk, tk.next_sep(), atomic)
+    sub = pointer_node_to(node, "output", tk, j, table)
+    tk.i = tk.next_sep()
+    align = None
+    while tk.accept(","):
+        a = read_align(tk)
+        if a is None:
+            raise Fallback("store operand")
+        align = a
+    if align:
+        el(sub, "align", align)
+
+
+def pointer_node_to(parent, tag: str, tk: Toks, j: int, table) -> etree._Element:
+    """_pointer_node on the tokens up to `j`."""
+    sub = etree.SubElement(parent, tag)
+    type_ = read_type_text(tk)
+    if type_ is not None and type_[:1] == "<" and vector_type(type_):
+        describe_type(sub, type_, table)
+    else:
+        space = addrspace_in(type_) if type_ else None
+        if space is not None:
+            el(sub, "addrspace", space.strip())
+    attrs = read_param_attrs(tk) if type_ else []
+    value = tk.text(tk.i, j) if j > tk.i else ""
+    tk.i = j
+    emit_value(sub, "ptr", type_, value, table)
+    emit_param_attrs(sub, attrs)
+    return sub
+
+
+def h_fence(node, tk, result, table, atomic):
+    atomic_suffix(tk, tk.end, atomic)
+    tk.i = tk.end
+
+
+def h_atomicrmw(node, tk, result, table, atomic):
+    el(node, "output", result)
+    tok = tk.peek()
+    if tok is not None and tok[0] not in "%@" and not is_primitive(tok) \
+            and tok not in "{[<":
+        el(node, "operation", tk.take())
+    j = atomic_suffix(tk, tk.next_sep(), atomic)
+    pointer_node_to(node, "input", tk, j, table)
+    tk.i = tk.next_sep()
+    while tk.accept(","):
+        a = read_align(tk)
+        if a is not None:
+            el(node, "align", a)
+            continue
+        j = atomic_suffix(tk, tk.next_sep(), atomic)
+        typed_value_to(node, "value", tk, j, table)
+        tk.i = tk.next_sep()
+
+
+def typed_value_to(parent, tag: str, tk: Toks, j: int, table) -> etree._Element:
+    node = etree.SubElement(parent, sanitize_tag(tag))
+    whole = tk.text(tk.i, j)
+    type_ = read_type_text(tk)
+    attrs = read_param_attrs(tk) if type_ else []
+    value = tk.text(tk.i, j) if j > tk.i else ""
+    tk.i = j
+    if type_:
+        describe_type(node, type_, table)
+    emit_value(node, "value", type_, value or whole.strip(), table)
+    emit_param_attrs(node, attrs)
+    return node
+
+
+def h_cmpxchg(node, tk, result, table, atomic):
+    el(node, "output", result)
+    index = 0
+    align = None
+    first = True
+    while first or tk.accept(","):
+        first = False
+        a = read_align(tk)
+        if a is not None:
+            align = a
+            continue
+        j = atomic_suffix(tk, tk.next_sep(), atomic)
+        if index == 0:
+            pointer_node_to(node, "input", tk, j, table)
+        elif index <= 2:
+            typed_value_to(node, ("cmp", "new")[index - 1], tk, j, table)
+        else:
+            raise Fallback("cmpxchg operand")
+        tk.i = tk.next_sep()
+        index += 1
+    if align:
+        el(node, "align", align)
+
+
+def h_generic(node, tk, result, table):
+    """resume, freeze and any opcode without a grammar of its own (10.15):
+    `type value` operands at the commas, `align N` aside."""
+    if result:
+        el(node, "output", result)
+    seps = []
+    j = tk.i
+    while True:
+        k = tk.next_sep_from(j)
+        seps.append((j, k))
+        if k >= tk.end:
+            break
+        j = k + 1
+    operands = [(a, b) for a, b in seps if not (
+        b - a == 2 and tk.t[a] == "align" and tk.t[a + 1].isdigit())]
+    index = 1
+    for a, b in seps:
+        tk.i = a
+        if b - a == 2 and tk.t[a] == "align" and tk.t[a + 1].isdigit():
+            el(node, "align", tk.t[a + 1])
+            tk.i = b
+            continue
+        typed_value_to(node, f"input{index}" if len(operands) > 1 else "input",
+                       tk, b, table)
+        index += 1
+    tk.i = tk.end
+
+
+def h_switch(node, tk, result, table):
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    j = tk.next_sep()
+    emit_value(node, "input", type_, value_to(tk, j), table)
+    tk.expect(",")
+    el(node, "default", label_ref(tk))
+    cases = etree.SubElement(node, "cases")
+    tk.expect("[")
+    while tk.peek() != "]":
+        case = etree.SubElement(cases, "case")
+        ctype = read_type_or_fail(tk)
+        describe_type(case, ctype, table)
+        emit_value(case, "value", ctype, value_to_sep(tk), table)
+        tk.expect(",")
+        el(case, "dest", label_ref(tk))
+    tk.expect("]")
+
+
+def h_landingpad(node, tk, result, table):
+    el(node, "output", result)
+    type_ = read_type_or_fail(tk)
+    describe_type(node, type_, table)
+    clauses = etree.SubElement(node, "clauses")
+    while tk.peek() in ("cleanup", "catch", "filter"):
+        kind = tk.take()
+        clause = etree.SubElement(clauses, "clause")
+        el(clause, "kind", kind)
+        if kind == "cleanup":
+            continue
+        ptype = read_type_or_fail(tk)
+        # one constant: a bracketed group, a string, a name, or a word
+        # (with a constant expression's parentheses) -- _read_constant
+        a = tk.i
+        tok = tk.take()
+        if tok in "{[<(":
+            tk.i = a
+            tk.skip_group()
+        elif tok[0] in "@%" or tok[0] == '"' or tok.startswith('c"'):
+            pass
+        elif tok in ("dso_local_equivalent", "no_cfi"):
+            tk.take()
+        else:
+            while tk.peek() is not None and tk.peek() not in "(" and tk.peek() not in (
+                    "cleanup", "catch", "filter") and tk.peek().isalpha():
+                tk.take()
+            if tk.peek() == "(":
+                tk.skip_group()
+        value = tk.text(a, tk.i)
+        describe_type(clause, ptype, table)
+        emit_value(clause, "value", ptype, value.strip(), table)
+
+
+def h_indirectbr(node, tk, result, table):
+    atype = read_type_or_fail(tk)
+    describe_type(node, atype, table)
+    emit_value(node, "input", atype, value_to_sep(tk), table)
+    dests = etree.SubElement(node, "dests")
+    if tk.accept(","):
+        tk.expect("[")
+        while tk.peek() != "]":
+            read_type_or_fail(tk)
+            el(dests, "dest", value_to_sep_or_close(tk))
+            if not tk.accept(","):
+                break
+        tk.expect("]")
+
+
+def value_to_sep_or_close(tk: Toks) -> str:
+    """A value up to the next top-level `,` or `]` (inside a bracket)."""
+    depth = 0
+    j = tk.i
+    t = tk.t
+    while j < tk.end:
+        tok = t[j]
+        if tok in OPEN:
+            depth += 1
+        elif tok in CLOSE:
+            if depth == 0:
+                break
+            depth -= 1
+        elif tok == "," and depth == 0:
+            break
+        j += 1
+    return value_to(tk, j)
+
+
+def h_va_arg(node, tk, result, table):
+    el(node, "output", result)
+    vtype = read_type_or_fail(tk)
+    describe_type(node, vtype, table)
+    emit_value(node, "input", vtype, value_to_sep(tk), table)
+    if tk.accept(","):
+        describe_type(etree.SubElement(node, "result_type"), read_type_or_fail(tk), table)
+
+
+def h_within(node, tk) -> None:
+    if tk.peek() == "within":
+        tk.i += 1
+        el(node, "within", tk.take())
+
+
+def h_unwind(node, tk) -> None:
+    if tk.peek() != "unwind":
+        return
+    tk.i += 1
+    if tk.peek() == "to":
+        tk.i += 1
+        tk.expect("caller")
+        etree.SubElement(etree.SubElement(node, "unwind"), "caller")
+        return
+    tk.expect("label")
+    el(node, "unwind", tk.take())
+
+
+def h_catchswitch(node, tk, result, table):
+    el(node, "output", result)
+    h_within(node, tk)
+    if tk.peek() == "[":
+        tk.i += 1
+        handlers = etree.SubElement(node, "handlers")
+        while tk.peek() != "]":
+            el(handlers, "handler", label_ref(tk))
+            if not tk.accept(","):
+                break
+        tk.expect("]")
+    h_unwind(node, tk)
+
+
+def h_funclet_pad(node, tk, result, table):
+    el(node, "output", result)
+    h_within(node, tk)
+    args = etree.SubElement(node, "args")
+    if tk.peek() == "[":
+        tk.i += 1
+        close = tk.close_of(tk.i - 1)
+        saved = tk.end
+        tk.end = close
+        while tk.i < close:
+            typed_value(args, "arg", tk, table)
+            if tk.i < close:
+                tk.expect(",")
+        tk.end = saved
+        tk.i = close + 1
+
+
+def h_catchret(node, tk, result, table):
+    tk.expect("from")
+    el(node, "from", tk.take())
+    tk.expect("to")
+    el(node, "dest", label_ref(tk))
+
+
+def h_cleanupret(node, tk, result, table):
+    tk.expect("from")
+    el(node, "from", tk.take())
+    h_unwind(node, tk)
+
+
+HANDLERS = {
+    "icmp": h_cmp, "fcmp": h_cmp, "ret": h_ret, "br": h_br,
+    "alloca": h_alloca, "getelementptr": h_gep, "phi": h_phi,
+    "select": h_select, "fneg": h_fneg, "unreachable": h_unreachable,
+    "extractvalue": h_aggregate, "insertvalue": h_aggregate,
+    "extractelement": h_aggregate, "insertelement": h_aggregate,
+    "shufflevector": h_aggregate, "switch": h_switch, "landingpad": h_landingpad,
+    "indirectbr": h_indirectbr, "va_arg": h_va_arg, "catchswitch": h_catchswitch,
+    "catchpad": h_funclet_pad, "cleanuppad": h_funclet_pad, "catchret": h_catchret,
+    "cleanupret": h_cleanupret, "resume": h_generic, "freeze": h_generic,
+}
+ATOMIC_HANDLERS = {"load": h_load_atomic, "store": h_store_atomic, "fence": h_fence,
+                   "atomicrmw": h_atomicrmw, "cmpxchg": h_cmpxchg}
+
+
+def emit_instruction(body_el, code: str, table, counter
+                     ) -> "tuple[etree._Element, str | None, str]":
+    """The instruction `code` as its element under `body_el` (chapter 10): the
+    element, the result name (None for none) and the opcode."""
+    tk = Toks(code)
+    t = tk.t
+    result = None
+    if tk.n >= 3 and t[1] == "=" and (t[0][0] == "%" or t[0].isdigit()):
+        result = t[0]
+        tk.i = 2
+    metadata, attrs = cut_tail(tk)
+    flags = []
+    while tk.i < tk.end and t[tk.i] in CALL_PREFIXES:
+        flags.append(tk.take())
+    opcode = tk.take() if tk.i < tk.end else ""      # "" -> <unknown>
+    while tk.i < tk.end and t[tk.i] in INSTR_FLAGS:
+        flags.append(tk.take())
+    if attrs and opcode not in ATTRS_CARRIERS:
+        # Only calls take attribute groups (section 9.3): `#N` written on another
+        # instruction gets no element; the residual check reports it.
+        tk.skipped = True
+    atomic: list = []
+    handler = HANDLERS.get(opcode)
+    if opcode in ATOMIC_HANDLERS:
+        handler = ATOMIC_HANDLERS[opcode]
+    elif handler is None:
+        if opcode in BINARY_OPS:
+            handler = h_binary
+        elif opcode in CAST_OPS:
+            handler = h_cast
+        elif opcode in ("call", "invoke", "callbr"):
+            handler = None
+        else:
+            handler = h_generic          # an opcode without a grammar (10.15)
+    if result is None:
+        if opcode in VALUE_OPCODES:
+            result = f"%{counter['next']}"
+        elif opcode in ("call", "invoke", "callbr"):
+            # void before the callee's name: no result
+            k = tk.i
+            while k < tk.end and t[k][0] not in "@%":
+                k += 1
+            if "void" not in t[tk.i:k]:
+                result = f"%{counter['next']}"
+    node = SubElement(body_el, opcode if handler is not h_generic or opcode in HANDLERS
+                      else sanitize_tag(opcode or "unknown"))
+    try:
+        if not opcode:
+            raise Fallback("no opcode")
+        if handler is None:
+            groups = h_call(node, tk, result, table, opcode)
+            attrs = groups + attrs
+        elif opcode in ATOMIC_HANDLERS:
+            handler(node, tk, result, table, atomic)
+        else:
+            handler(node, tk, result, table)
+        if tk.i != tk.end:
+            # Tokens the handler did not read (`alloca i32 (i32)`): the
+            # residual check reports them (section 14.3).
+            tk.skipped = True
+    except Fallback:
+        # A form the grammar does not read (not one LLVM 18.1 prints: an
+        # unknown type word, a missing operand): keep only the result; the
+        # residual check then reports the rest as <unparsed> (chapter 14).
+        for child in list(node):
+            node.remove(child)
+        if result:
+            el(node, "output", result)
+        SubElement(node, "metadata")
+        report_unparsed(node, code, table)
+        return node, result, opcode
+    insert_at = 1 if len(node) and node[0].tag == "output" else 0
+    for offset, flag_node in enumerate(build_flag_nodes(flags, opcode)):
+        node.insert(insert_at + offset, flag_node)
+    if atomic:
+        # syncscope, then the ordering(s), then `, align N` (writeAtomic in
+        # printInstruction): placed before a direct <align> child.
+        items = []
+        orders = []
+        for kind, value in atomic:
+            if kind != "syncscope":
+                orders.append(etree.Element(sanitize_tag(value)))
+        for kind, value in atomic:
+            if kind == "syncscope":
+                scope = etree.Element("syncscope")
+                scope.text = value
+                items.append(scope)
+                break                  # one syncscope
+        if opcode == "cmpxchg" and len(orders) == 2:
+            for role, order in zip(("success", "failure"), orders):
+                holder = etree.Element(role)
+                holder.append(order)
+                items.append(holder)
+        else:
+            items.extend(orders)
+        align = node.find("align")
+        for item in items:
+            if align is not None:
+                align.addprevious(item)
+            else:
+                node.append(item)
+    if opcode in ATTRS_CARRIERS:
+        emit_attrs(node, attrs)
+    emit_metadata(node, metadata)
+    if tk.skipped:
+        report_unparsed(node, code, table)
+    return node, result, opcode
+
+
+
+
+def metadata_def(node: etree._Element, code: str, table) -> None:
+    """`!N = [storage] value` on the tokens of the statement (section 13.2): the
+    `storage` attribute and the value under <metadata_def> `node`, in the
+    layout of emit_metadata_value.  The whole statement is read, so no
+    residual check is needed.  Fallback (before any element is made) for a
+    form this grammar does not read."""
+    tk = Toks(code)
+    t = tk.t
+    if tk.n < 3 or t[1] != "=":
+        raise Fallback("metadata def")
+    i = 2
+    storage = None
+    if is_ident(t[2]):
+        if tk.n > 3 and t[3].startswith("!"):
+            storage = t[2]
+            i = 3
+        else:
+            raise Fallback("metadata storage")
+    value = code[tk.start_of(i):].strip()
+    tok = t[i]
+    plan = None
+    if value.startswith("!{") and value.endswith("}"):
+        if tok != "!" or i + 1 >= tk.n or t[i + 1] != "{" or tk.close_of(i + 1) != tk.n - 1:
+            raise Fallback("metadata tuple")
+        entries = []
+        tk.i = i + 2
+        tk.end = tk.n - 1
+        while tk.i < tk.end:
+            j = tk.next_sep()
+            if j > tk.i:
+                entries.append(tk.text(tk.i, j))
+            tk.i = j + 1
+        plan = ("tuple", entries)
+    elif tok.startswith("!") and i + 1 < tk.n and t[i + 1] == "(" \
+            and is_ident(tok.removeprefix("!")):
+        close = tk.close_of(i + 1)
+        if close != tk.n - 1:
+            raise Fallback("metadata node tail")
+        fields = []
+        tk.i = i + 2
+        tk.end = close
+        while tk.i < tk.end:
+            a = tk.i
+            j = tk.next_sep()
+            if j > a:
+                if j - a >= 2 and t[a + 1] == ":":
+                    if not is_ident(t[a]):
+                        raise Fallback("metadata key")
+                    # (a one-token value is the token itself: most fields)
+                    fields.append((t[a], t[a + 2] if j == a + 3 else tk.text(a + 2, j)))
+                else:
+                    depth = 0
+                    for k in range(a, j):
+                        x = t[k]
+                        if x in OPEN:
+                            depth += 1
+                        elif x in CLOSE:
+                            depth -= 1
+                        elif x == ":" and depth == 0:
+                            raise Fallback("metadata field")
+                    fields.append((None, tk.text(a, j)))
+            tk.i = j + 1
+        plan = ("node", tok.removeprefix("!"), fields)
+    elif tk.n == i + 1 and tok.startswith("!"):
+        plan = ("value", value)
+    else:
+        raise Fallback("metadata value")
+    # build
+    if storage is not None:
+        node.set("storage", storage)
+    if plan[0] == "tuple":
+        mdtuple = SubElement(node, "mdtuple")
+        for entry in plan[1]:
+            if entry[0] == "!" and entry[1:2] != "D" or entry == "null":
+                # `!N`, `!"s"`, `null`: the text as written (the common
+                # case of emit_mdtuple_elem, without its tests).
+                SubElement(mdtuple, "elem").text = entry
+            else:
+                emit_mdtuple_elem(mdtuple, entry, table or TypeTable())
+    elif plan[0] == "node":
+        # The node name and the keys are identifiers (checked above), so
+        # they are XML names as they are (no sanitize_tag).
+        node_el = SubElement(node, plan[1])
+        for key, val in plan[2]:
+            field = SubElement(node_el, key if key else "value")
+            if val:
+                field.text = val
+    else:
+        el(node, "value", plan[1])
+
+
+
+
+class FunctionBody:
+    """The body of a `define` as its lines come, one `<block><label/><body>
+    ...</body></block>` per block directly under `define_el`.
+
+    `line(index, raw_line)` takes one logical line of the body (index: its
+    number among the logical lines, `_LINES`, so that `<unparsed>` keeps
+    the text as written, `written_slices`); `finish()` is called at the
+    `}` and returns the comment-only lines left over after the last line
+    (they belong to the closing `}`).  IR comments that the mapping does
+    not otherwise capture become XML comments on the element of their line
+    (for a comment-only line, of the next line).
+    """
+    __slots__ = ("define_el", "table", "body", "terminated", "uselistorder",
+                 "counter", "pending_code", "pending_index", "pending_before",
+                 "pending_comments", "pending_mid", "carry")
+
+    def __init__(self, define_el: etree._Element, table: TypeTable):
+        self.define_el = define_el
+        self.table = table
+        self.body = None
+        self.terminated = False
+        self.uselistorder = False
+        # LLVM numbers unnamed values in order: unnamed arguments first,
+        # then the entry block if it has no label, then unnamed instructions
+        # and blocks.  A block that starts right after a terminator without
+        # a label line takes the next number (implicit label, chapter 8).
+        args_el = define_el.find("args")
+        self.counter = counter = {"next": 0}
+        # An unnamed argument gets its number as its name, as LLVM 18.1
+        # prints it (`define void @f(ptr %0)`), so the XML is that of the
+        # printed form.
+        for a in (args_el if args_el is not None else []):
+            if a.tag == "arg":
+                v = a.find("value")
+                if v is None:
+                    el(a, "value", f"%{counter['next']}").set(IMPLIED_ATTR, "")
+                    counter["next"] += 1
+                else:
+                    note = (v.text or "").strip()
+                    if note[:1] == "%" and note[1:].isdecimal():    # `%N`
+                        counter["next"] = int(note[1:]) + 1
+        self.pending_code: list[str] = []
+        self.pending_index: list[int] = []     # the logical line of each
+        self.pending_before: list[str] = []    # comment-only lines before it
+        self.pending_comments: list[str] = []  # comments at the end of its lines
+        self.pending_mid: list[str] = []       # comment-only lines inside it
+        self.carry: list[str] = []             # comment-only lines not yet placed
+
+    def note_number(self, name: str | None) -> None:
+        if name is not None and name[-1:].isdigit() and name.removeprefix("%").isdecimal():
+            self.counter["next"] = int(name.removeprefix("%")) + 1
+
+    def open_block(self, name: str | None) -> etree._Element:
+        self.terminated = False
+        self.note_number(name)
+        block = etree.SubElement(self.define_el, "block")
         label = etree.SubElement(block, "label")
         if name:
             el(label, "name", name)
-        state["body"] = etree.SubElement(block, "body")
+        self.body = etree.SubElement(block, "body")
+        return block
 
-    def starts_instruction(code: str) -> bool:
-        if RESULT_RE.match(code):
-            return True
-        if DEBUG_RECORD_RE.match(code):
-            # A debug record (#dbg_value(...) etc.) is its own entry, never a
-            # continuation of the previous instruction.
-            return True
-        # The opcode may be followed directly by a comma, as in
-        # `unreachable, !dbg !5` (a metadata attachment on an instruction
-        # without operands).
-        m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", code)
-        return bool(m) and m.group(0) in KNOWN_OPCODES
-
-    def flush() -> None:
-        nonlocal pending_code, pending_comments, pending_before
-        nonlocal pending_mid, pending_index
-        code = " ".join(x for x in pending_code if x).strip()
-        comments, before, mid = pending_comments, pending_before, pending_mid
-        _CTX[:] = pending_index if line_index is not None else []
-        pending_code, pending_index = [], []
-        pending_comments, pending_before, pending_mid = [], [], []
+    def flush(self) -> None:
+        pending_code = self.pending_code
+        code = (pending_code[0] if len(pending_code) == 1
+                else " ".join(x for x in pending_code if x)).strip()
+        comments, before, mid = self.pending_comments, self.pending_before, self.pending_mid
+        _CTX[:] = self.pending_index
+        self.pending_code, self.pending_index = [], []
+        self.pending_comments, self.pending_before, self.pending_mid = [], [], []
         if not code:
             return
-        if state["uselistorder"]:
+        if self.uselistorder:
             # LLParser::parseFunctionBody (18.1.3) reads the blocks, then
-            # only uselistorder directives up to `}` (14.5 節).
+            # only uselistorder directives up to `}` (section 14.5).
             raise IRMLError("expected uselistorder directive: " + code)
-        if state["body"] is None:
+        if self.body is None:
             # An unlabeled entry block still takes a number.
-            counter["next"] += 1
-            open_block(None, "")
-        elif state["terminated"]:
+            self.counter["next"] += 1
+            self.open_block(None)
+        elif self.terminated:
             # No label line after a terminator: the block's label is the
             # next number (LangRef: implicit numbered label).
-            open_block(str(counter["next"]), "")
-        if DEBUG_RECORD_RE.match(code):
-            node = emit_debug_record(state["body"], code, table)
+            self.open_block(str(self.counter["next"]))
+        if code[0] == "#" and debug_record_kind(code):
+            node = emit_debug_record(self.body, code, self.table)
         else:
-            ins = parse_instruction(code)
-            if ins.result is None and _yields_value(ins):
-                # A value-producing instruction written without `%x =` takes
-                # the next number, which LLVM 18.1 prints as `%N =`.
-                ins.result = f"%{counter['next']}"
-            note_number(ins.result)
-            node = emit_instruction(state["body"], ins, table)
-            if ins.opcode in TERMINATOR_OPCODES:
-                state["terminated"] = True
-        place_comments(node, before, comments)
-        lead_comments(node, mid)
+            node, result, opcode = emit_instruction(
+                self.body, code, self.table, self.counter)
+            self.note_number(result)
+            if opcode in TERMINATOR_OPCODES:
+                self.terminated = True
+        if before or comments:
+            place_comments(node, before, comments)
+        if mid:
+            lead_comments(node, mid)
+        forget_lines(_CTX[-1] if _CTX else -1)
 
-    for pos, raw_line in enumerate(body_lines):
-        index = line_index[pos] if line_index is not None else -1
-        code, comment = strip_comment(raw_line)
-        # strip_comment cuts the line at a `;` outside string literals.
-        has_comment = len(code) < len(raw_line)
-        code = code.strip()
-
+    def line(self, index: int, code: str, comment: str, has_comment: bool) -> None:
+        """One logical line of the body: its code (stripped) and the
+        comment after it (strip_comment), `has_comment` whether there is
+        one (an empty comment, `;`, counts)."""
         if not code:
             # A comment is only a comment: an old-style `; <label>:N`
             # comment does not start a block (the block is found from the
             # terminator before it, with its implicit number).
             if has_comment:
                 # A comment-only line: it goes with the next line.
-                carry.append(comment)
-            continue
+                self.carry.append(comment)
+            return
 
         trailing = [comment] if has_comment else []
 
-        if USELISTORDER_RE.match(code):
+        if code[0] == "u" and uselistorder_parts(code):
             # Printed after all blocks; never a continuation of an
             # instruction.  Collected in <uselistorders> under <define>.
-            flush()
-            state["uselistorder"] = True
-            _CTX[:] = [index] if line_index is not None else []
-            holder = define_el.find("uselistorders")
+            self.flush()
+            self.uselistorder = True
+            _CTX[:] = [index]
+            holder = self.define_el.find("uselistorders")
             if holder is None:
-                holder = etree.SubElement(define_el, "uselistorders")
-            node = emit_uselistorder(holder, code, table)
-            place_comments(node, carry, trailing)
-            carry = []
-            continue
+                holder = etree.SubElement(self.define_el, "uselistorders")
+            node = emit_uselistorder(holder, code, self.table)
+            place_comments(node, self.carry, trailing)
+            self.carry = []
+            forget_lines(index)
+            return
 
-        m = LABEL_RE.match(code)
-        if m:
-            flush()
-            if state["uselistorder"]:
+        label = code[:-1] if code[-1] == ":" and is_label_name(code[:-1]) else None
+        if label is not None:
+            self.flush()
+            if self.uselistorder:
                 raise IRMLError("expected uselistorder directive: " + code)
-            if state["body"] is not None and not state["terminated"]:
+            if self.body is not None and not self.terminated:
                 # LLParser::parseBasicBlock (18.1.3) reads instructions up
                 # to a terminator; LangRef: every basic block ends with a
-                # terminator instruction (14.5 節).
+                # terminator instruction (section 14.5).
                 raise IRMLError("expected instruction opcode (a block without "
-                                "a terminator before label " + m.group(1) + ")")
-            open_block(m.group(1), comment)
+                                "a terminator before label " + label + ")")
+            block = self.open_block(label)
             # A comment on the label line (`; preds = ...` included) is kept
-            # as a <comment> right after <label> (3.1 節).
-            block = define_el.findall("block")[-1]
-            # The label line maps to <label>; <body> comes from later lines.
-            place_comments(block, carry, trailing, after=block.find("label"))
-            carry = []
-            continue
+            # as a <comment> right after <label> (section 3.1).  The label line
+            # maps to <label>; <body> comes from later lines.
+            place_comments(block, self.carry, trailing, after=block[0])
+            self.carry = []
+            forget_lines(index)
+            return
 
-        depth = sum(bracket_delta(x) for x in pending_code)
-        if pending_code and (depth != 0 or not starts_instruction(code)):
-            # A continuation line of the instruction being collected.
-            pending_code.append(code)
-            pending_index.append(index)
-            # Comment-only lines in the middle of an instruction cannot be
-            # placed before a line of their own, so they go before the first
-            # child of the instruction's element.
-            pending_mid.extend(carry)
-            pending_comments.extend(trailing)
-            carry = []
-            continue
+        pending_code = self.pending_code
+        if pending_code:
+            depth = sum(bracket_delta(x) for x in pending_code)
+            if depth != 0 or not _starts_instruction(code):
+                # A continuation line of the instruction being collected.
+                pending_code.append(code)
+                self.pending_index.append(index)
+                # Comment-only lines in the middle of an instruction cannot
+                # be placed before a line of their own, so they go before
+                # the first child of the instruction's element.
+                self.pending_mid.extend(self.carry)
+                self.pending_comments.extend(trailing)
+                self.carry = []
+                return
+            self.flush()
+        self.pending_code.append(code)
+        self.pending_index.append(index)
+        self.pending_before, self.pending_comments = self.carry, trailing
+        self.carry = []
 
-        flush()
-        pending_code.append(code)
-        pending_index.append(index)
-        pending_before, pending_comments = carry, trailing
-        carry = []
+    def finish(self) -> list[str]:
+        self.flush()
+        if self.body is None:
+            # LLParser::parseFunctionBody (18.1.3): "function body requires
+            # at least one basic block" (section 14.5).
+            raise IRMLError("function body requires at least one basic block")
+        if not self.terminated:
+            raise IRMLError("expected instruction opcode (the last block has no "
+                            "terminator)")
+        return self.carry
 
-    flush()
-    if state["body"] is None:
-        # LLParser::parseFunctionBody (18.1.3): "function body requires at
-        # least one basic block" (14.5 節).
-        raise IRMLError("function body requires at least one basic block")
-    if not state["terminated"]:
-        raise IRMLError("expected instruction opcode (the last block has no "
-                        "terminator)")
-    return carry
+
+def _starts_instruction(code: str) -> bool:
+    """Whether a body line starts an instruction (else it continues the
+    one before it)."""
+    c0 = code[0]
+    if c0 == "%" or c0.isdigit():
+        # `%x = ...` / `N = ...` (the line is stripped)
+        if code[1:2] == '"':
+            j = name_end(code, 0)
+            if j > 0 and code[_skip_ws(code, j):][:1] == "=":
+                return True
+        else:
+            k = code.find("=")
+            if k > 0:
+                head = code[:k].rstrip()
+                if head.isdecimal() if c0 != "%" else is_local_name(head):
+                    return True
+    elif c0 == "#":
+        if debug_record_kind(code):
+            # A debug record (#dbg_value(...) etc.) is its own entry, never
+            # a continuation of the previous instruction.
+            return True
+    # The opcode may be followed directly by a comma, as in
+    # `unreachable, !dbg !5` (a metadata attachment on an instruction
+    # without operands).
+    # The leading identifier, cut with str.lstrip.
+    return code[:len(code) - len(code.lstrip(_IDENT_CHARS))] in KNOWN_OPCODES
 
 
 def split_key_value(text: str) -> tuple[str | None, str]:
     """Split `key: value` at the first top-level colon."""
-    depth = 0
-    i = 0
-    while i < len(text):
-        c = text[i]
-        if c == '"':
-            i = skip_string(text, i)
-            continue
-        if c in OPEN_BRACKETS:
-            depth += 1
-        elif c in CLOSE_BRACKETS:
-            depth -= 1
-        elif c == ":" and depth == 0:
-            return text[:i].strip(), text[i + 1:].strip()
-        i += 1
+    if ":" not in text:
+        return None, text.strip()
+    m = _mask_strings(text) if '"' in text else text
+    for i in _top_level(m, ":"):
+        return text[:i].strip(), text[i + 1:].strip()
     return None, text.strip()
 
 
@@ -3718,7 +4881,7 @@ def emit_mdtuple_elem(mdtuple: etree._Element, entry: str,
 
 
 def emit_metadata_value(node: etree._Element, value: str,
-                        table: "TypeTable | None" = None) -> None:
+                        table: "TypeTable | None" = None) -> "list[str] | None":
     """Describe the right-hand side of a `!N = ...` definition.
 
     * `!{ ... }`          -> `<mdtuple>` with one `<elem>` per element
@@ -3726,6 +4889,10 @@ def emit_metadata_value(node: etree._Element, value: str,
     * `!7` / `!"text"`    -> `<value>` directly on the definition
     * `!DILocation(...)`  -> `<DILocation>` with `<key>value</key>` per named
                              field and `<value>` per positional one
+
+    The return value lists what was written (element names and contents,
+    as _emitted_pieces collects them), for the fast path of the residual
+    check; None for `<mdtuple>`, whose elements are made by other functions.
     """
     value = value.strip()
 
@@ -3734,24 +4901,28 @@ def emit_metadata_value(node: etree._Element, value: str,
         for entry in split_top_level(value.removeprefix("!{").removesuffix("}")):
             if entry:
                 emit_mdtuple_elem(mdtuple, entry, table or TypeTable())
-        return
+        return None
 
-    m = MD_NODE_START_RE.match(value)
-    if m:
-        end = match_bracket(value, value.index("(", m.start(1)))
-        inner = value[value.index("(", m.start(1)) + 1:end - 1]
-        node_el = etree.SubElement(node, sanitize_tag(m.group(1)))
+    node_name = ident_at(value, 1) if value[:1] == "!" else ""
+    if node_name and value[_skip_ws(value, 1 + len(node_name)):][:1] == "(":
+        start = value.index("(", 1)
+        end = match_bracket(value, start)
+        inner = value[start + 1:end - 1]
+        tag = sanitize_tag(node_name)
+        node_el = etree.SubElement(node, tag)
+        pieces = [tag]
         for field in split_top_level(inner):
             if not field:
                 continue
             key, val = split_key_value(field)
-            if key:
-                el(node_el, key, val)
-            else:
-                el(node_el, "value", val)
-        return
+            child = el(node_el, key if key else "value", val)
+            pieces.append(child.tag)
+            if child.text:
+                pieces.append(child.text.strip())
+        return pieces
 
-    el(node, "value", value)
+    child = el(node, "value", value)
+    return ["value", child.text.strip()] if child.text else ["value"]
 
 
 def emit_type_definition(root: etree._Element, name: str, definition: str,
@@ -3764,6 +4935,7 @@ def emit_type_definition(root: etree._Element, name: str, definition: str,
     core-type rules of chapter 7.
     """
     body = definition.strip()
+    table.add(name, body)
     fields = None if body == "opaque" else struct_fields(body)
     if body != "opaque" and fields is None:
         # The official 18.1.3 printer only writes struct types as type
@@ -3821,18 +4993,34 @@ GLOBAL_SANITIZER_KEYWORDS = {
 }
 
 
-GLOBAL_INLINE_ATTR_TAIL_RE = re.compile(
-    r'\s([a-z_]+)(?:\s+\d+|\s*\([^()]*\))?$')
-GLOBAL_STRING_ATTR_TAIL_RE = re.compile(r'\s"[^"]*"(?:\s*=\s*"[^"]*")?\s*$')
+def inline_attr_tail(init: str) -> "tuple[str, int] | None":
+    """A lower-case word at the end of `init` (after white space), with an
+    optional `N` or `(...)` argument: (the word, the index where it
+    starts), or None."""
+    r = init
+    if r.endswith(")"):
+        o = r.rfind("(")
+        if o < 0 or ")" in r[o + 1:-1]:
+            return None
+        r = r[:o].rstrip()
+    else:
+        word = r[len(r.rstrip(_DIGITS)):]
+        if word and r[:-len(word)][-1:].isspace():
+            r = r[:-len(word)].rstrip()
+    word = r[len(r.rstrip(_LOWER_CHARS)):]
+    start = len(r) - len(word)
+    if not word or start == 0 or not r[start - 1].isspace():
+        return None
+    return word, start
 
 
 def emit_global(parent: etree._Element, line: str,
                 table: TypeTable) -> list[str]:
     implied: list[str] = []
     node = etree.SubElement(parent, "global")
-    m = GLOBAL_DEF_RE.match(line)
-    if m:
-        name, rhs = m.group(1), line[m.end():]
+    found = global_def(line)
+    if found:
+        name, rhs = found
     else:
         name, _, rhs = line.partition("=")
     el(node, "name", name.strip())
@@ -3847,11 +5035,10 @@ def emit_global(parent: etree._Element, line: str,
     kind = "global"
     while True:
         rhs = rhs.strip()
-        m = WORD_AT_RE.match(rhs)
-        if not m:
+        word = keyword_at(rhs)
+        if not word:
             break
-        word = m.group(0)
-        after = rhs[m.end():]
+        after = rhs[len(word):]
         if word in ("global", "constant", "alias", "ifunc"):
             kind = word
             rhs = after
@@ -3869,39 +5056,35 @@ def emit_global(parent: etree._Element, line: str,
                 flags.append((word, None))
                 rhs = after
             continue
-        if re.search(_KW_BEFORE + r"(?:global|constant|alias|ifunc)" + _KW_AFTER,
-                     _mask_strings(after)):
+        if has_keyword(_mask_strings(after), ("global", "constant", "alias", "ifunc")):
             # An unknown word before the `global`/`constant` keyword
-            # (`fastcc`): no element; the residual check reports it (14 章).
+            # (`fastcc`): no element; the residual check reports it (chapter 14).
             rhs = after
             continue
         break
     rhs = rhs.strip()
     el(node, "kind", kind)
 
-    attr_groups: list[str] = []
-    rhs = ATTR_GROUP_TAIL_RE.sub(
-        lambda m: attr_groups.extend(m.group(1).split()) or "", rhs).strip()
-    rhs = rhs.removesuffix(",").strip()
+    rhs, attr_groups = cut_attr_groups(rhs)
+    rhs = rhs.strip().removesuffix(",").strip()
     # String attributes written directly on a global
     # (`@g = global i32 7 "k"="v"`) are taken off the end before the
     # initializer is read.  The 18.1 IR printer writes `#N` instead
     # (printGlobal), so they get no element and the residual check reports
-    # them in <unparsed> (11 章).
+    # them in <unparsed> (chapter 11).
     string_attrs: list[tuple[str, str | None]] = []
     while True:
-        m = GLOBAL_STRING_ATTR_TAIL_RE.search(rhs)
-        if not m or re.search(r"(?:section|partition|code_model|gc)\s*$",
-                              rhs[:m.start()]):
+        found = string_attr_tail(rhs)
+        if not found or rhs[:found[2]].rstrip().endswith(
+                ("section", "partition", "code_model", "gc")):
             break
-        a = ATTR_STRING_RE.match(m.group(0).strip())
-        string_attrs.insert(0, (a.group(1), a.group(2)))
-        rhs = rhs[:m.start()].rstrip().removesuffix(",").strip()
-        tail = ATTR_GROUP_TAIL_RE.search(rhs)
-        if tail:
+        string_attrs.insert(0, (found[0], found[1]))
+        rhs = rhs[:found[2]].rstrip().removesuffix(",").strip()
+        rhs, groups = cut_attr_groups(rhs)
+        if groups:
             # `#N` written before the string attributes.
-            attr_groups[:0] = tail.group(1).split()
-            rhs = rhs[:tail.start()].rstrip().removesuffix(",").strip()
+            attr_groups[:0] = groups
+            rhs = rhs.rstrip().removesuffix(",").strip()
 
     parts = split_top_level(rhs)
     rest_parts = parts[1:]
@@ -3937,10 +5120,10 @@ def emit_global(parent: etree._Element, line: str,
             # (`@a = global i32 0 align 4`) are attributes of the global
             # (parseFnAttributeValuePairs), not part of the initializer.
             while True:
-                m = GLOBAL_INLINE_ATTR_TAIL_RE.search(init)
-                if not m or m.group(1) not in GLOBAL_INLINE_ATTR_WORDS:
+                found = inline_attr_tail(init)
+                if not found or found[0] not in GLOBAL_INLINE_ATTR_WORDS:
                     break
-                init = init[:m.start()].rstrip()
+                init = init[:found[1]].rstrip()
         render_type(node, type_, table, initializer=init, implied=implied)
     # Items after the initializer, in the order 18.1 prints them:
     #   section, partition, code_model, sanitizer flags, comdat, align,
@@ -3950,26 +5133,34 @@ def emit_global(parent: etree._Element, line: str,
         extra = extra.strip()
         if not extra:
             continue
-        m = ALIGN_RE.match(extra)
-        if m:
-            el(node, "align", m.group(1))
+        if extra.startswith("align") and extra[5:6].isspace() and extra[5:].strip().isdecimal():
+            el(node, "align", extra[5:].strip())
             continue
-        m = re.match(r'^(section|partition|code_model)\s*(".*")$', extra, re.S)
-        if m:
-            el(node, m.group(1), _unquote(m.group(2)))
+        keyword = next((k for k in ("section", "partition", "code_model")
+                        if extra.startswith(k)), None)
+        quoted = extra[len(keyword):].lstrip() if keyword else ""
+        if len(quoted) >= 2 and quoted[0] == '"' and quoted[-1] == '"':
+            el(node, keyword, _unquote(quoted))
             continue
         if extra in GLOBAL_SANITIZER_KEYWORDS:
             el(node, extra)
             continue
-        m = re.match(r"^comdat(?:\s*\(\s*([^)]*?)\s*\))?$", extra)
-        if m:
-            el(node, "comdat", m.group(1))
-            continue
-        m = re.match(rf"^({META_RE})\s*({META_RE}|!(?:[A-Za-z][A-Za-z0-9]*)?[{{(].*[}})])$",
-                     extra, re.S)
-        if m:
-            metadata.append((m.group(1), m.group(2)))
-            continue
+        if extra.startswith("comdat"):
+            inner = extra[6:].lstrip()
+            if not inner:
+                el(node, "comdat", None)
+                continue
+            if inner[:1] == "(" and inner.endswith(")") and ")" not in inner[1:-1]:
+                el(node, "comdat", inner[1:-1].strip())
+                continue
+        if extra[:1] == "!":
+            # `!name !N` or `!name !{...}` / `!name !DIExpression(...)`
+            j = name_end(extra, 0)
+            value = extra[j:].lstrip() if j > 0 else ""
+            if value[:1] == "!" and (whole_name(value, "!") or (
+                    md_node_opens(value) and value[-1] in "})")):
+                metadata.append((extra[:j], value))
+                continue
         # Anything else is left out and reported by the residual check.
     for flag, value in flags:
         el(node, flag, value)
@@ -3978,11 +5169,9 @@ def emit_global(parent: etree._Element, line: str,
     return implied
 
 
-ATTR_STRING_RE = re.compile(
-    r'"([^"]*)"(?:\s*=\s*"([^"]*)")?')
 
 
-# Valueless words of an attribute group that have an element (13 章); the
+# Valueless words of an attribute group that have an element (chapter 13); the
 # XML Schema lists the same words (gen_xsd.py).
 GROUP_ATTR_KEYWORDS = FN_ATTR_KEYWORDS | {"allocsize", "allockind", "uwtable"} \
     | PARAM_ATTR_KEYWORDS
@@ -4011,15 +5200,14 @@ def emit_attribute_group(node: etree._Element, body: str) -> None:
         if i >= len(t):
             break
         if t[i] == '"':
-            m = ATTR_STRING_RE.match(t, i)
-            if m:
-                emit_string_attr(node, m.group(1), m.group(2))
-                i = m.end()
+            found = string_attr_at(t, i)
+            if found:
+                emit_string_attr(node, found[0], found[1])
+                i = found[2]
                 continue
-        m = WORD_AT_RE.match(t, i)
-        if m:
-            word = m.group(0)
-            j = m.end()
+        word = keyword_at(t, i)
+        if word:
+            j = i + len(word)
             k = _skip_ws(t, j)
             if t.startswith("(", k):
                 # `memory(none)`, also written `memory ( none )`
@@ -4027,43 +5215,110 @@ def emit_attribute_group(node: etree._Element, body: str) -> None:
                 node.append(attr_element(word, t[k + 1:end - 1]))
                 i = end
                 continue
-            v = re.compile(r"\s*=\s*([^\s\"(){}]+)").match(t, j)
-            if v:
+            if t[k:k + 1] == "=":
                 # name=value, e.g. alignstack=16 as printed in a group
-                el(node, word, v.group(1))
-                i = v.end()
-                continue
+                v = _skip_ws(t, k + 1)
+                end = v
+                while end < len(t) and not t[end].isspace() and t[end] not in '"(){}':
+                    end += 1
+                if end > v:
+                    el(node, word, t[v:end])
+                    i = end
+                    continue
             if word in GROUP_ATTR_KEYWORDS:
                 el(node, word)
             # A word LLVM 18.1 does not print as an attribute (argmemonly,
             # say, which its parser upgrades to memory(...)) is left out and
-            # reported as <unparsed> (14.6 節).
+            # reported as <unparsed> (section 14.6).
             i = j
             continue
         i = _skip_token(t, i)
 
 
-MODULE_ASM_RE = re.compile(r'^module\s+asm\s*"([^"]*)"\s*$')
+def module_asm_string(code: str) -> "str | None":
+    """`module asm "..."` -> the string between the quotes, or None."""
+    if not code.startswith("module") or not code[6:7].isspace():
+        return None
+    rest = code[6:].lstrip()
+    if not rest.startswith("asm"):
+        return None
+    quoted = rest[3:].lstrip()
+    if len(quoted) < 2 or quoted[0] != '"' or '"' not in quoted[1:]:
+        return None
+    end = quoted.index('"', 1)
+    return quoted[1:end] if not quoted[end + 1:].strip() else None
+
+
 # The five selection kinds printed by Comdat::print in the 18.1.3 AsmWriter.
 COMDAT_SELECTION_KINDS = ("any", "exactmatch", "largest", "nodeduplicate",
                           "samesize")
-COMDAT_DEF_RE = re.compile(
-    r'^(\$[-a-zA-Z0-9_.$]+|\$"[^"]*")\s*=\s*comdat\s+('
-    + "|".join(COMDAT_SELECTION_KINDS) + r')\s*$')
 
 
-# A module summary entry printed by printModuleSummaryIndex (18.1.3):
-# ^N = module: (...) / gv: (...) / typeid: (...) / typeidCompatibleVTable:
-# (...) / flags: N / blockcount: N.
-SUMMARY_ENTRY_RE = re.compile(r"^\^\d+\s*=")
+def comdat_def(code: str) -> "tuple[str, str] | None":
+    """`$name = comdat <selection kind>` -> (`$name`, the kind), or None."""
+    if code[:1] != "$":
+        return None
+    j = name_end(code, 0)
+    if j < 0:
+        return None
+    rest = code[j:].lstrip()
+    if rest[:1] != "=":
+        return None
+    rest = rest[1:].lstrip()
+    if not rest.startswith("comdat") or not rest[6:7].isspace():
+        return None
+    kind = rest[6:].strip()
+    return (code[:j], kind) if kind in COMDAT_SELECTION_KINDS else None
 
 
-# `%name = type ...`; the name may be quoted (`%"class.std::type_info"`),
-# as LLLexer accepts and PrintLLVMName prints for names that need it.
-TYPE_DEF_RE = re.compile(rf"^({LOCAL_RE})\s*=\s*type(?=[\s<{{\[])\s*(.*)$")
+def is_summary_entry(code: str) -> bool:
+    """`^N = ...`: a module summary entry printed by printModuleSummaryIndex
+    (18.1.3): ^N = module: (...) / gv: (...) / typeid: (...) /
+    typeidCompatibleVTable: (...) / flags: N / blockcount: N."""
+    number = word_at(code, 1, _DIGITS) if code[:1] == "^" else ""
+    return bool(number) and code[_skip_ws(code, 1 + len(number)):][:1] == "="
 
 
-XML_INVALID_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f]")
+def attributes_line(code: str) -> "tuple[str, str] | None":
+    """`attributes #N = { ... }` -> (`#N`, the `...`), or None."""
+    if not code.startswith("attributes"):
+        return None
+    rest = code[10:].lstrip()
+    digits = word_at(rest, 1, _DIGITS) if rest[:1] == "#" else ""
+    if not digits:
+        return None
+    group = rest[:1 + len(digits)]
+    rest = rest[len(group):].lstrip()
+    if rest[:1] != "=":
+        return None
+    body = rest[1:].lstrip()
+    if body[:1] != "{" or not body.rstrip().endswith("}"):
+        return None
+    return group, body.rstrip()[1:-1]
+
+
+def type_def(code: str) -> "tuple[str, str] | None":
+    """`%name = type ...` -> (`%name`, the `...`), or None.  The name may be
+    quoted (`%"class.std::type_info"`), as LLLexer accepts and PrintLLVMName
+    prints for names that need it; `type` is followed by white space or
+    the `<` `{` `[` of the definition."""
+    if code[:1] != "%":
+        return None
+    j = name_end(code, 0)
+    if j < 0:
+        return None
+    rest = code[j:].lstrip()
+    if rest[:1] != "=":
+        return None
+    rest = rest[1:].lstrip()
+    if not rest.startswith("type") or not (rest[4:5].isspace() or rest[4:5] in "<{["
+                                          and rest[4:5]):
+        return None
+    return code[:j], rest[4:].lstrip()
+
+
+# The characters XML 1.0 cannot hold (apart from tab, newline, return).
+_XML_INVALID = {c: "\\%02X" % c for c in range(0x20) if c not in (0x09, 0x0A, 0x0D)}
 
 
 def escape_xml_invalid(text: str) -> str:
@@ -4071,30 +5326,27 @@ def escape_xml_invalid(text: str) -> str:
 
     LLVM 18.1 reads a raw control character inside a quoted name or string
     as itself, and its IR printer writes it as `\\XX`; the escaped form is
-    therefore the same IR (14.6 節)."""
-    return XML_INVALID_RE.sub(lambda m: "\\%02X" % ord(m.group(0)), text)
+    therefore the same IR (section 14.6)."""
+    if text.isprintable():       # (every line of nearly every .ll)
+        return text
+    return text.translate(_XML_INVALID)
 
 
 def _scan(line: str, in_string: bool) -> tuple[str, str | None, bool]:
     """Split one physical line into (code, comment or None) and report whether
     it ends inside a string literal (a string may span lines)."""
-    if '"' not in line:
+    pos = 0
+    while True:
         if in_string:
-            return line, None, True
-        i = line.find(";")
-        return (line, None, False) if i < 0 else (line[:i], line[i + 1:], False)
-    i = 0
-    while i < len(line):
-        c = line[i]
-        if in_string:
-            if c == '"':
-                in_string = False
-        elif c == '"':
-            in_string = True
-        elif c == ";":
-            return line[:i], line[i + 1:], False
-        i += 1
-    return line, None, in_string
+            q = line.find('"', pos)
+            if q < 0:
+                return line, None, True
+            pos, in_string = q + 1, False
+        i = line.find(";", pos)
+        q = line.find('"', pos, i if i >= 0 else len(line))
+        if q < 0:
+            return (line, None, False) if i < 0 else (line[:i], line[i + 1:], False)
+        pos, in_string = q + 1, True
 
 
 def _escape_in_strings(line: str, in_str: bool = False) -> "tuple[str, bool]":
@@ -4105,6 +5357,10 @@ def _escape_in_strings(line: str, in_str: bool = False) -> "tuple[str, bool]":
     line and whether it ends inside a string."""
     if '"' not in line and not in_str:
         return line, False
+    if ";" not in line and line.isprintable():
+        # No control character at all (str.isprintable), so nothing to
+        # rewrite; without a comment, every `"` toggles the string state.
+        return line, in_str ^ (line.count('"') % 2 == 1)
     out = []
     for i, c in enumerate(line):
         if c == '"':
@@ -4120,75 +5376,128 @@ def _escape_in_strings(line: str, in_str: bool = False) -> "tuple[str, bool]":
     return "".join(out), in_str
 
 
+
+
+def _bracket_depths(code: str) -> tuple[int, int, int, int]:
+    """The depth (openings minus closings, outside strings) of each kind of
+    bracket at the end of `code`, in the order `()`, `[]`, `{}`, `<>`.
+    Counted with str.count on the code with its strings masked, so no
+    character loop in Python; (0, 0, 0, 0) at once when `code` has no
+    bracket."""
+    if ("(" not in code and ")" not in code and "[" not in code and "]" not in code
+            and "{" not in code and "}" not in code and "<" not in code and ">" not in code):
+        return 0, 0, 0, 0
+    if '"' in code:
+        code = _mask_strings(code)
+    return (code.count("(") - code.count(")"), code.count("[") - code.count("]"),
+            code.count("{") - code.count("}"), code.count("<") - code.count(">"))
+
+
 def _depth(code: str) -> int:
-    depth, i = 0, 0
-    while i < len(code):
-        c = code[i]
-        if c == '"':
-            i = skip_string(code, i)
-            continue
-        if c in OPEN_BRACKETS:
-            depth += 1
-        elif c in CLOSE_BRACKETS:
-            depth -= 1
-        i += 1
-    return depth
+    """Openings minus closings of all four kinds of bracket, outside strings."""
+    return sum(_bracket_depths(code))
 
 
 def _brace_depth(code: str, pair: str = "{}") -> int:
+    """Openings minus closings of one kind of bracket, outside strings."""
     if pair[0] not in code and pair[1] not in code:
         return 0
-    depth, i = 0, 0
-    while i < len(code):
-        c = code[i]
-        if c == '"':
-            i = skip_string(code, i)
-            continue
-        if c == pair[0]:
-            depth += 1
-        elif c == pair[1]:
-            depth -= 1
-        i += 1
-    return depth
+    if '"' in code:
+        code = _mask_strings(code)
+    return code.count(pair[0]) - code.count(pair[1])
 
 
 def _top_level_has(code: str, ch: str) -> bool:
-    depth, i = 0, 0
-    while i < len(code):
-        c = code[i]
-        if c == '"':
-            i = skip_string(code, i)
-            continue
-        if c in OPEN_BRACKETS:
-            depth += 1
-        elif c in CLOSE_BRACKETS:
-            depth -= 1
-        elif c == ch and depth == 0:
-            return True
-        i += 1
+    """Whether the character `ch` occurs outside brackets and strings."""
+    if ch not in code:
+        return False
+    m = _mask_strings(code) if '"' in code else code
+    for _ in _top_level(m, ch):
+        return True
     return False
 
 
 # Where a top-level local assignment starts.  White space is optional on
 # both sides of `=` and before the name (`%y = fadd ... %x%z=fsub ...`):
 # LLLexer.cpp ends a name at the first character that is not a name
-# character, and `%` begins a new token (14.6 節).
-ASSIGN_SPLIT_RE = re.compile(rf"\s*(?=(?:{LOCAL_RE}|%\d+)\s*=)")
-CODE_AND_LABEL_RE = re.compile(
-    r'^(.*\S)\s+([-a-zA-Z0-9_.$]+|"[^"]*"):\s*$', re.S)
-LABEL_AND_CODE_RE = re.compile(
-    r'^(\s*)([-a-zA-Z0-9_.$]+|"[^"]*"):(\s+)(\S.*)$', re.S)
+# character, and `%` begins a new token (section 14.6).
+def assignment_at(code: str, p: int) -> bool:
+    """A local assignment `%name =` (white space allowed before `=`)
+    begins at code[p]."""
+    if code[p:p + 1] != "%":
+        return False
+    j = name_end(code, p)
+    return j > 0 and code[_skip_ws(code, j):][:1] == "="
+
+
+def assignment_starts(code: str) -> list[int]:
+    """The indices in `code` where a local assignment `%name =` begins."""
+    out: list[int] = []
+    p = code.find("%")
+    while p >= 0:
+        if assignment_at(code, p):
+            out.append(p)
+        p = code.find("%", p + 1)
+    return out
+
+
+def label_at_end(code: str) -> "tuple[str, int, str] | None":
+    """`code label:` (a label after code, on one line, white space between):
+    (the code, the index of the label, the label), or None."""
+    r = code.rstrip()
+    if r[-1:] != ":":
+        return None
+    body = r[:-1]
+    if body[-1:] == '"':
+        q = body.rfind('"', 0, len(body) - 1)
+        if q < 0:
+            return None
+        start = q
+    else:
+        start = len(body.rstrip(_NAME_CHARS))
+        if start == len(body):
+            return None
+    if start == 0 or not body[start - 1].isspace():
+        return None
+    head = body[:start].rstrip()
+    return (head, start, body[start:]) if head else None
+
+
+def label_at_start(code: str) -> "tuple[str, str, str] | None":
+    """`label: code` (code after a label, on one line, white space
+    between): (the indent, the label, the code), or None."""
+    i = _skip_ws(code, 0)
+    if code[i:i + 1] == '"':
+        j = code.find('"', i + 1)
+        if j < 0:
+            return None
+        j += 1
+    else:
+        j = i + len(word_at(code, i, _NAME_CHARS))
+        if j == i:
+            return None
+    if code[j:j + 1] != ":" or not code[j + 1:j + 2].isspace():
+        return None
+    rest = code[j + 1:].lstrip()
+    return (code[:i], code[i:j], rest) if rest else None
 
 
 def _split_assignments(code: str) -> list[str]:
     """Split `%a = ...   %b = ...` (two instructions on one line) at each
     top-level local assignment after the first, with or without white space
     around `=` (`%a=... %b=...`)."""
+    if "=" not in code:
+        return [code] if code.strip() else []
+    if code.count("=") == 1:
+        # The only `=` is the line's own `%x =`: nothing to split.
+        head = code[:code.index("=")].strip()
+        if (assignment_at(code, _skip_ws(code, 0)) if head[1:2] == '"'
+                else is_local_name(head)):
+            return [code]
     cuts = []
-    for m in ASSIGN_SPLIT_RE.finditer(code):
-        if m.start() > 0 and _depth(code[:m.start()]) == 0 and \
-                not _in_string(code, m.start()):
-            cuts.append(m.end())
+    for p in assignment_starts(code):
+        if p > 0 and _depth(code[:p]) == 0 and not _in_string(code, p):
+            cuts.append(p)
     parts, last = [], 0
     for c in cuts:
         parts.append(code[last:c].rstrip())
@@ -4211,38 +5520,98 @@ CONSTEXPR_OPCODES = {"getelementptr", "trunc", "zext", "sext", "fptrunc",
 # punctuation character that ends the previous instruction (`... @g()ret
 # void`; LLLexer.cpp ends a token at `)`), and not followed by a name
 # character.
-_STMT_START_RE = re.compile(
-    r'(?<![-\w.$%@!#^"])(?:(?:tail|musttail|notail)\s+call|'
-    + "|".join(sorted(KNOWN_OPCODES - CALL_PREFIXES, key=len, reverse=True))
-    + r')(?![-\w.$])')
+# Every ASCII character that is not part of a word (the characters of
+# the lexer's word: letters, digits, `-` `_` `.` `$`), mapped to a space;
+# `=` kept as a word of its own in _split_unassigned's first test.
+_NONWORD_TO_SPACE = {c: " " for c in range(128)
+                     if not (chr(c).isalnum() or chr(c) in "-_.$=")}
+_WORD_BREAK_TO_SPACE = {c: " " for c in range(128)
+                        if not (chr(c).isalnum() or chr(c) in "-_.$")}
+
+
+def words_with_positions(m: str):
+    """(index, word) for each word of `m` (a run of letters, digits, `-`
+    `_` `.` `$`), in order."""
+    if not m.isascii():
+        m = "".join(c if c.isascii() or c.isalnum() else " " for c in m)
+    t = m.translate(_WORD_BREAK_TO_SPACE)
+    pos = 0
+    for w in t.split():
+        i = t.find(w, pos)
+        pos = i + len(w)
+        yield i, w
+
+
+def opcode_words(m: str):
+    """(start, opcode, end) for each opcode word of `m` that stands as a
+    whole token (not right after a name prefix `% @ ! # ^ "`); `tail call`
+    and the like count as one, starting at the prefix word."""
+    words = list(words_with_positions(m))
+    for k, (i, w) in enumerate(words):
+        if i and m[i - 1] in '%@!#^"':
+            continue
+        if w in CALL_PREFIXES:
+            if k + 1 < len(words) and words[k + 1][1] == "call" \
+                    and not m[i + len(w):words[k + 1][0]].strip():
+                yield i, "call", words[k + 1][0] + 4
+        elif w in KNOWN_OPCODES:
+            yield i, w, i + len(w)
+
+
+def constexpr_paren_follows(m: str, k: int) -> bool:
+    """After an opcode at m[:k]: lower-case words (each after white space)
+    and then `(`, as a constant expression is written."""
+    while True:
+        j = _skip_ws(m, k)
+        w = word_at(m, j, _LOWER_CHARS) if j > k else ""
+        if not w:
+            break
+        k = j + len(w)
+    return m[_skip_ws(m, k):][:1] == "("
 
 
 def _split_unassigned(code: str) -> list[str]:
     """Split a line holding a second instruction that has no `%x =`
     (`store i32 %v, ptr %p, align 4 ret void`) before that instruction's
-    opcode (14.6 節).  An opcode word is taken as a new instruction only at
+    opcode (section 14.6).  An opcode word is taken as a new instruction only at
     the top level, outside strings, after something other than `atomicrmw`
     (whose operation names are opcode words too) or a call prefix, and,
     for an opcode that also begins a constant expression, when no `(`
     follows its keywords."""
+    # Nearly every line holds one instruction: it is left alone when no
+    # opcode word could start a second one, judged on the words of the line
+    # (cut, in C, at every character that cannot be in a word; `=` kept as
+    # a word of its own): an opcode word after the first word, not right
+    # after `=` or a prefix word.  A name holding an opcode word (`%add`)
+    # only sends the line to the full check below.
+    if code.isascii():
+        words = code.replace("=", " = ").translate(_NONWORD_TO_SPACE).split()
+        # The line's own opcode: the first word, or the word after `%x =`,
+        # and the call prefixes before `call`.
+        j = 0 if words and words[0] in KNOWN_OPCODES else (
+            2 if len(words) > 2 and words[1] == "=" and words[2] in KNOWN_OPCODES else -1)
+        if j >= 0:
+            while words[j] in CALL_PREFIXES and j + 1 < len(words) \
+                    and words[j + 1] in KNOWN_OPCODES:
+                j += 1
+            if KNOWN_OPCODES.isdisjoint(words[j + 1:]):
+                return [code]
     masked = _mask_strings(code)
     cuts = []
-    for m in _STMT_START_RE.finditer(masked):
-        if not masked[:m.start()].strip():
+    for start, word, end in opcode_words(masked):
+        if not masked[:start].strip():
             continue
-        before = masked[:m.start()].rstrip()
+        before = masked[:start].rstrip()
         # The word before it, also when glued to `=` (`%x=tail call`).
-        prev = re.search(r"([A-Za-z_][A-Za-z0-9_]*)$", before)
-        if before.endswith("=") or (prev and prev.group(1) in (
-                "atomicrmw", "volatile", "tail", "musttail", "notail")):
+        prev = before[len(before.rstrip(_IDENT_CHARS)):].lstrip(_DIGITS)
+        if before.endswith("=") or prev in (
+                "atomicrmw", "volatile", "tail", "musttail", "notail"):
             continue
-        if _depth(masked[:m.start()]) != 0:
+        if _depth(masked[:start]) != 0:
             continue
-        word = m.group(0).split()[-1]
-        if word in CONSTEXPR_OPCODES and re.match(
-                r"(?:\s+[a-z_]+)*\s*\(", masked[m.end():]):
+        if word in CONSTEXPR_OPCODES and constexpr_paren_follows(masked, end):
             continue
-        cuts.append(m.start())
+        cuts.append(start)
     if not cuts:
         return [code]
     indent = code[:len(code) - len(code.lstrip())]
@@ -4254,19 +5623,35 @@ def _split_unassigned(code: str) -> list[str]:
     return [parts[0]] + [indent + p for p in parts[1:] if p.strip()]
 
 
-METADATA_DEF_SPLIT_RE = re.compile(r'(?<=\S)\s*(?=![-a-zA-Z0-9_.$]+\s*=\s*\S)')
-
-
-GLOBAL_DEF_SPLIT_RE = re.compile(rf'(?<=\S)\s*(?={GLOBAL_RE}\s*=)')
+def definition_starts(m: str, prefix: str, quoted: bool, value: bool) -> list[tuple[int, int]]:
+    """Where a definition `<prefix>name =` begins after other text on the
+    line: (the index where the white space before it starts, the index of
+    the name) for each; a name at the start of the line is not one.
+    `quoted`: the name may be `"..."`; `value`: something must follow the
+    `=` on the line."""
+    out: list[tuple[int, int]] = []
+    p = m.find(prefix)
+    while p >= 0:
+        if quoted or m[p + 1:p + 2] != '"':
+            j = name_end(m, p)
+            k = _skip_ws(m, j) if j > 0 else -1
+            if k > 0 and m[k:k + 1] == "=" and (not value or _skip_ws(m, k + 1) < len(m)):
+                start = len(m[:p].rstrip())
+                if start > 0:
+                    out.append((start, p))
+        p = m.find(prefix, p + 1)
+    return out
 
 
 def _split_global_defs(code: str) -> list[str]:
     """Split a module-level line at each top-level `@name =` after the first,
     with or without white space around `=` (`... align 1@"b" = internal
     global ptr @a`, `... align 1@b=internal global ptr @a`)."""
+    if code.count("=") < 2:
+        return [code]        # a second `@name =` needs a second `=`
     masked = _mask_strings(code)
-    cuts = [(m.start(), m.end()) for m in GLOBAL_DEF_SPLIT_RE.finditer(masked)
-            if masked[:m.start()].strip() and _depth(masked[:m.end()]) == 0]
+    cuts = [(a, b) for a, b in definition_starts(masked, "@", True, False)
+            if masked[:a].strip() and _depth(masked[:b]) == 0]
     if not cuts:
         return [code]
     parts, last = [], 0
@@ -4282,13 +5667,12 @@ def _split_metadata_defs(code: str) -> list[str]:
     (several metadata definitions written on one line)."""
     if code.lstrip().startswith("@"):
         return _split_global_defs(code)
-    if not code.lstrip().startswith("!"):
-        return [code]
+    if not code.lstrip().startswith("!") or code.count("=") < 2:
+        return [code]        # a second `!name =` needs a second `=`
     cuts = []
-    for m in METADATA_DEF_SPLIT_RE.finditer(code):
-        if _depth(code[:m.end()]) == 0 and not _in_string(code, m.end()) \
-                and code[:m.start()].strip():
-            cuts.append((m.start(), m.end()))
+    for a, b in definition_starts(code, "!", False, True):
+        if _depth(code[:b]) == 0 and not _in_string(code, b) and code[:a].strip():
+            cuts.append((a, b))
     if not cuts:
         return [code]
     parts, last = [], 0
@@ -4300,25 +5684,25 @@ def _split_metadata_defs(code: str) -> list[str]:
 
 
 def _in_string(code: str, pos: int) -> bool:
-    i = 0
-    while i < pos:
-        if code[i] == '"':
-            j = skip_string(code, i)
-            if j > pos:
-                return True
-            i = j
-            continue
-        i += 1
+    """Whether position `pos` of `code` is inside a string literal."""
+    i = code.find('"')
+    while 0 <= i < pos:
+        j = skip_string(code, i)
+        if j > pos:
+            return True
+        i = code.find('"', j)
     return False
 
 
 def _body_brace(code: str) -> int | None:
     """Index of the `{` that opens a function body in a `define` statement:
     the last `{` at bracket depth 0 after `@name(...)`, or None."""
-    m = re.search(rf"{GLOBAL_RE}|@\d+", code)
-    if not m:
+    p = code.find("@")
+    while p >= 0 and name_end(code, p) < 0:
+        p = code.find("@", p + 1)
+    if p < 0:
         return None
-    j = code.find("(", m.end())
+    j = code.find("(", name_end(code, p))
     if j < 0:
         return None
     i = match_bracket(code, j)
@@ -4340,20 +5724,17 @@ def _body_brace(code: str) -> int | None:
 
 def _closing_brace(text: str) -> int | None:
     """Index of the `}` that closes the body opened just before `text`."""
-    depth, i = 0, 0
-    while i < len(text):
-        c = text[i]
-        if c == '"':
-            i = skip_string(text, i)
-            continue
-        if c in OPEN_BRACKETS:
-            depth += 1
-        elif c in CLOSE_BRACKETS:
-            if depth == 0 and c == "}":
-                return i
-            depth -= 1
-        i += 1
-    return None
+    m = _mask_strings(text) if '"' in text else text
+    depth = pos = 0
+    while True:
+        j = m.find("}", pos)
+        if j < 0:
+            return None
+        depth += _depth_change(m, pos, j)
+        if depth == 0:
+            return j
+        depth -= 1               # this `}` closes a nested bracket
+        pos = j + 1
 
 
 def _split_body_text(text: str) -> list[str]:
@@ -4363,19 +5744,19 @@ def _split_body_text(text: str) -> list[str]:
     for piece in _split_assignments(text.strip()):
         rest = piece.strip()
         while rest:
-            m = LABEL_AND_CODE_RE.match(rest)
-            if m and not rest.startswith(("%", "@", "!", "#")):
-                out.append(m.group(2) + ":")
-                rest = m.group(4).strip()
+            found = label_at_start(rest)
+            if found and not rest.startswith(("%", "@", "!", "#")):
+                out.append(found[1] + ":")
+                rest = found[2].strip()
                 continue
-            m = re.match(r'^([-a-zA-Z0-9_.$]+|"[^"]*"):\s*$', rest)
-            if m:
+            r = rest.rstrip()
+            if r[-1:] == ":" and is_label_name(r[:-1]):
                 out.append(rest)
                 break
-            m = CODE_AND_LABEL_RE.match(rest)
-            if m and _depth(m.group(1)) == 0:
-                out.append("  " + m.group(1))
-                out.append(m.group(2) + ":")
+            found = label_at_end(rest)
+            if found and _depth(found[0]) == 0:
+                out.append("  " + found[0])
+                out.append(found[2] + ":")
                 break
             out.append("  " + rest)
             break
@@ -4384,8 +5765,7 @@ def _split_body_text(text: str) -> list[str]:
         [line] if line.endswith(":") else _split_unassigned(line))]
 
 
-NAME_CHAR_RE = re.compile(rb"[-a-zA-Z0-9._]")
-BARE_NAME_RE = re.compile(r"[-a-zA-Z$._][-a-zA-Z$._0-9]*")
+_PRINTED_NAME_BYTES = frozenset(b"-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._")
 
 
 def _unescape_lexed(body: str) -> bytes:
@@ -4414,8 +5794,7 @@ def printed_name(prefix: str, name: bytes) -> str:
     letters, digits, `-`, `.` and `_`; otherwise quoted, with every byte
     that is not printable, and `\` and `"`, written as `\XX`
     (printEscapedString)."""
-    if name and not name[:1].isdigit() and all(
-            NAME_CHAR_RE.fullmatch(name[k:k + 1]) for k in range(len(name))):
+    if name and not name[:1].isdigit() and _PRINTED_NAME_BYTES.issuperset(name):
         return prefix + name.decode("ascii")
     body = "".join(
         chr(c) if 0x20 <= c < 0x7F and c not in (0x5C, 0x22) else "\\%02X" % c
@@ -4424,52 +5803,205 @@ def printed_name(prefix: str, name: bytes) -> str:
 
 
 # Tokens the IR printer separates with a space but the lexer reads apart
-# without one (14.6 節): `<16x i16>` (a number ends at the first non-digit,
+# without one (section 14.6): `<16x i16>` (a number ends at the first non-digit,
 # LexDigitOrNegative) and `i16-1` (an integer type ends at the first
 # non-digit, LexIdentifier) and `nsz<4 x double>` (a keyword ends at the
-# first character that is not alphanumeric or `_`, LexIdentifier).
-_NOT_AFTER = r'(?<![-\w.$%@!#^"])'
-GLUED_X_RE = re.compile(_NOT_AFTER + r'(\d+)x(?=\s)')
-GLUED_INT_RE = re.compile(_NOT_AFTER + r'(i\d+)(-\d)(?![-\w.$]*:)')
-GLUED_KW_RE = re.compile(_NOT_AFTER + r'([A-Za-z_][A-Za-z0-9_]*)(?=[<\[{%@!])')
-# `<` `{` and `}` `>` of a packed struct are separate tokens (LLLexer), so
-# `< { i32 } >` is `<{ i32 }>`, which the IR printer writes (14.6 節).
-SPACED_PACKED_RE = re.compile(r'<(\s+)\{|\}(\s+)>')
-# A keyword glued to a following string (`asm"nop"`, `section"x"`); `c"..."`
-# is one token (a string constant) and is not split.
-GLUED_STR_RE = re.compile(_NOT_AFTER + r'((?!c")[A-Za-z_][A-Za-z0-9_]*)(?=")')
-# A keyword whose argument list the IR printer writes right after it
-# (`syncscope("x")`, `addrspace(1)`, `memory(none)`, `!DIExpression()`),
-# written with a space before `(`; the lexer reads `(` as a separate token
-# either way (14.6 節).  Words the printer writes with a space before `(`
-# (function types `void (i32)`, constant expressions `bitcast (...)`) are
-# not in the list.
-_GLUED_PAREN_WORDS = sorted(
+# first character that is not alphanumeric or `_`, LexIdentifier); `< { i32
+# } >` is `<{ i32 }>` (the `<` `{` and `}` `>` of a packed struct are
+# separate tokens, LLLexer); a keyword glued to a following string
+# (`asm"nop"`, `section"x"`; `c"..."` is one token, a string constant, and
+# is not split); and a keyword whose argument list the IR printer writes
+# right after it (`syncscope("x")`, `addrspace(1)`, `memory(none)`,
+# `!DIExpression()`), written with a space before `(` (the lexer reads `(`
+# as a separate token either way).  Words the printer writes with a space
+# before `(` (function types `void (i32)`, constant expressions
+# `bitcast (...)`) are not in _GLUED_PAREN_WORDS.
+_GLUED_PAREN_WORDS = frozenset(
     {"syncscope", "addrspace", "blockaddress", "comdat", "target",
      "alignstack", "uwtable", "dereferenceable", "dereferenceable_or_null"}
-    | STRUCTURED_ATTRS, key=len, reverse=True)
-SPACED_PAREN_RE = re.compile(
-    r'(?:' + _NOT_AFTER + r'(?:' + "|".join(_GLUED_PAREN_WORDS) + r')'
-    r'|(?<![-\w.$])![A-Z][A-Za-z0-9]*)(\s+)\(')
+    | STRUCTURED_ATTRS)
+
+
+def _free_before(m: str, i: int) -> bool:
+    """m[i] does not continue a word: the character before it is not a
+    name character nor a name prefix (`% @ ! # ^ "`)."""
+    c = m[i - 1] if i else ""
+    return not (c.isalnum() or c in '-_.$%@!#^"' and c)
+
+
+def _ident_before(m: str, k: int) -> int:
+    """The start of the run of identifier characters (`[A-Za-z0-9_]`)
+    that ends at m[k] (k itself when there is none)."""
+    j = k
+    while j and m[j - 1] in _IDENT_CHARS:
+        j -= 1
+    return j
+
+
+def _digits_before(m: str, k: int) -> int:
+    """The start of the run of digits that ends at m[k]."""
+    j = k
+    while j and m[j - 1].isdigit():
+        j -= 1
+    return j
+
+
+def _name_run_end(m: str, k: int) -> int:
+    """The end of the run of name characters (alphanumeric, `-` `_` `.`
+    `$`) at m[k]."""
+    n = len(m)
+    while k < n and (m[k].isalnum() or m[k] in "-_.$"):
+        k += 1
+    return k
+
+
+def _glued_int_at(m: str, i: int) -> bool:
+    """m[i] is the `-` of `iN-D` (an integer type glued to a negative
+    number): `i` + digits before it, not continuing a word, a digit
+    after it, and the name run after the `-` not followed by `:` (that
+    would be a label `i8-1:`)."""
+    if not m[i + 1:i + 2].isdigit():
+        return False
+    j = _digits_before(m, i)
+    if j == i or j < 1 or m[j - 1] != "i" or not _free_before(m, j - 1):
+        return False
+    return m[_name_run_end(m, i + 1):][:1] != ":"
+
+
+def _glued_int(line: str) -> bool:
+    """Does `line` have an integer type glued to a negative number
+    (_glued_int_at)?"""
+    i = line.find("-")
+    while i >= 0:
+        if _glued_int_at(line, i):
+            return True
+        i = line.find("-", i + 1)
+    return False
+
+
+def _spacing_edits(m: str) -> "list[tuple[int, str, int]]":
+    """The edits that give the masked code `m` the IR printer's spacing
+    (the comment above): (position, text to insert, number of characters
+    to delete), unsorted."""
+    edits: list[tuple[int, str, int]] = []
+    # `16x ` -> `16 x`: digits glued to `x` before white space.
+    i = m.find("x")
+    while i >= 0:
+        if m[i + 1:i + 2].isspace():
+            j = _digits_before(m, i)
+            if j < i and _free_before(m, j):
+                edits.append((i, " ", 0))
+        i = m.find("x", i + 1)
+    # `i16-1` -> `i16 -1`.
+    i = m.find("-")
+    while i >= 0:
+        if _glued_int_at(m, i):
+            edits.append((i, " ", 0))
+        i = m.find("-", i + 1)
+    # `nsz<4 x double>` -> `nsz <4 x double>`: an identifier glued to
+    # `<` `[` `{` `%` `@` `!`; and `asm"nop"` -> `asm "nop"`: an identifier
+    # other than `c` glued to a string.
+    for ch in '<[{%@!"':
+        i = m.find(ch)
+        while i >= 0:
+            j = _ident_before(m, i)
+            if j < i and not m[j].isdigit() and _free_before(m, j) \
+                    and not (ch == '"' and m[j:i] == "c"):
+                edits.append((i, " ", 0))
+            i = m.find(ch, i + 1)
+    # `addrspace (1)` -> `addrspace(1)`, `!DIExpression ()` ->
+    # `!DIExpression()`: the white space between the word and `(`.
+    i = m.find("(")
+    while i >= 0:
+        k = i
+        while k and m[k - 1].isspace():
+            k -= 1
+        j = _ident_before(m, k)
+        if k < i and j < k and (
+                (m[j:k] in _GLUED_PAREN_WORDS and _free_before(m, j))
+                or (m[j].isupper() and "_" not in m[j:k] and m[j - 1:j] == "!"
+                    and (j < 2 or not (m[j - 2].isalnum()
+                                       or m[j - 2] in "-_.$")))):
+            edits.append((k, "", i - k))
+        i = m.find("(", i + 1)
+    # `< {` -> `<{` and `} >` -> `}>`: the white space of a packed struct's
+    # brackets.
+    for a, b in (("<", "{"), ("}", ">")):
+        i = m.find(a)
+        while i >= 0:
+            k = _skip_ws(m, i + 1)
+            if k > i + 1 and m[k:k + 1] == b:
+                edits.append((i + 1, "", k - i - 1))
+            i = m.find(a, i + 1)
+    return edits
+
+
+# Where one of the six patterns below could match at all: a digit before
+# `x` or `-`, a name character before `<` `[` `{` `%` `@` `!` `"`, white
+# space between `<` and `{` or `}` and `>`, or between a name character and
+# `(`.  Checked on the raw line first (a superset of the masked code, since
+# the quotes of a string stay in the masked text), so that the lines of the
+# IR printer's form, which are nearly all, skip the six searches.
+def _glued_quote(line: str) -> bool:
+    """Is some opening quote in `line` glued to a name character before
+    it (`asm"nop"`, `section".x"`, `c"..."`)?  Only for a line without a
+    comment: the quotes are then paired from the left."""
+    i = line.find('"')
+    opening = True
+    while i >= 0:
+        if opening and i and (line[i - 1].isalnum() or line[i - 1] == "_"):
+            return True
+        opening = not opening
+        i = line.find('"', i + 1)
+    return False
+
+
+def _may_need_spacing(line: str) -> bool:
+    """Can `line` need one of the spacing edits (_spacing_edits)?  Each
+    needs a character pair that `in` finds much faster than the walk over
+    the line: ` (`, `x `, `< ` or `} `, `-`, a glued opening quote, a name
+    character before `<` `[` `{` `%` `@` `!`.  A line with a tab or a
+    non-ASCII character is not judged here."""
+    if not line.isascii() or "\t" in line:
+        return True
+    if ";" in line:
+        line = strip_comment(line)[0]     # (the edits see the code only)
+    if " (" in line or "< " in line or "} " in line:
+        return True
+    if "x " in line and _digit_before(line, "x "):
+        return True
+    if "-" in line and _glued_int(line):
+        return True
+    if '"' in line and _glued_quote(line):
+        return True
+    # A name character right before `<` `[` `{` `%` `@` `!`.
+    for ch in "<[{%@!":
+        i = line.find(ch)
+        while i >= 0:
+            c = line[i - 1] if i else " "
+            if c.isalnum() or c == "_":
+                return True
+            i = line.find(ch, i + 1)
+    return False
+
+
+def _digit_before(line: str, sub: str) -> bool:
+    """Is some occurrence of `sub` in `line` right after a digit?"""
+    i = line.find(sub)
+    while i >= 0:
+        if i and line[i - 1].isdigit():
+            return True
+        i = line.find(sub, i + 1)
+    return False
 
 
 def normalize_spacing(line: str) -> str:
-    code, _ = strip_comment(line)
-    masked = _mask_strings(code)
-    if not (GLUED_X_RE.search(masked) or GLUED_INT_RE.search(masked)
-            or GLUED_KW_RE.search(masked) or SPACED_PACKED_RE.search(masked)
-            or SPACED_PAREN_RE.search(masked) or GLUED_STR_RE.search(masked)):
+    if not _may_need_spacing(line):
         return line
-    # (position, text to insert, number of characters to delete)
-    edits = [(m.end(1), " ", 0) for m in GLUED_X_RE.finditer(masked)]
-    edits += [(m.end(1), " ", 0) for m in GLUED_INT_RE.finditer(masked)]
-    edits += [(m.end(1), " ", 0) for m in GLUED_KW_RE.finditer(masked)]
-    edits += [(m.end(1), " ", 0) for m in GLUED_STR_RE.finditer(masked)]
-    for m in SPACED_PAREN_RE.finditer(masked):
-        edits.append((m.start(1), "", len(m.group(1))))
-    for m in SPACED_PACKED_RE.finditer(masked):
-        g = 1 if m.group(1) is not None else 2
-        edits.append((m.start(g), "", len(m.group(g))))
+    code, _ = strip_comment(line)
+    edits = _spacing_edits(_mask_strings(code))
+    if not edits:
+        return line
     new = code
     for pos, ins, drop in sorted(edits, reverse=True):
         new = new[:pos] + ins + new[pos + drop:]
@@ -4481,16 +6013,7 @@ def _spacing_segments(line: str) -> "list[tuple[str, int, int]] | None":
     of the result with the slice of `line` it stands for.  None when the
     edits overlap (then no map is kept; `written_slices`)."""
     code, _ = strip_comment(line)
-    masked = _mask_strings(code)
-    edits = [(m.end(1), " ", 0) for m in GLUED_X_RE.finditer(masked)]
-    edits += [(m.end(1), " ", 0) for m in GLUED_INT_RE.finditer(masked)]
-    edits += [(m.end(1), " ", 0) for m in GLUED_KW_RE.finditer(masked)]
-    edits += [(m.end(1), " ", 0) for m in GLUED_STR_RE.finditer(masked)]
-    for m in SPACED_PAREN_RE.finditer(masked):
-        edits.append((m.start(1), "", len(m.group(1))))
-    for m in SPACED_PACKED_RE.finditer(masked):
-        g = 1 if m.group(1) is not None else 2
-        edits.append((m.start(g), "", len(m.group(g))))
+    edits = _spacing_edits(_mask_strings(code))
     segs: list[tuple[str, int, int]] = []
     cur = 0
     for pos, ins, drop in sorted(edits):
@@ -4530,7 +6053,7 @@ def normalize_line(line: str) -> str:
     """normalize_names(normalize_spacing(line)).  When that changes the
     line, the line before the change and the position maps between the two
     are kept in `_WRITTEN` under the next index (the index of this line in
-    the result of logical_lines), for `written_slices`."""
+    the lines yielded by `statements`), for `written_slices`."""
     new = normalize_names(normalize_spacing(line))
     if new != line:
         k = _NORMALIZED_COUNT[0]
@@ -4564,18 +6087,25 @@ def _name_segments(line: str) -> "list[tuple[str, int, int]] | None":
     Returns the result as segments (text, start, end) of `line`
     (`_segment_maps`), or None when the code of the line has no `"` and no
     `$` (then nothing can need rewriting)."""
-    code, comment = strip_comment(line)
-    if '"' not in code and "$" not in code:
+    # Only a quoted name (`%"` `@"` `$"`), a name with `$`, or a quoted label
+    # at the start of the line can need rewriting; `c"..."` and `!"..."`
+    # strings are not names.  (Judged on the whole line, comment included,
+    # before the comment is cut off: a line without these has no such
+    # code either.)
+    if not ("$" in line or '%"' in line or '@"' in line
+            or line.lstrip()[:1] == '"'):
         return None
+    code, comment = strip_comment(line)
     out: list[tuple[str, int, int]] = []
     i, n = 0, len(code)
     label_pos = len(code) - len(code.lstrip())
-    m = re.match(r"\s*([-a-zA-Z$._0-9]+):(?=\s|$)", code)
-    if m and "$" in m.group(1):
+    label = word_at(code, label_pos, _NAME_CHARS)
+    after = code[label_pos + len(label):label_pos + len(label) + 2]
+    if label and "$" in label and after[:1] == ":" and (after[1:2].isspace() or not after[1:2]):
         # A label with `$`, written without quotes (`$N:`).
-        out.append((code[:m.start(1)], 0, m.start(1)))
-        out.append((printed_name("", m.group(1).encode()), m.start(1), m.end(1)))
-        i = m.end(1)
+        out.append((code[:label_pos], 0, label_pos))
+        out.append((printed_name("", label.encode()), label_pos, label_pos + len(label)))
+        i = label_pos + len(label)
     while i < n:
         c = code[i]
         if c == '"':
@@ -4601,10 +6131,10 @@ def _name_segments(line: str) -> "list[tuple[str, int, int]] | None":
             continue
         if c in "%@$" and (i == 0 or not (code[i - 1].isalnum()
                                           or code[i - 1] in "_.-$")):
-            m = BARE_NAME_RE.match(code, i + 1)
-            if m and "$" in m.group(0) and not m.group(0)[:1].isdigit():
-                out.append((printed_name(c, m.group(0).encode()), i, m.end()))
-                i = m.end()
+            bare = word_at(code, i + 1, _NAME_CHARS)
+            if "$" in bare and not bare[:1].isdigit():
+                out.append((printed_name(c, bare.encode()), i, i + 1 + len(bare)))
+                i += 1 + len(bare)
                 continue
         out.append((c, i, i + 1))
         i += 1
@@ -4616,22 +6146,88 @@ def _name_segments(line: str) -> "list[tuple[str, int, int]] | None":
 # cannot be in it (LexIdentifier), so it may be written next to `=`, `,`,
 # `(`, `[`, ... without a space (`@g=global i32 0`), but not inside a name
 # (`@global`, `%x.global`) or another word.
-_KW_BEFORE = r'(?<![-\w.$%@!#^"])'
-_KW_AFTER = r'(?![-\w.$])'
+def _whole_keyword(m: str, i: int, n: int) -> bool:
+    """m[i:i+n] is a keyword standing on its own: not preceded by a name
+    character or a name prefix (`% @ ! # ^ "`), not followed by a name
+    character (the lexer would read a longer word otherwise)."""
+    before = m[i - 1] if i else ""
+    after = m[i + n:i + n + 1]
+    return not (before.isalnum() or before in '-_.$%@!#^"' and before) and \
+        not (after.isalnum() or after in "-_.$" and after)
 
 
-# A line that is only a `@` `%` `$` `!` `^` name (quoted or not; a metadata
-# name may hold `\` escapes, LLLexer.cpp LexExclaim).
-TOP_LEVEL_NAME_ONLY_RE = re.compile(r'[%@$!^](?:"[^"]*"|[-A-Za-z$._0-9\\]+)')
+def find_keyword(m: str, words, start: int = 0, end: int | None = None) -> int:
+    """The index of the first of `words` in m[start:end] that stands on its
+    own (_whole_keyword), or -1."""
+    found = -1
+    for w in words:
+        i = m.find(w, start, end)
+        while i >= 0 and not _whole_keyword(m, i, len(w)):
+            i = m.find(w, i + 1, end)
+        if i >= 0 and (found < 0 or i < found):
+            found = i
+    return found
 
 
-# The start of a module-level statement: a keyword that begins one, or a
-# `%` `@` `$` `!` `^` name followed by `=` (LLParser.cpp 18.1.3:
+def has_keyword(m: str, words) -> bool:
+    return find_keyword(m, words) >= 0
+
+
+def ends_with_keyword(m: str, words) -> bool:
+    """m ends with one of `words` standing on its own."""
+    return any(m.endswith(w) and _whole_keyword(m, len(m) - len(w), len(w))
+               for w in words)
+
+
+# The characters of a module-level name after its prefix: a metadata name
+# may hold `\` escapes (LLLexer.cpp LexExclaim).
+_TOP_NAME_CHARS = _NAME_CHARS + "\\"
+
+
+def top_level_name_only(a: str) -> bool:
+    """`a` (stripped) is only a `@` `%` `$` `!` `^` name, quoted or not."""
+    return a[:1] in "%@$!^" and name_end(a, 0, _TOP_NAME_CHARS) == len(a)
+
+
+# The keywords that begin a module-level statement (LLParser.cpp 18.1.3:
 # parseTopLevelEntities, parseTargetDefinitions).
-STATEMENT_START_RE = re.compile(
-    r'\s*(?:(?:declare|define|module|attributes|uselistorder_bb|uselistorder|'
-    r'target|source_filename)(?![-\w.$])|'
-    r'[%@$!^](?:"[^"]*"|[-A-Za-z$._0-9\\]+)\s*=)')
+STATEMENT_KEYWORDS = frozenset({"declare", "define", "module", "attributes",
+                                "uselistorder_bb", "uselistorder", "target",
+                                "source_filename"})
+
+
+def statement_starts(line: str) -> bool:
+    """`line` starts a module-level statement: one of STATEMENT_KEYWORDS as
+    a whole word, or a `%` `@` `$` `!` `^` name followed by `=`."""
+    s = line.lstrip()
+    if s[:1] in "%@$!^":
+        j = name_end(s, 0, _TOP_NAME_CHARS)
+        return j > 0 and s[_skip_ws(s, j):][:1] == "="
+    w = word_at(s, 0, _NAME_CHARS)
+    return w in STATEMENT_KEYWORDS and not s[len(w):len(w) + 1].isalnum()
+
+
+# Keywords whose value may be on the next line (`section` / `"x"`).
+_VALUE_KEYWORDS = ("section", "partition", "code_model", "gc", "align",
+                   "prefix", "prologue", "personality")
+_GLOBAL_KINDS = ("global", "constant", "alias", "ifunc")
+_GLOBAL_OR_CONSTANT = ("global", "constant")
+_EXTERNAL_LINKAGES = ("external", "extern_weak")
+
+
+def switch_starts(acc: str) -> bool:
+    """`acc` is a switch statement: `switch` as a whole word, after an
+    optional `%name =`."""
+    s = acc.lstrip()
+    if s[:1] == "%":
+        j = name_end(s, 0)
+        if j < 0:
+            return False
+        k = _skip_ws(s, j)
+        if s[k:k + 1] != "=":
+            return False
+        s = s[k + 1:].lstrip()
+    return s.startswith("switch") and not (s[6:7].isalnum() or s[6:7] == "_")
 
 
 def _global_needs_more(a: str) -> bool:
@@ -4640,18 +6236,17 @@ def _global_needs_more(a: str) -> bool:
     there is no type yet, or only a type and the linkage is not `external`
     or `extern_weak`.  LLParser::parseGlobal (18.1.3) reads an initializer
     unless the linkage is one of those two (isValidDeclarationLinkage)."""
-    if not re.match(rf"{GLOBAL_RE}\s*=", a):
+    if global_def(a) is None:
         return False
     masked = _mask_strings(a)
-    m = re.search(_KW_BEFORE + r"(?:global|constant)" + _KW_AFTER, masked)
-    if not m:
+    i = find_keyword(masked, _GLOBAL_OR_CONSTANT)
+    if i < 0:
         return False
-    rest = a[m.end():]
+    rest = a[i + (6 if masked.startswith("global", i) else 8):]
     if not rest.strip():
         # The type is always required.
         return True
-    if re.search(_KW_BEFORE + r"(?:external|extern_weak)" + _KW_AFTER,
-                 masked[:m.start()]):
+    if find_keyword(masked, _EXTERNAL_LINKAGES, 0, i) >= 0:
         return False
     try:
         _, pos = read_type(rest)
@@ -4660,13 +6255,17 @@ def _global_needs_more(a: str) -> bool:
     return not rest[pos:].strip()
 
 
-def logical_lines(text: str) -> list[str]:
-    """Re-cut the physical lines of a .ll into one line per statement.
+def statements(lines):
+    """Read the physical lines of a .ll (an iterable of lines, usually the
+    open file) and yield one (index, line, written) per statement, in
+    order, as the lines are read; `index` counts the yielded lines,
+    `written` is the physical line as written when the statement is one
+    unchanged physical line, else None.
 
     LLVM 18.1 reads a newline as white space, so a statement may span lines
     and a line may hold several statements; its IR printer writes one
     statement per line (switch and landingpad aside).  Lines the printer
-    could have written are returned unchanged.  Otherwise (14.6 節):
+    could have written are yielded unchanged.  Otherwise (section 14.6):
 
     * a string literal that spans lines is joined with its newlines kept;
     * outside function bodies, a statement continues while its brackets are
@@ -4682,110 +6281,151 @@ def logical_lines(text: str) -> list[str]:
 
     Comments at the end of joined lines (all but the last) become
     comment-only lines before the statement.
+
+    Only the lines of the statement being cut and the one or two after it
+    (looked at by `continues`) are held: `phys` and `scans` are a buffer of
+    the physical lines read but not yet used, each cut once at its comment
+    (as a line that does not begin inside a string).
     """
-    # Only `\n` ends a line for the LLVM lexer (a `\r` before it is white
-    # space); str.splitlines would also cut at U+0085, U+2028, ... which may
-    # occur raw inside a string literal.
-    src = escape_xml_invalid(text)
-    physical = re.split(r"\r?\n", src)
-    if physical and physical[-1] == "":
-        physical.pop()
-    phys, in_str = [], False
-    for x in physical:
-        y, in_str = _escape_in_strings(x, in_str)
-        phys.append(y)
-    out: list[str] = []
-    _PHYSICAL.clear()
+    it = iter(lines)
+    phys: list[str] = []
+    scans: list[tuple] = []
+    state = [False, False]        # [end of input reached, inside a string]
+
+    def fill(k: int) -> bool:
+        """Read until the buffer holds line `k`; False at the end of input."""
+        while len(phys) <= k:
+            if state[0]:
+                return False
+            try:
+                raw = next(it)
+            except StopIteration:
+                state[0] = True
+                return False
+            # Only `\n` ends a line for the LLVM lexer (a `\r` before it is
+            # white space; U+0085, U+2028, ... may occur raw inside a string
+            # literal, and the file is opened so that only `\n` cuts).
+            y = raw.removesuffix("\n")
+            if not y.isprintable():
+                y = escape_xml_invalid(y)
+            if '"' in y or state[1]:
+                y, state[1] = _escape_in_strings(y, state[1])
+            phys.append(y)
+            # (_scan, inline for the usual line without `;` or `"`)
+            scans.append((y, None, False) if ";" not in y and '"' not in y
+                         else _scan(y, False))
+        return True
+
+    def continues(acc: str, in_str: bool, in_body: bool, i: int) -> bool:
+        """Whether the statement `acc` (the lines so far) goes on in line
+        `i` of the buffer."""
+        if in_str:
+            return True
+        if in_body:
+            # An instruction whose brackets are still open (a constant
+            # spanning lines, or a switch table): a line `}` inside it
+            # must not be taken for the end of the function.
+            # Also an instruction whose line ends with `,` or whose next
+            # line starts with `(` or `,` (an operand continues).
+            # (The depths are counted only when the line has an
+            # opening bracket of these kinds at all.)
+            if "(" in acc or "{" in acc or "[" in acc:
+                if '"' in acc:
+                    paren, square, brace, _angle = _bracket_depths(acc)
+                else:
+                    # (no string: the counts are the depths)
+                    paren = acc.count("(") - acc.count(")")
+                    brace = acc.count("{") - acc.count("}")
+                    square = acc.count("[") - acc.count("]")
+                if brace > 0 or paren > 0:
+                    return True
+                # An operand bundle list `[` left open (a switch table
+                # is joined later, keeping its comments in place).
+                if square > 0 and not switch_starts(acc):
+                    return True
+            if acc.rstrip().endswith(","):
+                return True
+            if len(phys) > i or fill(i):
+                return scans[i][0].lstrip().startswith(("(", ","))
+            return False
+        a = acc.strip()
+        if a.startswith("define"):
+            # The header runs up to the `{` that opens the body.
+            return _body_brace(a) is None
+        if _depth(a) > 0:
+            return True
+        if a.endswith((",", "=")):
+            return True
+        # A keyword whose value is on the next line (`section` /
+        # `"llvm.metadata"`), or a global whose `global`/`constant`
+        # keyword is on the next line.  (Each test is made only when
+        # the line can satisfy it: a keyword at the end needs the line
+        # to end with a letter, a global needs `@` first.)
+        if a[-1].isalpha() and ends_with_keyword(_mask_strings(a), _VALUE_KEYWORDS):
+            return True
+        if a[0] == "@" and global_def(a) and not has_keyword(
+                _mask_strings(a), _GLOBAL_KINDS):
+            return True
+        if a[0] == "d" and a.startswith("declare") and not _top_level_has(a, "@"):
+            return True
+        if len(phys) > i or fill(i):
+            # No module-level statement starts with these: the next line
+            # continues this one (`@g = global [4 x i8]` / `[i8 1, ...]`).
+            nxt = scans[i][0]
+            if nxt.lstrip().startswith((",", "[", "(", "<", "{")):
+                return True
+            # Function attributes on the next line (`declare void @f()`
+            # / `    memory(read)`): no module-level statement starts with
+            # an attribute word or `#N`.
+            s = nxt.lstrip()
+            c = s[:1]
+            if c == "#":
+                if s[1:2].isdigit():
+                    return True
+            elif c.isalpha() or c == "_":
+                w = ident_at(s)
+                if w in FN_ATTR_KEYWORDS or w in LEGACY_FN_ATTRS:
+                    return True
+        # A global whose initializer (or type) is on the next line
+        # (`@g = global i32` / `0, align 4`), unless the next line starts
+        # a statement of its own (then the global is left as it is,
+        # without an initializer, which irml_parse_module reports as
+        # wrong IR, chapter 11; `@v = dllimport global i32` / `define ...`).
+        if a[0] == "@" and _global_needs_more(a):
+            # The next line with code, past comment-only lines.
+            j = i
+            while (len(phys) > j or fill(j)) and not scans[j][0].strip():
+                j += 1
+            if (len(phys) > j or fill(j)) and not statement_starts(scans[j][0]):
+                return True
+        # A name alone (`@q` / `= global i32 3`): no statement is a name
+        # without what follows it.
+        if a[0] in "%@$!^" and (a[1:2] == '"' or (" " not in a and "\t" not in a)) \
+                and top_level_name_only(a):
+            return True
+        return False
+
+    _WRITTEN.clear()
+    _NORMALIZED_COUNT[0] = 0
+    out = 0                       # the index of the next statement yielded
     in_body = False
     i = 0
-    n = len(phys)
-    while i < n:
-        line = phys[i]
-        code, comment, in_str = _scan(line, False)
-        i += 1
+    while phys or fill(0):
+        line = phys[0]
+        code, comment, in_str = scans[0]
+        i = 1
         if not code.strip():
-            out.append(line)
-            _PHYSICAL[len(out) - 1] = line
+            yield out, normalize_line(line), line
+            out += 1
+            del phys[:i], scans[:i]
+            i = 0
             continue
         parts = [code]
         comments: list[str] = [comment] if comment is not None else []
         joined = False
 
-        def continues(acc: str, in_str: bool) -> bool:
-            if in_str:
-                return True
-            if in_body:
-                # An instruction whose brackets are still open (a constant
-                # spanning lines, or a switch table): a line `}` inside it
-                # must not be taken for the end of the function.
-                # Also an instruction whose line ends with `,` or whose next
-                # line starts with `(` or `,` (an operand continues).
-                if (_brace_depth(acc) > 0 or _brace_depth(acc, "()") > 0
-                        or acc.rstrip().endswith(",")):
-                    return True
-                # An operand bundle list `[` left open (a switch table is
-                # joined later, keeping its comments in place).
-                if _brace_depth(acc, "[]") > 0 and not re.match(
-                        rf"\s*(?:{LOCAL_RE}\s*=\s*)?switch\b", acc):
-                    return True
-                if i < n:
-                    nxt, _, _ = _scan(phys[i], False)
-                    return nxt.lstrip().startswith(("(", ","))
-                return False
-            a = acc.strip()
-            if a.startswith("define"):
-                # The header runs up to the `{` that opens the body.
-                return _body_brace(a) is None
-            if _depth(a) > 0:
-                return True
-            if a.endswith((",", "=")):
-                return True
-            # A keyword whose value is on the next line (`section` /
-            # `"llvm.metadata"`), or a global whose `global`/`constant`
-            # keyword is on the next line.
-            if re.search(_KW_BEFORE + r"(?:section|partition|code_model|gc|align|"
-                         r"prefix|prologue|personality)$", _mask_strings(a)):
-                return True
-            if re.match(rf"{GLOBAL_RE}\s*=", a) and not re.search(
-                    _KW_BEFORE + r"(?:global|constant|alias|ifunc)" + _KW_AFTER,
-                    _mask_strings(a)):
-                return True
-            if a.startswith("declare") and not _top_level_has(a, "@"):
-                return True
-            if i < n:
-                # No module-level statement starts with these: the next line
-                # continues this one (`@g = global [4 x i8]` / `[i8 1, ...]`).
-                nxt, _, _ = _scan(phys[i], False)
-                if nxt.lstrip().startswith((",", "[", "(", "<", "{")):
-                    return True
-                # Function attributes on the next line (`declare void @f()`
-                # / `    memory(read)`): no module-level statement starts with
-                # an attribute word or `#N`.
-                w = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*|#\d)", nxt)
-                if w and (w.group(1) in FN_ATTR_KEYWORDS
-                          or w.group(1) in LEGACY_FN_ATTRS
-                          or w.group(1).startswith("#")):
-                    return True
-            # A global whose initializer (or type) is on the next line
-            # (`@g = global i32` / `0, align 4`), unless the next line starts
-            # a statement of its own (then the global is left as it is,
-            # without an initializer, which irml_parse_module reports as
-            # wrong IR, 11 章; `@v = dllimport global i32` / `define ...`).
-            if _global_needs_more(a):
-                # The next line with code, past comment-only lines.
-                j = i
-                while j < n and not _scan(phys[j], False)[0].strip():
-                    j += 1
-                if j < n and not STATEMENT_START_RE.match(
-                        _scan(phys[j], False)[0]):
-                    return True
-            # A name alone (`@q` / `= global i32 3`): no statement is a name
-            # without what follows it.
-            if TOP_LEVEL_NAME_ONLY_RE.fullmatch(a):
-                return True
-            return False
-
-        while i < n and continues("".join(parts), in_str):
+        while (len(phys) > i or fill(i)) and \
+                continues(code if not joined else "".join(parts), in_str, in_body, i):
             nxt = phys[i]
             i += 1
             if in_str:
@@ -4794,7 +6434,7 @@ def logical_lines(text: str) -> list[str]:
                 # LLVM 18.1 prints as \0A.
                 parts.append("\\0A" + c2)
             else:
-                c2, cm2, in_str = _scan(nxt, False)
+                c2, cm2, in_str = scans[i - 1]
                 parts.append(" " + c2.strip())
             if cm2 is not None:
                 comments.append(cm2)
@@ -4803,7 +6443,8 @@ def logical_lines(text: str) -> list[str]:
         code = "".join(parts)
         if joined:
             for c in comments[:-1]:
-                out.append(";" + c)
+                yield out, normalize_line(";" + c), None
+                out += 1
             tail = comments[-1] if comments else None
         else:
             tail = comment
@@ -4840,20 +6481,21 @@ def logical_lines(text: str) -> list[str]:
             joined = True
             stripped = "}"
         elif in_body:
-            # An instruction followed by the next block's label on one line.
-            m = CODE_AND_LABEL_RE.match(code)
-            if m and _depth(m.group(1)) == 0 and \
-                    not _in_string(code, m.start(2)):
-                code = m.group(1)
-                stmts = [code, m.group(2) + ":"]
-                joined = True
-                tail_label = True
-            else:
-                tail_label = False
-            m = None if tail_label else LABEL_AND_CODE_RE.match(code)
-            if m and not code.lstrip().startswith(("%", "@", "!", "#")):
-                stmts = [m.group(1) + m.group(2) + ":", m.group(1) + m.group(4)]
-                joined = True
+            # An instruction followed by the next block's label on one line,
+            # or a label followed by code (both hold a `:`).
+            tail_label = False
+            if ":" in code:
+                found = label_at_end(code)
+                if found and _depth(found[0]) == 0 and \
+                        not _in_string(code, found[1]):
+                    code = found[0]
+                    stmts = [code, found[2] + ":"]
+                    joined = True
+                    tail_label = True
+                found = None if tail_label else label_at_start(code)
+                if found and not code.lstrip().startswith(("%", "@", "!", "#")):
+                    stmts = [found[0] + found[1] + ":", found[0] + found[2]]
+                    joined = True
             pieces = []
             for st in stmts:
                 for piece in _split_assignments(st):
@@ -4862,59 +6504,68 @@ def logical_lines(text: str) -> list[str]:
                 stmts, joined = pieces, True
 
         if not joined:
-            out.append(line)
-            _PHYSICAL[len(out) - 1] = line
+            yield out, normalize_line(line), line
+            out += 1
         else:
             for k, st in enumerate(stmts):
                 last = k == len(stmts) - 1
-                out.append(st + (";" + tail if last and tail is not None else ""))
+                yield out, normalize_line(
+                    st + (";" + tail if last and tail is not None else "")), None
+                out += 1
 
         if opens_body:
             in_body = True
         elif in_body and stripped == "}":
             in_body = False
-    _WRITTEN.clear()
-    _NORMALIZED_COUNT[0] = 0
-    return [normalize_line(x) for x in out]
+        del phys[:i], scans[:i]
+        i = 0
 
 
-# For each logical line that is one physical line of the input, unchanged by
-# logical_lines (no joining or splitting), that physical line as written,
-# before the spacing and name normalizations (normalize_spacing,
-# normalize_names).  Module-level <unparsed> and <summary> keep the line as
-# written (14.1 節、13.5 節).  Filled by logical_lines.
-_PHYSICAL: dict[int, str] = {}
+def read_ahead(gen, n: int = 64):
+    """The items of `gen`, taken `n` at a time: a block of lines is cut
+    (`statements`) before any of it is converted.  Converting each line as
+    soon as it is cut, in turn with the cutting, measured about 15 % slower
+    on the whole conversion (the two kinds of work alternate at every
+    line); taking 64 lines at a time is as fast as cutting the whole file
+    first, with only those lines held (IMPL section 2.1)."""
+    while True:
+        block = list(islice(gen, n))
+        if not block:
+            return
+        yield from block
 
 
-def irml_parse_module(text: str) -> etree._Element:
-    """Parse textual LLVM IR and return the root <LLVM-IRML> element."""
+def check_typed_pointer(code: str) -> None:
+    """Reject a typed pointer (`i8*`) in the code of a line (section 14.5);
+    called when the line has a `*` at all."""
+    spans = typed_pointer_spans(code)
+    if spans:
+        # LLVM 18.1 has only the opaque `ptr` (section 14.5).
+        a, b = spans[0]
+        raise IRMLError(f"typed pointer {code[a:b]} is not LLVM 18.1 IR "
+                        f"(use ptr): {code}")
+
+
+def irml_parse_module(lines) -> etree._Element:
+    """Parse textual LLVM IR (`lines`: the physical lines, usually the open
+    file) and return the root <LLVM-IRML> element.
+
+    The .ll is read once, from the top, one statement at a time
+    (`statements`), and each statement is made into its elements as it is
+    read; nothing is looked at twice (chapter 3, IMPL section 2.1)."""
     root = etree.Element("LLVM-IRML")
     header = etree.SubElement(root, "header")
 
     global _TABLE
     table = TypeTable()
     _TABLE = table
-    lines = logical_lines(text)
-    _LINES[:] = lines
-
-    # First pass: collect type definitions so sizes can be resolved.
-    for line in lines:
-        code, _ = strip_comment(line)
-        code = code.strip()
-        spans = typed_pointer_spans(code)
-        if spans:
-            # LLVM 18.1 has only the opaque `ptr` (14.5 節).
-            a, b = spans[0]
-            raise IRMLError(f"typed pointer {code[a:b]} is not LLVM 18.1 IR "
-                            f"(use ptr): {code}")
-        m = TYPE_DEF_RE.match(code)
-        if m:
-            table.add(m.group(1), m.group(2))
+    _UNPARSED.clear()
+    stream = read_ahead(statements(lines))
 
     # A section container holds a run of consecutive items of the same kind.
     # An item is added to the last top-level element if that is a section of
     # its kind; otherwise a new section is started.  So every line keeps its
-    # place relative to every other line of the .ll (3 章): a `declare`
+    # place relative to every other line of the .ll (chapter 3): a `declare`
     # between two `define`s gets its own <declarations> between them.
     def section(name: str) -> etree._Element:
         if len(root) and root[-1].tag == name:
@@ -4922,106 +6573,113 @@ def irml_parse_module(text: str) -> etree._Element:
         return etree.SubElement(root, name)
 
     pending_func_attrs: str | None = None
-    header_done = False          # a top-level entity has been read (4 章)
+    header_done = False          # a top-level entity has been read (chapter 4)
     summary: list = []
     # IR comments not mapped elsewhere (`; ModuleID` and `; Function Attrs:`
-    # are) are kept as <comment> elements (3.1 節) before the first child
+    # are) are kept as <comment> elements (section 3.1) before the first child
     # of the element their line maps to; a comment-only line goes with the
     # next line.  `carry` holds comment-only lines not yet placed.
     carry: list[str] = []
     # The raw comment-only lines in `carry`, for the module summary, which
-    # keeps them verbatim as <line>s (13.5 節); and whether the last code
+    # keeps them verbatim as <line>s (section 13.5); and whether the last code
     # line was a summary entry (then comment-only lines at the end of the
     # file go into <summary> too).
     carry_raw: list[str] = []
     last_was_summary = False
 
-    i = 0
-    while i < len(lines):
-        raw = lines[i]
-        # The line as written, for the elements that keep it (14.1 節).
-        written = _PHYSICAL.get(i, raw)
+    for i, raw, physical in stream:
+        # A top-level statement is one logical line: only it is held.
+        _LINES.clear()
+        _LINES[i] = raw
+        if _WRITTEN:
+            forget_lines(i - 1)
+        # The line as written, for the elements that keep it (section 14.1).
+        written = raw if physical is None else physical
         _CTX[:] = [i]
         code, comment = strip_comment(raw)
         has_comment = len(code) < len(raw)
         code = code.strip()
-        i += 1
         trailing = [comment] if has_comment else []
         if code:
             before_raw, carry_raw = carry_raw, []
-            last_was_summary = bool(SUMMARY_ENTRY_RE.match(code))
+            last_was_summary = code[0] == "^" and is_summary_entry(code)
+            if "*" in code:
+                check_typed_pointer(code)
 
         if not code:
-            m = MODULE_ID_RE.match(comment)
-            if m:
-                header.set("ModuleID", m.group(1))
+            module_id = module_id_of(comment) if "ModuleID" in comment else None
+            if module_id is not None:
+                header.set("ModuleID", module_id)
                 continue
-            m = FUNC_ATTRS_RE.match(comment)
-            if m:
-                pending_func_attrs = m.group(1).strip()
+            if comment.lstrip().startswith("Function Attrs:"):
+                pending_func_attrs = comment.lstrip()[15:].strip()
                 continue
             if has_comment:
                 carry.append(comment)
                 carry_raw.append(written)
             continue
 
-        # Header lines (4 章): `source_filename = "..."` and
+        # Header lines (chapter 4): `source_filename = "..."` and
         # `target <name> = "..."`.  A line of another form falls through and
-        # is kept as a module-level <unparsed> line (14.1 節).  These lines
+        # is kept as a module-level <unparsed> line (section 14.1).  These lines
         # are read only at the start of the module: LLParser::Run (18.1.3)
         # reads them with parseTargetDefinitions before the other top-level
         # entities, and parseTopLevelEntities reports a later one as
-        # "expected top-level entity"; such a line is wrong IR (14.5 節).
-        m = HEADER_LINE_RE.match(code.strip())
-        if m and header_done:
+        # "expected top-level entity"; such a line is wrong IR (section 14.5).
+        # The kind of statement is told by its first character before the
+        # reader of that kind is tried (the lines of a module are mostly
+        # `!` and `@` lines; chapters 4 and 13).
+        c0 = code[0]
+        found = header_line(code) if c0 in "st" else None
+        if found and header_done:
             raise IRMLError(f"expected top-level entity (a header line after "
                             f"the other statements): {code}")
-        if m:
-            attr = "source_filename" if m.group(1) else "target_" + m.group(2)
-            header.set(attr, _unquote(m.group(3)))
+        if found:
+            attr, value = found
+            header.set(attr, _unquote(value))
             place_comments(header, header_comments(attr, carry),
                            header_comments(attr, trailing))
             carry = []
             continue
         header_done = True
 
-        if SUMMARY_ENTRY_RE.match(code):
+        if c0 == "^" and is_summary_entry(code):
             # A module summary entry (^N = ...): not part of the IR module
             # itself (ModuleSummaryIndex), so it is not mapped to elements.
             # The whole line, its trailing IR comment (`; guid = ...`)
             # included, is kept verbatim as a <line> of <summary>, the last
-            # child of the root (13.5 節).  The comment-only lines right
+            # child of the root (section 13.5).  The comment-only lines right
             # before it are kept verbatim as <line>s of <summary> too.
             summary.extend(before_raw)
             summary.append(written)
             carry = []
             continue
 
-        m = MODULE_ASM_RE.match(code)
-        if m:
+        asm_string = module_asm_string(code) if c0 == "m" else None
+        if asm_string is not None:
             # module asm "...": one line of the module-level inline asm,
             # which 18.1 prints split at newlines (printModule).
-            node = el(section("module_asms"), "module_asm", m.group(1))
+            node = el(section("module_asms"), "module_asm", asm_string)
             node.set(IMPLIED_ATTR, "module\nasm")
             report_unparsed(node, code)
             place_comments(node, carry, trailing)
             carry = []
             continue
 
-        m = COMDAT_DEF_RE.match(code)
-        if m:
+        comdat = comdat_def(code) if c0 == "$" else None
+        if comdat:
             # $name = comdat <selection kind>   (Comdat::print)
             node = etree.SubElement(section("comdats"), "comdat")
-            el(node, "name", m.group(1))
-            el(node, "selection", m.group(2))
+            el(node, "name", comdat[0])
+            el(node, "selection", comdat[1])
             report_unparsed(node, code)
             place_comments(node, carry, trailing)
             carry = []
             continue
 
-        m = TYPE_DEF_RE.match(code)
-        if m:
-            emit_type_definition(root, m.group(1), m.group(2), table)
+        definition = type_def(code) if c0 == "%" else None
+        if definition:
+            emit_type_definition(root, definition[0], definition[1], table)
             report_unparsed(root[-1], code, table)
             place_comments(root[-1], carry, trailing)
             carry = []
@@ -5029,60 +6687,73 @@ def irml_parse_module(text: str) -> etree._Element:
 
         if code.startswith("define"):
             head = code
-            head_ctx = [i - 1]
+            head_ctx = [i]
             head_before, head_comments = carry, trailing
             carry = []
-            while not head.rstrip().endswith("{") and i < len(lines):
-                hcode, hcomment = strip_comment(lines[i])
-                if len(hcode) < len(lines[i]):
-                    head_comments.append(hcomment)
-                head += " " + hcode.strip()
-                head_ctx.append(i)
-                i += 1
-            body: list[str] = []
-            body_index: list[int] = []
-            close_comments: list[str] = []
-            closed = False
-            while i < len(lines):
-                line = lines[i]
-                ccode, ccomment = strip_comment(line)
-                if ccode.strip() == "}":
-                    if len(ccode) < len(line):
-                        close_comments.append(ccomment)
-                    i += 1
-                    closed = True
+            while not head.rstrip().endswith("{"):
+                try:
+                    j, hline, _ = next(stream)
+                except StopIteration:
                     break
-                body.append(line)
-                body_index.append(i)
-                i += 1
-            if not closed:
-                # LLParser::parseFunctionBody (18.1.3): "found end of file
-                # when expecting more instructions" (14.5 節).
-                raise IRMLError("found end of file when expecting more "
-                                "instructions: " + head)
+                _LINES[j] = hline
+                hcode, hcomment = strip_comment(hline)
+                if len(hcode) < len(hline):
+                    head_comments.append(hcomment)
+                hcode = hcode.strip()
+                if "*" in hcode:
+                    check_typed_pointer(hcode)
+                head += " " + hcode
+                head_ctx.append(j)
             define = etree.SubElement(root, "define")
             emit_signature(define, head.removeprefix("define").rstrip().removesuffix("{"),
                            table)
+            # Only the header is checked by the residual check; the body
+            # is covered per instruction.  The header's <unparsed> go after
+            # <Function_Attrs>, so they are added once the body is read.
+            _CTX[:] = head_ctx
+            head_source = head.rstrip().removesuffix("{")
+            head_fragments = written_slices(
+                head_source, unconsumed_spans(define, head_source, table))
+            forget_lines(head_ctx[-1])
+            body = FunctionBody(define, table)
+            close_comments: list[str] = []
+            closed = False
+            for j, bline, _ in stream:
+                _LINES[j] = bline
+                bcode, bcomment = strip_comment(bline)
+                has_comment = len(bcode) < len(bline)
+                bcode = bcode.strip()
+                if bcode == "}":
+                    if has_comment:
+                        close_comments.append(bcomment)
+                    closed = True
+                    break
+                if "*" in bcode:
+                    check_typed_pointer(bcode)
+                body.line(j, bcode, bcomment, has_comment)
+            if not closed:
+                # LLParser::parseFunctionBody (18.1.3): "found end of file
+                # when expecting more instructions" (section 14.5).
+                raise IRMLError("found end of file when expecting more "
+                                "instructions: " + head)
             # Comment-only lines just before `}` stay at the end of the
             # function body (after the last block).
-            close_before = emit_function_body(define, body, table, body_index)
+            close_before = body.finish()
             # The `; Function Attrs:` comment belongs to this function; it is
             # written last so the signature and body stay at the front.
             attrs_node = etree.SubElement(define, "Function_Attrs")
             if pending_func_attrs is not None:
                 attrs_node.set("description", pending_func_attrs)
                 pending_func_attrs = None
-            # Only the header is checked; the body is covered per instruction.
-            _CTX[:] = head_ctx
-            report_unparsed_header(define, head.rstrip().removesuffix("{"), table)
-            tail = define.find("Function_Attrs")
+            _append_unparsed(define, head_fragments)
             for text in close_before:
-                tail.addprevious(comment_element(text))
+                attrs_node.addprevious(comment_element(text))
             # The header line maps to the children up to <metadata>; the
             # closing `}` line to the end of <define>.
             place_comments(define, head_before, head_comments,
                            after=define.find("metadata"))
             attach_comments(define, close_comments)
+            forget_lines(j)
             continue
 
         if code.startswith("declare"):
@@ -5097,26 +6768,26 @@ def irml_parse_module(text: str) -> etree._Element:
             carry = []
             continue
 
-        if USELISTORDER_RE.match(code):
+        if c0 == "u" and uselistorder_parts(code):
             node = emit_uselistorder(section("uselistorders"), code, table)
             place_comments(node, carry, trailing)
             carry = []
             continue
 
-        m = re.match(r"^attributes\s*(#\d+)\s*=\s*\{(.*)\}\s*$", code)
-        if m:
+        attributes = attributes_line(code) if c0 == "a" else None
+        if attributes:
             node = etree.SubElement(section("attribute_groups"),
                                     "attribute_group")
-            el(node, "id", m.group(1))
-            emit_attribute_group(node, m.group(2))
+            el(node, "id", attributes[0])
+            emit_attribute_group(node, attributes[1])
             report_unparsed(node, code)
             place_comments(node, carry, trailing)
             carry = []
             continue
 
-        if code.startswith("!"):
+        if c0 == "!":
             key, _, value = code.partition("=")
-            named = not re.match(r"^!\d+$", key.strip())
+            named = not key.strip()[1:].isdecimal()     # `!N` is unnamed
             node = etree.SubElement(
                 section("metadata_defs"),
                 "named_metadata" if named else "metadata_def")
@@ -5138,25 +6809,38 @@ def irml_parse_module(text: str) -> etree._Element:
                 carry = []
                 continue
 
+            # The token grammar reads the whole statement (no residual
+            # check needed); other forms take the path below.
+            try:
+                metadata_def(node, code, table)
+                place_comments(node, carry, trailing)
+                carry = []
+                continue
+            except Fallback:
+                pass
             # Storage keywords written before the `!` go in the `storage`
             # attribute, matching LLVM's StorageType { Uniqued, Distinct,
             # Temporary }.  Absence of the attribute means uniqued.
             storage: list[str] = []
             while True:
-                m = MD_STORAGE_WORD_RE.match(value)
-                if not m:
+                word = ident_at(value)
+                if not word or value[len(word):].lstrip()[:1] != "!":
                     break
-                storage.append(m.group(1))
-                value = value[m.end():].strip()
+                storage.append(word)
+                value = value[len(word):].strip()
             if storage:
                 node.set("storage", " ".join(storage))
-            emit_metadata_value(node, value, table)
-            report_unparsed(node, code, table)
+            written_md = emit_metadata_value(node, value, table)
+            # What this statement wrote, for the fast path of the residual
+            # check: the pieces of <metadata_def> itself and of its value.
+            known = (None if written_md is None else
+                     ["metadata_def", "name", key.strip()] + storage + written_md)
+            report_unparsed(node, code, table, known=known)
             place_comments(node, carry, trailing)
             carry = []
             continue
 
-        if code.startswith("@"):
+        if c0 == "@":
             globals_el = section("globals")
             implied = emit_global(globals_el, code, table)
             report_unparsed(globals_el[-1], code, table, implied)
@@ -5166,11 +6850,16 @@ def irml_parse_module(text: str) -> etree._Element:
 
         # The line as written, its comment included, is kept as it is.
         node = el(section("unparsed"), "line", written)
+        _UNPARSED.append(node)
         place_comments(node, carry, [])
         carry = []
 
+    _LINES.clear()
+    _WRITTEN.clear()
+    table.finish()
+
     # Module summary entries: one <summary>, the last child of the root,
-    # holding a <line> per line in input order (13.5 節): the entries and the
+    # holding a <line> per line in input order (section 13.5): the entries and the
     # comment-only lines before them, and the comment-only lines at the end
     # of the file when the last code line is an entry.
     if last_was_summary:
@@ -5186,26 +6875,44 @@ def irml_parse_module(text: str) -> etree._Element:
     for text in carry:
         root.append(comment_element(text))
 
-    # Residual-check bookkeeping only; not part of LLVM-IRML.
-    for element in root.iter():
-        if isinstance(element.tag, str) and IMPLIED_ATTR in element.attrib:
-            del element.attrib[IMPLIED_ATTR]
     missing = missing_initializers(root)
     if missing:
         names = ", ".join(n.findtext("name") or "" for n in missing)
         raise IRMLError(f"global variable without an initializer: {names}")
-    normalize_metadata_spacing(root)
-    check_delimiters(root)
+    # One walk of the tree for the three last steps: the residual-check
+    # bookkeeping (IMPLIED_ATTR, not part of LLVM-IRML) is removed, metadata
+    # kept as text gets the IR printer's spacing (canonical_metadata_text,
+    # section 3.2) and the delimiter check (delimiter_violation, section 3.2) is made
+    # on the final text.
+    bad: list[str] = []
+    etree.strip_attributes(root, IMPLIED_ATTR)     # (in C, for the whole tree)
+    for e in root.iter(etree.Element):            # elements only, no comments
+        text = e.text
+        # Nearly every content is a name, a number or a keyword with none
+        # of the characters the two checks look at (MD_SPACING_CHARS,
+        # DELIMITERS): one set test settles both for it.  (An element with
+        # children has no text yet: pretty printing comes later.)
+        if text is None or (text.isascii() and MD_SPACING_CHARS.isdisjoint(text)):
+            continue            # (a non-ASCII content may hold Unicode space)
+        if len(e):
+            continue
+        new = canonical_metadata_text(e, text)
+        if new != text:
+            e.text = text = new
+        v = delimiter_violation(e, text)
+        if v is not None:
+            bad.append(v)
+    raise_delimiter_violations(bad)
     return root
 
 
 class IRMLInternalError(Exception):
     """The converter was about to output XML that breaks a rule of the
-    spec that it must keep (3.2 節); reported with exit code 2 (14.5 節)."""
+    spec that it must keep (section 3.2); reported with exit code 2 (section 14.5)."""
 
 
 # White space, `,`, `;` and `|` separate tokens in IR and appear in the
-# content of an element only in the exceptions of 3.2 節 (the same rule as
+# content of an element only in the exceptions of section 3.2 (the same rule as
 # the pattern "delimiters" of LLVM-IRML.sch).
 DELIMITERS = frozenset(" \t\n\r,;|")
 
@@ -5223,12 +6930,12 @@ FREE_TAGS = frozenset({"unparsed", "comment"})
 
 def delimiter_allowed(e: etree._Element, text: str) -> bool:
     """Whether `text`, the content of the element `e` with no child
-    element, may hold a delimiter (the exceptions of 3.2 節)."""
+    element, may hold a delimiter (the exceptions of section 3.2)."""
     return content_kind(e, text) is not None
 
 
 def content_kind(e: etree._Element, text: str) -> "str | None":
-    """Which exception of 3.2 節 the content `text` of the element `e`
+    """Which exception of section 3.2 the content `text` of the element `e`
     (with no child element) falls in: "quoted" (a quoted string or name),
     "string" (an element holding a string without its quotes),
     "metadata" (metadata contents), "free" (<unparsed>, <comment>), or
@@ -5258,9 +6965,41 @@ def content_kind(e: etree._Element, text: str) -> "str | None":
     return None
 
 
-# A string (with its prefix), a word (names, numbers, keywords), or one
-# punctuation character.  `...` and `-1`, `1.0e+10`, `^0`, `#0` are words.
-MD_TOKEN_RE = re.compile(r'[!c%@$]?"[^"]*"|[-A-Za-z0-9_.$#^!%@+]+|[{}()\[\]<>,:=*|]')
+# The tokens of metadata text: a string (with its `!` `c` `%` `@` `$`
+# prefix), a word (names, numbers, keywords; `...` and `-1`, `1.0e+10`,
+# `^0`, `#0` are words), or one punctuation character.  Other characters
+# (white space, a stray `"`) are passed over.
+_MD_WORD_CHARS = "-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.$#^!%@+"
+_MD_PUNCT = "{}()[]<>,:=*|"
+# The text with its word characters, punctuation and white space removed:
+# what is left (usually nothing) are the other characters, which are not
+# tokens.  `_MD_PLAIN_DEL_NUL` also removes the NUL marker of
+# _with_strings.
+_MD_PLAIN_DEL = str.maketrans("", "", _MD_WORD_CHARS + _MD_PUNCT + " \t\n\r\x0b\x0c")
+_MD_PLAIN_DEL_NUL = str.maketrans("", "", _MD_WORD_CHARS + _MD_PUNCT + " \t\n\r\x0b\x0c\0")
+
+
+def _md_split_plain(text: str, others=_MD_PLAIN_DEL) -> list[str]:
+    """The tokens of metadata text without a string literal: each other
+    character (`others`) replaced by a space, each punctuation character
+    set apart with spaces, then split at white space."""
+    rest = text.translate(others)
+    if rest:
+        for c in set(rest):
+            text = text.replace(c, " ")
+    return (text.replace("(", " ( ").replace(")", " ) ").replace(",", " , ")
+            .replace("[", " [ ").replace("]", " ] ").replace("{", " { ")
+            .replace("}", " } ").replace("<", " < ").replace(">", " > ")
+            .replace("=", " = ").replace("*", " * ").replace(":", " : ")
+            .replace("|", " | ")).split()
+
+
+def md_tokens(text: str) -> list[str]:
+    """The tokens of metadata text (the comment above)."""
+    if '"' not in text:
+        return _md_split_plain(text)
+    return _with_strings(text, '!c%@$', _MD_WORD_CHARS, _MD_WORD_CHARS,
+                         _md_split_plain, _MD_PLAIN_DEL_NUL)
 
 
 # Words after which `(` is written without a space (the rest, such as the
@@ -5271,7 +7010,7 @@ MD_GLUED_PAREN = {"addrspace", "blockaddress", "dso_local_equivalent", "no_cfi",
 
 def canonical_metadata(text: str, md_brace: bool = False) -> str:
     """`text`, metadata contents kept as text, with the spacing between its
-    tokens that the IR printer writes (14.6 節): `, ` and `: ` between
+    tokens that the IR printer writes (section 14.6): `, ` and `: ` between
     items, ` | ` between flags, no space inside `()`, `[]`, `<>` and the
     `{}` of a metadata node (`!{...}`, and the whole `{...}` when
     `md_brace`, as in `operands:` of `!GenericDINode`), a space inside the
@@ -5279,7 +7018,7 @@ def canonical_metadata(text: str, md_brace: bool = False) -> str:
     kept as they are.  LLLexer.cpp skips white space between tokens, so
     this does not change the meaning.  Text that is not made of these
     tokens is returned as it is."""
-    toks = MD_TOKEN_RE.findall(text)
+    toks = md_tokens(text)
     if "".join(toks) != _without_spaces(text):
         return text            # something not tokenized: leave as written
     out = []
@@ -5323,84 +7062,71 @@ def canonical_metadata(text: str, md_brace: bool = False) -> str:
     return "".join(out)
 
 
-MD_STRING_RE = re.compile(r'[!c%@$]?"[^"]*"')
-
-
 def _without_spaces(text):
-    """`text` with the white space outside strings removed."""
-    parts = MD_STRING_RE.split(text)
-    strs = MD_STRING_RE.findall(text)
+    """`text` with the white space outside strings removed (the `"` are
+    paired from the left; an unclosed `"` is not a string)."""
     out = []
-    for i, p in enumerate(parts):
-        out.append(re.sub(r"\s+", "", p))
-        if i < len(strs):
-            out.append(strs[i])
+    pos = 0
+    i = text.find('"')
+    while i >= 0:
+        j = text.find('"', i + 1)
+        if j < 0:
+            break
+        out.append("".join(text[pos:i].split()))
+        out.append(text[i:j + 1])
+        pos = j + 1
+        i = text.find('"', pos)
+    out.append("".join(text[pos:].split()))
     return "".join(out)
 
 
-MD_SPACING_CHARS_RE = re.compile(r'[\s,|:=({\[<;]')
+# The characters a text gets the IR printer's spacing for: white space,
+# and the punctuation the spacing depends on.
+MD_SPACING_CHARS = frozenset(" \t\n\r\x0b\x0c,|:=({[<;")
 
 
-def normalize_metadata_spacing(root: etree._Element) -> None:
-    """Give the metadata contents kept as text (3.2 節) the IR printer's
-    spacing (canonical_metadata).  In a <line> of <summary>, only the code
-    before a comment is changed."""
-    for e in root.iter():
-        if not isinstance(e.tag, str) or len(e) or not e.text:
-            continue
-        text = e.text
-        if not MD_SPACING_CHARS_RE.search(text) or content_kind(e, text) != "metadata":
-            continue
-        if e.tag == "line" and any(a.tag == "summary" for a in e.iterancestors()):
-            # A line of <summary> (13.5 節): the code gets the IR printer's
-            # spacing, the comment is kept, and the white space before the
-            # line, which does not change the meaning, is removed.
-            code, comment = strip_comment(text)
-            has_comment = text.removeprefix(code).startswith(";")
-            if not code.strip():
-                new = ";" + comment if has_comment else text.strip()
-            else:
-                new = canonical_metadata(code.strip())
-                if has_comment:
-                    new += " ;" + comment
-        else:
-            parent = e.getparent()
-            new = canonical_metadata(text, md_brace=(
-                e.tag == "operands" and parent is not None and parent.tag == "GenericDINode"))
-        if new != text:
-            e.text = new
+def _has_md_spacing_chars(text: str) -> bool:
+    """Does `text` hold one of MD_SPACING_CHARS, or (non-ASCII) a Unicode
+    white space?"""
+    if not MD_SPACING_CHARS.isdisjoint(text):
+        return True
+    return not text.isascii() and any(c.isspace() for c in text)
 
 
-def check_delimiters(root: etree._Element) -> None:
-    """Raise IRMLInternalError if the content of an element holds a
-    delimiter outside the exceptions of 3.2 節."""
-    bad = []
-    for e in root.iter():
-        if not isinstance(e.tag, str) or len(e):
-            continue
-        text = e.text or ""
-        if not text.strip() or DELIMITERS.isdisjoint(text):
-            continue
-        if not delimiter_allowed(e, text):
-            bad.append(f"<{e.tag}> {text!r} at {root.getroottree().getpath(e)}")
-    if bad:
-        more = f" (and {len(bad) - 1} more)" if len(bad) > 1 else ""
-        raise IRMLInternalError(
-            f"3.2: the content of an element holds a delimiter: {bad[0]}{more}")
+def canonical_metadata_text(e: etree._Element, text: str) -> str:
+    """`text`, the content of the childless element `e`, with the IR
+    printer's spacing when it is metadata contents kept as text (section 3.2,
+    canonical_metadata); otherwise `text` itself.  In a <line> of
+    <summary>, only the code before a comment is changed."""
+    if not _has_md_spacing_chars(text) or content_kind(e, text) != "metadata":
+        return text
+    if e.tag == "line" and any(a.tag == "summary" for a in e.iterancestors()):
+        # A line of <summary> (section 13.5): the code gets the IR printer's
+        # spacing, the comment is kept, and the white space before the
+        # line, which does not change the meaning, is removed.
+        code, comment = strip_comment(text)
+        has_comment = text.removeprefix(code).startswith(";")
+        if not code.strip():
+            return ";" + comment if has_comment else text.strip()
+        new = canonical_metadata(code.strip())
+        if has_comment:
+            new += " ;" + comment
+        return new
+    parent = e.getparent()
+    return canonical_metadata(text, md_brace=(
+        e.tag == "operands" and parent is not None and parent.tag == "GenericDINode"))
 
 
-def check_delimiters(root: etree._Element) -> None:
-    """Raise IRMLInternalError if the content of an element holds a
-    delimiter outside the exceptions of 3.2 節."""
-    bad = []
-    for e in root.iter():
-        if not isinstance(e.tag, str) or len(e):
-            continue
-        text = e.text or ""
-        if not text.strip() or DELIMITERS.isdisjoint(text):
-            continue
-        if not delimiter_allowed(e, text):
-            bad.append(f"<{e.tag}> {text!r} at {root.getroottree().getpath(e)}")
+def delimiter_violation(e: etree._Element, text: str) -> "str | None":
+    """A description of the content `text` of the childless element `e`
+    when it holds a delimiter outside the exceptions of section 3.2; None when
+    it does not."""
+    if not text.strip() or DELIMITERS.isdisjoint(text) or delimiter_allowed(e, text):
+        return None
+    return f"<{e.tag}> {text!r} at {e.getroottree().getpath(e)}"
+
+
+def raise_delimiter_violations(bad: list[str]) -> None:
     if bad:
         more = f" (and {len(bad) - 1} more)" if len(bad) > 1 else ""
         raise IRMLInternalError(
@@ -5414,19 +7140,19 @@ def xml_to_string(root: etree._Element, pretty: bool = True) -> str:
     ).decode("utf-8")
 
 
-# Exit codes (14.5 節): 0 converted; 1 the input is wrong IR (IRMLError:
+# Exit codes (section 14.5): 0 converted; 1 the input is wrong IR (IRMLError:
 # XML is not written); 2 any other error: the command line is wrong, the
 # input cannot be read (no file, not UTF-8), the output cannot be written,
-# or the converter itself failed (IRMLInternalError, 3.2 節, included);
+# or the converter itself failed (IRMLInternalError, section 3.2, included);
 # 3 an <unparsed> was emitted: the XML is not written and the fragments are
 # listed, unless --allow-unparse is given (then the XML is written and the
-# exit code is 0; 14.4 節).  argparse itself exits with 2 on a wrong
+# exit code is 0; section 14.4).  argparse itself exits with 2 on a wrong
 # command line.
 EXIT_OK, EXIT_INPUT_ERROR, EXIT_OTHER_ERROR, EXIT_UNPARSED = 0, 1, 2, 3
 
 
 # A global variable with no initializer whose linkage is not `external` or
-# `extern_weak` is wrong IR (11 章, 14.5 節): LLParser::parseGlobal (18.1.3)
+# `extern_weak` is wrong IR (chapter 11, section 14.5): LLParser::parseGlobal (18.1.3)
 # reads an initializer unless the linkage is one of those two
 # (GlobalValue::isValidDeclarationLinkage), and LangRef requires every
 # global variable definition to be initialized.  The <value> and
@@ -5440,7 +7166,7 @@ MISSING_INITIALIZER_XPATH = (
 
 def missing_initializers(root: etree._Element) -> list[etree._Element]:
     """The <global> elements of `root` that need an initializer and have
-    none (11 章)."""
+    none (chapter 11)."""
     return root.xpath(MISSING_INITIALIZER_XPATH)
 
 
@@ -5470,32 +7196,23 @@ def main(argv: list[str] | None = None) -> int:
 def _run(args) -> int:
     """Read, convert, write and report, for main."""
     if args.input == "-":
-        text = sys.stdin.read()
+        root = irml_parse_module(sys.stdin)
     else:
         with open(args.input, encoding="utf-8") as fh:
-            text = fh.read()
-
-    root = irml_parse_module(text)
-    leftovers = root.findall(".//unparsed")
-    if leftovers and not args.allow_unparse:
-        # The XML is not written (14.4 節).
-        count = 0
-        for node in leftovers:
-            parent = node.getparent()
-            lines = node.findall("line")
-            if lines:
+            root = irml_parse_module(fh)
+    if _UNPARSED and not args.allow_unparse:
+        # The XML is not written; every <unparsed> is listed (section 14.4).
+        for node in _UNPARSED:
+            if node.tag == "line":
                 # Module level: one report per unrecognised line.
-                for line in lines:
-                    print(f"unparsed: line: {line.text or ''}",
-                          file=sys.stderr)
-                    count += 1
+                print(f"unparsed: line: {node.text or ''}", file=sys.stderr)
                 continue
+            parent = node.getparent()
             where = (parent.findtext("name") or parent.findtext("output")
                      or parent.findtext("func_name") or "")
             print(f"unparsed: <{parent.tag}> {where}: {node.text or ''}",
                   file=sys.stderr)
-            count += 1
-        print(f"{count} unparsed fragment(s)", file=sys.stderr)
+        print(f"{len(_UNPARSED)} unparsed fragment(s)", file=sys.stderr)
         return EXIT_UNPARSED
     xml = xml_to_string(root, pretty=not args.compact)
     if args.output:

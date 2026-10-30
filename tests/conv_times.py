@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Measure the time llvmir2xml.py takes on each .ll under tests/ll/, one file
-at a time, and write tests/conv-times.csv (TESTS.md, 6 章).
+at a time, and write tests/conv-times.csv (TESTS.md, chapter 6).
 
 usage (from the top folder of the repository):
     python3 tests/conv_times.py [-o OUT.csv] [--jobs N]
@@ -27,7 +27,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
-TOP = os.path.dirname(TESTS)
+TOP = os.environ.get("IRML_HOME") or os.path.dirname(TESTS)
 CONVERTER = os.path.join(TOP, "llvmir2xml.py")
 SOURCE_EXTS = (".c", ".cpp", ".cc", ".cxx", ".m", ".mm", ".cl", ".cu")
 # The location names of gen.py and their defaults (name, environment

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check the XML of a run_suite.py run with the XML Schema and the
-Schematron schema (18 章 of the spec).
+Schematron schema (chapter 18 of the spec).
 
 usage: check_schema.py RESULTS_DIR [--jobs N]
 

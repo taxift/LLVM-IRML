@@ -1,6 +1,6 @@
 # LLVM-IRML 仕様書
 
-- 版: 18.1_irml1
+- 版: 18.1_irml2
 - 対象 LLVM: 18.1
 - 対象実装: `llvmir2xml.py`
 - 入力: LLVM 18.1 のテキスト形式 IR (`.ll`)
@@ -167,6 +167,7 @@ LLVM 18.1.8（タグ `llvmorg-18.1.8`）は LLVM 18.1 系の最終版である�
 | `llvm/docs/LangRef.rst` | LLVM Language Reference Manual |
 | `llvm/docs/ExceptionHandling.rst` | Exception Handling in LLVM |
 | `llvm/docs/SourceLevelDebugging.rst` | Source Level Debugging with LLVM |
+| `llvm/docs/Passes.rst` | LLVM's Analysis and Transform Passes（`verify` の項、14.5 節） |
 
 **LLVM のソース（GitHub の `llvm/llvm-project`、タグ `llvmorg-18.1.3`。Clang のソースを含む）**
 
@@ -180,6 +181,7 @@ LLVM 18.1.8（タグ `llvmorg-18.1.8`）は LLVM 18.1 系の最終版である�
 | `llvm/include/llvm/IR/CallingConv.h` | 呼び出し規約の番号（6.3 節） |
 | `llvm/include/llvm/IR/Metadata.h` | メタデータの `StorageType`（13.2 節） |
 | `llvm/tools/llvm-dis/llvm-dis.cpp` ほか | `-preserve-ll-uselistorder`（6.5 節） |
+| `llvm/lib/IR/Verifier.cpp`、`llvm/tools/llvm-as/llvm-as.cpp` | `llvm-as` が行う IR の検証（14.5 節） |
 | `clang/lib/CodeGen/CodeGenTypes.cpp`、`clang/lib/AST/Type.cpp` | Clang の型名の付け方（5 章） |
 | `clang/include/clang/Driver/Options.td`、`clang/lib/Driver/ToolChains/Clang.cpp`、`clang/lib/CodeGen/BackendUtil.cpp` | Clang の `-emit-llvm-uselists`（6.5 節）、LTO のサマリーの出力（13.5 節） |
 | `clang/lib/CodeGen/CGOpenMPRuntime.cpp`、`clang/lib/CodeGen/CGCall.cpp` | Clang が付ける文字列属性のキー（13 章） |
@@ -3863,6 +3865,8 @@ error: named type %int is not a struct type: %int = type i64
 
 ライブラリとして使う場合、`irml_parse_module` は、終了コード 1 に当たる場合に例外 `IRMLError` を、区切り文字の規則（3.2 節）に反する結果になった場合に例外 `IRMLInternalError` を送出する。
 
+本節で誤りと定めた入力と、18 章のスキーマの規則以外の LLVM の制約は、変換器もスキーマも検査しない。ここでいう制約とは、LangRef が各命令・各構文に定める意味の制約（オペランドの型の整合、値の範囲、組み合わせの可否、必須のフィールド、未定義動作となる条件など）であり、LLVM がそれをどの段階で検査するかを問わない。LLVM の `llvm-as` は、IRパーサ（`LLParser`）が `.ll` を解析する中で意味の制約の一部を検査して拒否し（キャストの型の組み合わせ、使用側と定義側の型の不一致、`!DICompileUnit(...)` などの必須フィールド、`align` の上限、`cmpxchg` の順序の組み合わせ、データレイアウト文字列の値など）、解析の後に Verifier（`llvm/lib/IR/Verifier.cpp` の `verifyModule`）で残りを検査して、落ちた入力を `assembly parsed, but does not verify as correct!` として終了コード 1 で拒否する［18.1 ソース確認済み：`llvm/tools/llvm-as/llvm-as.cpp` は解析の後に `verifyModule` を呼ぶ。`Verifier.cpp` の冒頭と `llvm/docs/Passes.rst` の「`verify`: Module Verifier」に Verifier の検査項目が列挙されている：二項演算の両オペランドの型が同じこと、`phi` が各先行ブロックに対応する組を持つこと、ブロックが終端命令で終わること、組み込み関数の引数・戻り値の型など］。IRパーサが解析中に検査するもの、Verifier が検査するもの、どちらも検査しないもの（`llvm-as` が受け付けるが意味上は誤りまたは未定義動作となる IR）のいずれも、本仕様の検査対象外である。本仕様は IR の構文を XML の構造に写すものであり、これらの制約に反する入力も、構文の形どおりに変換され、18 章のスキーマに妥当となりうる。逆変換した IR は元の入力と同じ制約違反を持つ。IR が LLVM として正しいかは、変換の前後に `llvm-as` で確かめることとする（19 章）。
+
 ### 14.6 LLVM 18.1 の IR出力処理が出力しない書き方
 
 本節は、IR出力処理が出力しない書き方の扱いを定める。変換を保証する範囲は 1.1 節のとおりである。
@@ -4329,7 +4333,7 @@ $ python3 validate.py LLVM-IRML.xsd out.xml
 
 `validate.py` は、`<comment>` を取り除いてから（`irml_strip.py`）スキーマで検査する。`<comment>` を取り除いた文書であれば、`xmllint --schema` などの一般の検証器でも検査できる。
 
-テストに用いた XML（テスト用の `.ll` 1,791 個を変換したもの、tests の `.ll` のうちエラーで中止する 5 個（14.5 節）を除く 88 個を変換したもの、C++ のソースから作った `.ll` 114 個を変換したもの）は、いずれもこのスキーマに妥当である［`<comment>` を取り除いて `lxml` と `xmllint` で検証］。
+テストに用いた XML（テスト用の `.ll` 1,791 個を変換したもの、tests の `.ll` のうちエラーで中止する 6 個（14.5 節）を除く 88 個を変換したもの、C++ のソースから作った `.ll` 114 個を変換したもの）は、いずれもこのスキーマに妥当である［`<comment>` を取り除いて `lxml` と `xmllint` で検証］。
 
 ### 18.1 Schematron による検査
 
@@ -4366,5 +4370,6 @@ $ python3 check_sch.py LLVM-IRML.sch out.xml
 1. 特殊ノードの各フィールドの値、`DIExpression` の引数、`<mdtuple>` の要素のうち `!N`・`!"文字列"`・`null`（13.2 節）は、それ以上分解せず文字列として保持する
 2. 14.3 節の判定は欠落の検出であり、変換結果が正しいことの保証ではない
 3. 本仕様は IR から XML への変換の一方向のみを定める。XML から `.ll` への逆変換は定義しない
+4. 14.5 節で誤りと定めた入力と 18 章のスキーマの規則以外の LLVM の制約（LangRef の意味の制約。IRパーサが解析中に検査するものと Verifier が検査するものを含む）は、変換器もスキーマも検査しない（14.5 節）。IR が LLVM として正しいかは `llvm-as` で確かめることとする
 
 変換器 `llvmir2xml.py` と逆変換器 `xml2llvmir.py` の実装と、その未対応箇所は、別の文書（`IMPL-llvmir2xml.md`、`IMPL-xml2llvmir.md`）に記す。

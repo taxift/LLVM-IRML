@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that the spacing between tokens does not change the XML (14.6 節).
+"""Check that the spacing between tokens does not change the XML (section 14.6).
 
 usage: spacing.py FILE_LIST [--mode MODE ...] [--tab] [--jobs N] [--llvm-as PATH]
 
@@ -20,7 +20,7 @@ converted first; if that does not exit with 0 (a form outside
 the spec, or wrong IR), its variants are not compared ("orig-err").
 Otherwise llvmir2xml.py must convert each variant with exit code 0
 to the same XML: the spacing between tokens is a form the spec handles
-(14.6 節).  The two XML documents are compared with their comments and the
+(section 14.6).  The two XML documents are compared with their comments and the
 white space between elements removed; white space inside a text, such as a
 tab in place of a space, is compared.  Each variant is "same", "diff" (the
 XML differs), "err" (the variant gave an exit code other than 0), "skip" or
@@ -28,15 +28,52 @@ XML differs), "err" (the variant gave an exit code other than 0), "skip" or
 there is one.
 """
 import argparse, os, re, subprocess, sys, tempfile
-from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get("IRML_HOME") or os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(HERE))         # tests/
 sys.path.insert(0, os.path.join(ROOT, "schema"))
-import llvmir2xml as L                            # noqa: E402
+import irml_inproc                                # noqa: E402
 from irml_strip import strip_comments           # noqa: E402
 from lxml import etree                          # noqa: E402
+
+ARGS = None            # the options, in the worker processes
+ORIG = None            # file -> (exit code, XML key) of the file itself
+
+
+def _init(args, orig):
+    global ARGS, ORIG
+    ARGS, ORIG = args, orig
+    irml_inproc.load()
+
+
+def original(f):
+    """The exit code and the XML of the file itself."""
+    with tempfile.TemporaryDirectory() as td:
+        x = os.path.join(td, "o.xml")
+        rc, _ = irml_inproc.fwd([f, "-o", x])
+        return f, rc, (xml_key(x) if rc == 0 else None)
+
+
+def one(job):
+    f, mode = job
+    rc, key = ORIG[f]
+    if rc != 0:
+        # The file itself is not converted without a report (a form
+        # outside the spec, or wrong IR): the variant is not compared.
+        return mode, f, "orig-err", ""
+    with tempfile.TemporaryDirectory() as td:
+        v = os.path.join(td, "v.ll")
+        with open(v, "w") as fh:
+            fh.write(variant(open(f).read(), mode, ARGS.tab))
+        if subprocess.run([ARGS.llvm_as, v, "-o", os.devnull],
+                          capture_output=True).returncode:
+            return mode, f, "skip", ""
+        rc, err = irml_inproc.fwd([v, "-o", os.path.join(td, "v.xml")])
+        if rc != 0:
+            return mode, f, "err", err[-300:]
+        same = xml_key(os.path.join(td, "v.xml")) == key
+        return mode, f, "same" if same else "diff", ""
 
 # A string, a quoted name, a metadata string: kept as they are.  A string
 # may go on to the next lines (LLLexer.cpp reads a string up to the next
@@ -131,47 +168,18 @@ def main() -> int:
     modes = args.mode or (["keep", "ins", "del", "del2"] if args.tab
                           else ["ins", "del", "del2"])
     files = [l.strip() for l in open(args.file_list) if l.strip()]
-    fwd = os.path.join(ROOT, "llvmir2xml.py")
 
-    def original(f):
-        """The exit code and the XML of the file itself."""
-        with tempfile.TemporaryDirectory() as td:
-            x = os.path.join(td, "o.xml")
-            p = subprocess.run([sys.executable, fwd, f, "-o", x],
-                               capture_output=True, text=True)
-            return f, p.returncode, (xml_key(x) if p.returncode == 0 else None)
-
-    with ThreadPoolExecutor(args.jobs) as ex:
-        orig = {f: (rc, key) for f, rc, key in ex.map(original, files)}
-
-    def one(job):
-        f, mode = job
-        rc, key = orig[f]
-        if rc != 0:
-            # The file itself is not converted without a report (a form
-            # outside the spec, or wrong IR): the variant is not compared.
-            return mode, f, "orig-err", ""
-        with tempfile.TemporaryDirectory() as td:
-            v = os.path.join(td, "v.ll")
-            with open(v, "w") as fh:
-                fh.write(variant(open(f).read(), mode, args.tab))
-            if subprocess.run([args.llvm_as, v, "-o", os.devnull],
-                              capture_output=True).returncode:
-                return mode, f, "skip", ""
-            p = subprocess.run([sys.executable, fwd, v, "-o",
-                                os.path.join(td, "v.xml")],
-                               capture_output=True, text=True)
-            if p.returncode != 0:
-                return mode, f, "err", p.stderr[-300:]
-            same = xml_key(os.path.join(td, "v.xml")) == key
-            return mode, f, "same" if same else "diff", ""
+    # The converter runs in the worker processes (irml_inproc), not as a
+    # command for every file.
+    with irml_inproc.Pool(args.jobs, initializer=_init, initargs=(args, None)) as pool:
+        orig = {f: (rc, key) for f, rc, key in pool.imap(original, files, chunksize=4)}
 
     jobs = [(f, m) for m in modes for f in files]
     counts = {m: {"same": 0, "diff": 0, "err": 0, "skip": 0, "orig-err": 0}
               for m in modes}
     bad = []
-    with ThreadPoolExecutor(args.jobs) as ex:
-        for mode, f, result, err in ex.map(one, jobs):
+    with irml_inproc.Pool(args.jobs, initializer=_init, initargs=(args, orig)) as pool:
+        for mode, f, result, err in pool.imap(one, jobs, chunksize=4):
             counts[mode][result] += 1
             if result in ("diff", "err"):
                 bad.append((mode, f, result, err))

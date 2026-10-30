@@ -69,7 +69,7 @@ def complex_choice(name, items, mixed=False, attrs="", doc=None):
     w('  </xs:complexType>')
 
 
-# Attributes whose argument is decomposed (6.3 節、6.4 節、13 章).
+# Attributes whose argument is decomposed (sections 6.3, 6.4, chapter 13).
 STRUCTURED_ATTR_TYPES = dict(
     [(a, "TypeAttr") for a in L.TYPE_ATTRS]
     + [("memory", "MemoryAttr"), ("nofpclass", "NoFPClassAttr"),
@@ -255,7 +255,7 @@ w('    <xs:element name="value" type="xs:string" minOccurs="0"/>')
 w('  </xs:sequence></xs:complexType>')
 complex_choice("ParamAttrs", param_attr_items)
 w('  <!-- The type of a type-taking attribute (6.3): a type slot, or a')
-w('       function type as <function> (11 章). -->')
+w('       function type as <function> (chapter 11). -->')
 w('  <xs:complexType name="TypeAttrSlot" mixed="true">')
 w('    <xs:choice minOccurs="0">')
 w(choice(core_items + [("target_ext", "TargetExt"), ("function", "FunctionType")]))
@@ -347,7 +347,7 @@ instr_items = (
        ("handlers", "Handlers"), ("from", "xs:string"), ("attrs", "Attrs"),
        ("metadata", "Metadata"), ("unparsed", "Unparsed")])
 complex_choice("Instruction", instr_items,
-               doc="An instruction (10 章), or a constant expression (9.5) "
+               doc="An instruction (chapter 10), or a constant expression (9.5) "
                    "with the same children but no output.")
 # The optimization flags (9.2); their order is checked by Schematron.
 complex_choice("Flag", [(f, "Empty") for f in sorted(L.OPTIMIZATION_FLAGS)])

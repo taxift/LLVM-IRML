@@ -22,7 +22,6 @@ EXIT_OTHER_ERROR), 3 if the XML holds element-level <unparsed> fragments
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 
 from lxml import etree
@@ -101,10 +100,21 @@ def text(node) -> str:
 
 
 def child(node, tag):
-    for c in kids(node):
+    """The first child element named `tag` (a comment's tag is not a string,
+    so it never matches; the list of kids is not built)."""
+    for c in node:
         if c.tag == tag:
             return c
     return None
+
+
+def first_by_tag(items: list) -> dict:
+    """tag -> the first of `items` with that tag."""
+    d: dict = {}
+    for c in items:
+        if c.tag not in d:
+            d[c.tag] = c
+    return d
 
 
 # ---------------------------------------------------------------------------
@@ -119,11 +129,11 @@ def type_slot(items: list, i: int) -> tuple[str, int]:
     element.
     """
     node = items[i]
-    inner = kids(node)
+    inner = kids(node) if len(node) else None
     if inner:
         t = core_type(inner[0])
     else:
-        t = text(node).strip()
+        t = (node.text or "").strip()
     i += 1
     if t == "ptr" and i < len(items) and items[i].tag == "addrspace":
         t = f"ptr addrspace({text(items[i]).strip()})"
@@ -216,6 +226,8 @@ def arg_types(args) -> str:
 
 def value(node, slot_type: str | None = None) -> str:
     """The value held by a value slot (`<value>`, `<input>`, `<ptr>`, ...)."""
+    if not len(node):
+        return (node.text or "").strip()       # a leaf (nearly every value)
     items = kids(node)
     if not items:
         return text(node).strip()
@@ -342,6 +354,9 @@ def typed_value(node) -> str:
             v = value(c, t)
         else:
             attrs.append(param_attr(c))
+    if not attrs:
+        # The common shape `T v` (no attribute): joined without the list.
+        return f"{t} {v}" if t and v else (t or v)
     return " ".join(x for x in [t or "", " ".join(attrs), v] if x)
 
 
@@ -350,7 +365,7 @@ TYPE_ATTRS = {"byval", "byref", "elementtype", "inalloca", "preallocated",
 
 
 def structured_attr(node) -> str | None:
-    """An attribute whose argument is decomposed (6.3 節、6.4 節), as the IR
+    """An attribute whose argument is decomposed (sections 6.3, 6.4), as the IR
     printer writes it, or None for any other element."""
     tag = node.tag
     if tag in TYPE_ATTRS and child(node, "type") is not None:
@@ -423,18 +438,6 @@ def body_items(node) -> list:
     return [c for c in kids(node)
             if c.tag not in FLAG_TAGS and c.tag not in ATOMIC_TAGS
             and c.tag not in ("output", "attrs", "metadata")]
-
-
-def atomic_text(node) -> str:
-    out = []
-    for c in kids(node):
-        if c.tag == "syncscope":
-            out.append(f'syncscope("{text(c)}")')
-        elif c.tag in ATOMIC_ORDERINGS:
-            out.append(c.tag)
-        elif c.tag in ("success", "failure"):
-            out.append(kids(c)[0].tag)
-    return " ".join(out)
 
 
 def pointer(node) -> tuple[str, str]:
@@ -555,15 +558,19 @@ def constexpr(node) -> str:
 
 def metadata_attachments(node, sep: str = ", ") -> str:
     md = child(node, "metadata")
+    if md is None or not len(md):
+        return ""
     out = []
-    for d in kids(md) if md is not None else []:
+    for d in kids(md):
         out.append(f"{text(child(d, 'name')).strip()} {text(child(d, 'value')).strip()}")
     return sep.join(out)
 
 
 def attr_refs(node) -> str:
     a = child(node, "attrs")
-    return " ".join(text(x).strip() for x in kids(a)) if a is not None else ""
+    if a is None or not len(a):
+        return ""
+    return " ".join(text(x).strip() for x in kids(a))
 
 
 def call_like(node, items) -> str:
@@ -576,42 +583,43 @@ def call_like(node, items) -> str:
             if c.tag in ("callingconv", "addrspace")}
     if "callingconv" in mods:
         out.append(mods["callingconv"])
-    ra = child(node, "ret_attrs")
+    d = first_by_tag(items)          # the children looked up below, once
+    ra = d.get("ret_attrs")
     if ra is not None:
         out.append(param_attrs(kids(ra)))
     if "addrspace" in mods:
         out.append(f"addrspace({mods['addrspace']})")
     out.append(ret)
-    ft = child(node, "func_type")
+    ft = d.get("func_type")
     if ft is not None:
         out.append(f"({arg_types(child(ft, 'args'))})")
-    asm = child(node, "inline_asm")
+    asm = d.get("inline_asm")
     if asm is not None:
         words = [c.tag for c in kids(asm) if c.tag not in ("asm_string", "constraints")]
         callee = " ".join(["asm"] + words + [f'"{text(child(asm, "asm_string"))}",',
                                               f'"{text(child(asm, "constraints"))}"'])
     else:
-        callee = value(child(node, "func_name"))
+        callee = value(d.get("func_name"))
     args = []
-    for a in kids(child(node, "args")):
+    for a in kids(d.get("args")):
         args.append("..." if a.tag == "vararg" else typed_value(a))
     s = " ".join(x for x in out if x) + f" {callee}(" + ", ".join(args) + ")"
     refs = attr_refs(node)
     if refs:
         s += " " + refs
-    b = child(node, "bundles")
+    b = d.get("bundles")
     if b is not None:
         bs = []
         for bundle in kids(b):
             bargs = [typed_value(a) for a in kids(child(bundle, "args"))]
             bs.append(f'"{text(child(bundle, "tag"))}"(' + ", ".join(bargs) + ")")
         s += " [ " + ", ".join(bs) + " ]"
-    n = child(node, "normal")
+    n = d.get("normal")
     if n is not None:
-        s += f" to label {text(n).strip()} unwind label {text(child(node, 'unwind')).strip()}"
-    ft = child(node, "fallthrough")
+        s += f" to label {text(n).strip()} unwind label {text(d.get("unwind")).strip()}"
+    ft = d.get("fallthrough")
     if ft is not None:
-        ind = [f"label {text(x).strip()}" for x in kids(child(node, "indirects"))]
+        ind = [f"label {text(x).strip()}" for x in kids(d.get("indirects"))]
         s += f" to label {text(ft).strip()} [" + ", ".join(ind) + "]"
     return s
 
@@ -627,16 +635,51 @@ def unwind_text(node) -> str:
 
 def instruction(node) -> str:
     op = node.tag
-    pre, flags = flag_words(node)
-    out = child(node, "output")
-    items = body_items(node)
+    # One pass over the children: the prefixes and flags (flag_words), the
+    # <output>, the operands (body_items), the atomic words (syncscope,
+    # the <metadata> and the <attrs>.
+    pre: list[str] = []
+    flags: list[str] = []
+    out = None
+    items: list = []
+    atom: list[str] = []
+    md = attrs_el = None
+    for c in node:
+        tag = c.tag
+        if tag == "output":
+            out = c
+        elif tag == "metadata":
+            md = c
+        elif tag == "attrs":
+            attrs_el = c
+        elif tag == "flag":
+            flags.extend(x.tag for x in kids(c))
+        elif tag in INSTR_FLAGS:
+            flags.append(tag)
+        elif tag in CALL_PREFIXES:
+            pre.append(tag)
+        elif tag == "syncscope":
+            atom.append(f'syncscope("{text(c)}")')
+        elif tag in ATOMIC_ORDERINGS:
+            atom.append(tag)
+        elif tag in ("success", "failure"):
+            atom.append(kids(c)[0].tag)
+        elif isinstance(tag, str) and tag != "unparsed":
+            items.append(c)
     # <output> is the result name, except in store where it is the pointer.
-    lhs = (f"{text(out).strip()} = "
-           if out is not None and op != "store" and text(out).strip() else "")
-    head = " ".join(pre + [op] + flags)
-    atomics = atomic_text(node)
-    tail_md = metadata_attachments(node)
-    refs = attr_refs(node)
+    lhs = ""
+    if out is not None and op != "store":
+        o = (out.text or "").strip()
+        if o:
+            lhs = f"{o} = "
+    head = " ".join(pre + [op] + flags) if pre or flags else op
+    atomics = " ".join(atom)
+    tail_md = ""
+    if md is not None and len(md):
+        tail_md = ", ".join(f"{text(child(d, 'name')).strip()} {text(child(d, 'value')).strip()}"
+                            for d in kids(md))
+    refs = " ".join(text(x).strip() for x in kids(attrs_el)) \
+        if attrs_el is not None and len(attrs_el) else ""
 
     if op in BINARY_OPS:
         s = f"{head} {operands_binary(items)}"
@@ -866,7 +909,7 @@ def modifier_text(c) -> str:
     raise ReverseError(f"unknown modifier <{tag}>")
 
 
-# IR comments are <comment> elements (3.1 節).  Before converting, each is
+# IR comments are <comment> elements (section 3.1).  Before converting, each is
 # replaced by an XML comment node holding only an index into _CTEXT, where
 # its text is kept (the text may contain `--`, which an XML comment node
 # cannot hold).  A comment of a header line keeps the old ` <line> ;`
@@ -908,6 +951,8 @@ def _comments_to_placeholders(root) -> None:
 def lead_comments(node) -> list[str]:
     """Texts of the comments (placeholders) before the first element child of `node`
     (comment-only lines inside a multi-line instruction)."""
+    if not len(node) or not isinstance(node[0], etree._Comment):
+        return []                  # the first child is an element: none
     out = []
     for c in node:
         if isinstance(c, etree._Comment):
@@ -921,8 +966,10 @@ def trail_comments(node) -> list[str]:
     """Texts of the comments (placeholders) after the last element child of `node` (the
     comments written at the end of its line).  For an element holding only
     text (<module_asm>), all its comments."""
+    if not len(node) or not isinstance(node[-1], etree._Comment):
+        return []                  # the last child is an element: none
     out = []
-    for c in reversed(list(node)):
+    for c in node.iterchildren(reversed=True):
         if isinstance(c, etree._Comment):
             out.append(ctext(c))
         elif isinstance(c.tag, str):
@@ -1069,11 +1116,15 @@ def attribute_group(node) -> str:
 def md_specialized(node) -> str:
     positional = node.tag in POSITIONAL_MD_NODES
     fields = []
-    for c in kids(node):
-        if c.tag == "value" and positional:
-            fields.append(text(c).strip())
+    for c in node:                 # (kids, without building the list)
+        tag = c.tag
+        if not isinstance(tag, str) or tag == "unparsed":
+            continue
+        v = (c.text or "").strip()
+        if tag == "value" and positional:
+            fields.append(v)
         else:
-            fields.append(f"{c.tag}: {text(c).strip()}")
+            fields.append(f"{tag}: {v}")
     return f"!{node.tag}(" + ", ".join(fields) + ")"
 
 
@@ -1090,17 +1141,25 @@ def mdtuple_elem(node) -> str:
 
 
 def metadata_line(node) -> str:
-    name = text(child(node, "name")).strip()
     if node.tag == "named_metadata":
+        name = text(child(node, "name")).strip()
         nodes = child(node, "nodes")
         if nodes is not None:
             return f"{name} = !{{" + ", ".join(text(n).strip() for n in kids(nodes)) + "}"
         return f"{name} = {text(child(node, 'value')).strip()}"
     storage = node.get("storage")
-    rhs_items = [c for c in kids(node) if c.tag != "name"]
-    if not rhs_items:
+    # One pass: the first <name> and the first other element (the value).
+    name_el = r = None
+    for c in node:
+        tag = c.tag
+        if tag == "name":
+            if name_el is None:
+                name_el = c
+        elif r is None and isinstance(tag, str) and tag != "unparsed":
+            r = c
+    name = text(name_el).strip()
+    if r is None:
         raise ReverseError(f"empty metadata definition {name}")
-    r = rhs_items[0]
     if r.tag == "mdtuple":
         rhs = "!{" + ", ".join(mdtuple_elem(e) for e in kids(r)) + "}"
     elif r.tag == "value":
@@ -1127,7 +1186,9 @@ def convert(root) -> tuple[str, int]:
             sib = sib.getprevious()
         for c in reversed(found):
             attr, sep, rest = ctext(c).removeprefix(" ").partition(" ;")
-            if sep and re.fullmatch(r"source_filename|target_\S+", attr):
+            if sep and (attr == "source_filename" or (
+                    attr.startswith("target_") and len(attr) > 7
+                    and not any(c.isspace() for c in attr))):
                 before_header.setdefault(attr, []).append(rest)
                 c.getparent().remove(c)
     for node in root:
@@ -1244,8 +1305,8 @@ def convert(root) -> tuple[str, int]:
                     continue
                 emit(lines, uselistorder(u), trail_comments(u))
         elif tag in ("unparsed", "summary"):
-            # Module-level unparsed lines and module summary entries (13.5
-            # 節) are kept verbatim.
+            # Module-level unparsed lines and module summary entries (section
+            # 13.5) are kept verbatim.
             for l in node:
                 if cmt(l, lines):
                     continue
@@ -1262,7 +1323,7 @@ def convert(root) -> tuple[str, int]:
 # that the converter understands; 2 any other error: the command line is
 # wrong (argparse itself exits with 2), the input cannot be read, the
 # output cannot be written, or the converter itself failed; 3 element-level
-# <unparsed> fragments could not be restored (as llvmir2xml.py, 14.5 節).
+# <unparsed> fragments could not be restored (as llvmir2xml.py, section 14.5).
 EXIT_OK, EXIT_INPUT_ERROR, EXIT_OTHER_ERROR, EXIT_UNRESTORED = 0, 1, 2, 3
 
 

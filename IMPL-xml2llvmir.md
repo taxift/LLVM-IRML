@@ -3,7 +3,7 @@
 - 対象実装: `xml2llvmir.py`
 - 入力: LLVM-IRML の XML（`llvmir2xml.py` の出力）
 - 出力: LLVM 18.1 のテキスト形式 IR（`.ll`）
-- 関係する仕様: `LLVM-IRML-spec.md`（版 18.1_irml1）
+- 関係する仕様: `LLVM-IRML-spec.md`（版 18.1_irml2）
 
 本書は逆変換器 `xml2llvmir.py` の処理の流れと、各関数の役割と処理内容を記す。記述はすべてコードを読んで確かめたものである。「実行して確認した」と書いた箇所は、小さな `.ll` を `llvmir2xml.py` で XML にし、それを `xml2llvmir.py` に通して確かめたものである。本書で「仕様書 N 節」と書くのは `LLVM-IRML-spec.md` の節である。
 
@@ -56,7 +56,7 @@
 
 LLVM-IRML の仕様は IR から XML への一方向の変換だけを定め、XML から `.ll` への逆変換は定義しない（仕様書 19 章の 3 項）。README も、逆変換は仕様の対象外で、往復テストのための道具であるとしている（README 4 章、5.2 節）。往復テスト `tests/roundtrip.py` は、元の `.ll` と、`llvmir2xml.py` と `xml2llvmir.py` を通して戻した `.ll` を、それぞれ `llvm-as` と `llvm-dis` に通してから比べる。したがって逆変換が目指すのは、元の IR と**意味が同じ** IR を出すことであり、元のテキストと文字単位で同じにすることではない。モジュールの docstring にも、出力は意味の上で元の IR と等しいことを目指し、テキストとしては等しくないと書かれている。docstring はあわせて、空白をそろえること、トップレベルの項目を XML の順に出すこと、IR のコメント（`<comment>`）を要素の位置に書き戻し、`; Function Attrs:` の行と空行は書き戻さないことを記している。
 
-実装は 1 つのファイルで、外部のライブラリは lxml（`from lxml import etree`）だけを使う。トップレベルの定義は関数 56 個とクラス 1 個（`ReverseError`）である。入れ子の関数は無い。
+実装は 1 つのファイルで、外部のライブラリは lxml（`from lxml import etree`）だけを使う。トップレベルの定義は関数 55 個とクラス 1 個（`ReverseError`）である。入れ子の関数は無い。
 
 ### 1.2 使い方
 
@@ -69,7 +69,7 @@ $ python3 xml2llvmir.py input.xml -o output.ll
 | `input` | 入力の XML のパス |
 | `-o`、`--output` | 出力先のパス。省略すると標準出力に書く |
 
-`main` は `argparse.ArgumentParser`（4.13 節）でこの 2 つと `-h`（`--help`）だけを受け付ける。引数が足りない場合や知らないオプションがある場合は、`argparse` の既定のとおり使い方と `xml2llvmir.py: error: 理由` を標準エラーに書いて終了コード 2 で終わる（1.3 節）。`-h` は使い方を書いて 0 で終わる。いずれも実行して確認した。
+`main` は `argparse.ArgumentParser` でこの 2 つと `-h`（`--help`）だけを受け付ける。引数が足りない場合や知らないオプションがある場合は、`argparse` が使い方と `xml2llvmir.py: error: 理由` を標準エラーに書いて終了コード 2 で終わる（`argparse` の既定の 2 で、`EXIT_OTHER_ERROR` と同じ値。1.3 節）。`-h` は使い方を書いて 0 で終わる。いずれも実行して確認した。
 
 `llvmir2xml.py` と異なり、`-` による標準入力の指定は無い。`-` を与えると lxml が `-` という名前のファイルを開こうとして `OSError` になり、終了コード 2 になる（実行して確認した）。出力ファイルは UTF-8 で書く。
 
@@ -80,13 +80,13 @@ $ python3 xml2llvmir.py input.xml -o output.ll
 | 状況 | 出力 | 標準エラー | 終了コード |
 |---|---|---|---|
 | 正常に変換した | 書く | なし | 0 |
+| 要素レベルの `<unparsed>` があった | 書く | `warning: N element-level <unparsed> fragment(s) could not be restored` | 3 |
 | XML が整形式でない、または逆変換器が理解できない LLVM-IRML でない | 書かない | `error: ` に続けて理由 | 1 |
 | それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、逆変換器の内部の誤り） | 書かない | `error: 例外の型名: 理由`（コマンドラインの誤りは使い方と `xml2llvmir.py: error: 理由`） | 2 |
-| 要素レベルの `<unparsed>` があった | 書く | `warning: N element-level <unparsed> fragment(s) could not be restored` | 3 |
 
-終了コード 1 になるのは、XML の読み込みと `convert` の間に `etree.XMLSyntaxError`、`ReverseError`、`IndexError`、`AttributeError`、`TypeError` のいずれかが送出された場合である。`XMLSyntaxError` は lxml が整形式でない XML に送出する。`ReverseError` は、知らない要素や必要な子要素の欠けを見つけたときに各関数が送出する例外である（4.1 節）。残りの 3 つは、想定しない形の XML で `None` の要素を読んだり、子要素の無い要素の先頭を読んだりしたときに Python が送出するもので、`main` がまとめて受け止める。たとえば `<args>` の無い `<define>` は `error: 'NoneType' object is not iterable`、閉じていない `<LLVM-IRML><header/>` は `error: Premature end of data in tag LLVM-IRML …` となり、どちらも終了コード 1 になる（実行して確認した）。この場合は出力先に何も書かない。`convert` が文字列をすべて作り終えてから書き出すためである。
+終了コード 1 になるのは、XML の読み込みと `convert` の間に `etree.XMLSyntaxError`、`ReverseError`、`IndexError`、`AttributeError`、`TypeError` のいずれかが送出された場合である。`XMLSyntaxError` は lxml が整形式でない XML に送出する。`ReverseError` は、知らない要素や必要な子要素の欠けを見つけたときに各関数が送出する例外である（4.1 節）。残りの 3 つは、想定しない形の XML で `None` の要素を読んだり、子要素の無い要素の先頭を読んだりしたときに Python が送出するもので、`main` がまとめて受け止める。たとえば `<args>` の無い `<define>` は `error: 'NoneType' object is not iterable`、閉じていない `<LLVM-IRML><header/>` は `error: Premature end of data in tag LLVM-IRML …` となり、どちらも終了コード 2 になる（実行して確認した）。この場合は出力先に何も書かない。`convert` が文字列をすべて作り終えてから書き出すためである。
 
-終了コード 2 になるのは、上の 5 つ以外の `Exception` が、XML の読み込みから出力の書き出しまでの間に送出された場合である。存在しない入力ファイルは `error: OSError: Error reading file 'nofile.xml': …`、書けない出力先は `error: FileNotFoundError: [Errno 2] No such file or directory: '…'` となる（実行して確認した）。コマンドラインの誤りも 2 になる（1.2 節）。出力の書き出しで失敗した場合は、`<unparsed>` があっても警告は書かずに 2 を返す。
+終了コード 2 になるのは、上の 5 つ以外の `Exception` が、XML の読み込みから出力の書き出しまでの間に送出された場合である。存在しない入力ファイルは `error: OSError: Error reading file 'nofile.xml': …`、書けない出力先は `error: FileNotFoundError: [Errno 2] No such file or directory: '…'` となる（実行して確認した）。コマンドラインの誤りも 3 になる（1.2 節）。出力の書き出しで失敗した場合は、`<unparsed>` があっても警告は書かずに 3 を返す。
 
 ### 1.4 復元するものとしないもの
 
@@ -123,7 +123,7 @@ $ python3 xml2llvmir.py input.xml -o output.ll
 
 ### 2.1 処理の段階
 
-1. `main` が `argparse` で引数を解析し、`etree.parse` で XML を読み、ルート要素を `convert` に渡す
+1. `main` が `argparse.ArgumentParser` で引数を解析し、`etree.parse` で XML を読み、ルート要素を `convert` に渡す
 2. `convert` は最初に `_comments_to_placeholders` を呼び、入力にあった XML のコメントを取り除いてから、木の中のすべての `<comment>` 要素を、番号だけを持つ XML のコメントノードに置き換える。コメントの文字列は `_CTEXT` に退避する（2.4 節、3.3 節）
 3. `convert` は `<header>` の直前にある header の行のコメントを取り出しておく（2.4 節）
 4. `convert` はルートの子を先頭から順に見て、要素の種類ごとに IR の行を作り、行の一覧 `lines` に加える（2.3 節）
@@ -138,7 +138,8 @@ XML の要素の並びは、ルート直下でも各要素の中でも、IR の�
 主な関数の呼び出し関係を次に示す。`kids`、`text`、`child` はほぼすべての関数が呼ぶので省いた。`[...]` は呼び出しの条件である。
 
 ```
-main                         （argparse の parse_args。引数の誤りでは終了コード 2 で終える）
+main
+├── （引数の誤りでは argparse が終了コード 2 で終える）
 └── convert
     ├── _comments_to_placeholders
     ├── ctext, cmt, emit, trail_comments, comments_after, close_cmts_nodes   （コメント）
@@ -164,13 +165,12 @@ main                         （argparse の parse_args。引数の誤りでは�
     └── [<uselistorders>]        uselistorder
 
 instruction
-├── flag_words, body_items, atomic_text, metadata_attachments, attr_refs
 ├── operands_binary ── type_slot, value
 ├── operands_cast ── type_slot, value, slot_type_of, child_list
 ├── operands_gep ── core_type, pointer, typed_value, _without_first, child_list
 ├── operands_aggregate ── type_slot, value, typed_value, child_list
 ├── operands_cmp ── operands_binary, child_list
-├── call_like ── type_slot, param_attrs, arg_types, value, typed_value, attr_refs
+├── call_like ── first_by_tag, type_slot, param_attrs, arg_types, value, typed_value, attr_refs
 ├── pointer ── slot_type_of_items, value, param_attr
 ├── core_type, _lens, slot_type_of, typed_value, value, unwind_text
 └── metadata_operand        （デバッグレコード）
@@ -230,7 +230,7 @@ param_attr ── structured_attr
 
 1 つの要素の後ろに置き換えが複数ある場合（複数行の命令の各行の末尾のコメント）、`emit` は最初のものを行の末尾に付け、残りを次の行からコメントだけの行として書く。
 
-`<header>` の直前のコメントは、`convert` が最初に取り出す。`<header>` の前の兄弟をさかのぼって、連続する置き換えを集め、内容が ` 属性名 ;` で始まり、属性名が正規表現 `source_filename|target_\S+` に一致するものを木から取り除いて、属性名ごとの一覧 `before_header` に入れる。一致しないものは木に残り、ルートの子を順に処理するときに、`<header>` より前のコメントだけの行として書かれる。
+`<header>` の直前のコメントは、`convert` が最初に取り出す。`<header>` の前の兄弟をさかのぼって、連続する置き換えを集め、内容が ` 属性名 ;` で始まり、属性名が `source_filename` であるか、`target_` で始まりそれより長く空白を含まないものを木から取り除いて、属性名ごとの一覧 `before_header` に入れる。一致しないものは木に残り、ルートの子を順に処理するときに、`<header>` より前のコメントだけの行として書かれる。
 
 `<define>` のヘッダの行の末尾のコメントと、ヘッダと最初のブロックの間のコメントだけの行は、どちらも `<metadata>` の直後に並び、XML では区別できない（仕様書 3.1 節）。逆変換器は `<metadata>` の直後に連続するものをすべてヘッダの行のコメントとして扱い、最初のものをヘッダの行の末尾に、残りを次の行からのコメントだけの行として書く。
 
@@ -262,10 +262,10 @@ entry:
 `block_lines` は `<body>` の子を順に `instruction` に渡す。`instruction` は 1 つの命令の要素から、`%x = ` を除く命令の文字列を次の順で組み立て、左辺を前に付ける。
 
 1. 左辺：`<output>` があり、内容が空でなく、opcode が `store` でなければ `内容 = `（仕様書 9.1 節）
-2. 頭部：呼び出しの接頭辞（`tail` など）、opcode（要素名）、opcode の後のフラグ（`<flag>` の中身と `volatile` などの空要素）を空白でつなぐ（`flag_words`、仕様書 9.2 節）
-3. オペランド：opcode ごとの分岐で作る（4.7 節の表）。分岐が使う子要素は、`<output>`、フラグ、アトミック順序、`<attrs>`、`<metadata>` を除いたもの（`body_items`）である
-4. 属性グループ参照：`<attrs>` の中身を ` #0 #1` のように付ける（`attr_refs`、仕様書 9.3 節）。呼び出し命令では `call_like` が引数の直後に付けるので、ここでは付けない
-5. メタデータ添付：`<metadata>` の中身を `, !dbg !11` のように付ける（`metadata_attachments`、仕様書 9.4 節）
+2. 頭部：呼び出しの接頭辞（`tail` など）、opcode（要素名）、opcode の後のフラグ（`<flag>` の中身と `volatile` などの空要素）を空白でつなぐ（`flag_words` と同じ規則。`instruction` は子要素を 1 回走査する中で集める。仕様書 9.2 節）
+3. オペランド：opcode ごとの分岐で作る（4.7 節の表）。分岐が使う子要素は、`<output>`、フラグ、アトミック順序、`<attrs>`、`<metadata>` を除いたもの（`body_items` と同じ規則）である
+4. 属性グループ参照：`<attrs>` の中身を ` #0 #1` のように付ける（`attr_refs` と同じ形、仕様書 9.3 節）。呼び出し命令では `call_like` が引数の直後に付けるので、ここでは付けない
+5. メタデータ添付：`<metadata>` の中身を `, !dbg !11` のように付ける（`metadata_attachments` と同じ形、仕様書 9.4 節）
 
 オペランドの値は `value` が、型は `type_slot` と `core_type` が文字列にする。値と型は入れ子になりうるので、これらの関数は再帰する。例を示す。
 
@@ -315,7 +315,7 @@ entry:
 
 - **子要素の一覧** `kids(node)` は、`node` の子のうち要素であり、かつ `<unparsed>` でないものを返す。XML のコメントノード（IR のコメントの置き換え）と処理命令は、`tag` が文字列でないので除かれる。したがって要素レベルの `<unparsed>` は、ほぼすべての処理から見えない
 - **テキスト** `text(node)` は `node.text` を返し、`None` なら空文字列を返す。`node` 自体が `None` でも空文字列を返す。多くの呼び出し元は `.strip()` で前後の空白を除く。除かないのは、文字列を中身とする要素（`<section>`、`<partition>`、`<gc>`、`<code_model>`、`<string_attr>` の `<key>` と `<value>`、`<module_asm>`、`<asm_string>`、`<constraints>`、`<syncscope>`、bundle の `<tag>`、`<target_ext>` の `<name>`、`<line>`）であり、仕様書 3.2 節で区切り文字を含めてよいとされる要素にあたる
-- **子要素 1 つ** `child(node, tag)` は、`kids(node)` のうち名前が `tag` の最初のものを返し、無ければ `None` を返す。一覧から探す `child_list(items, tag)` は、無ければ `ReverseError` を送出する
+- **子要素 1 つ** `child(node, tag)` は、`node` の子を順に見て名前が `tag` の最初の要素を返し、無ければ `None` を返す（`kids` の一覧は作らない。コメントノードの `tag` は文字列でないので一致しない）。`first_by_tag(items)` は要素の一覧から名前 → 最初の要素の辞書を作る（`call_like` が子要素を 1 回で引くために使う）。一覧から探す `child_list(items, tag)` は、無ければ `ReverseError` を送出する
 - **型の位置の読み方** 型を読む関数 `type_slot(items, i)` は、子要素の一覧 `items` と位置 `i` を受け取り、型の文字列と、型の次の位置を返す。`ptr` の直後の `<addrspace>` も型の一部として読み進める（仕様書 7.3 節、7.10 節）。呼び出し元は返された位置から残りの子要素を読む
 
 関数の多くは文字列を返す。行の一覧 `lines` を受け取って行を加えるのは、`emit` と `cmt` だけである。
@@ -333,7 +333,7 @@ entry:
 | `CALL_PREFIXES` | `tail` `musttail` `notail` | `flag_words` | opcode の前に書く語 |
 | `INSTR_FLAGS` | `nuw` `nsw` `exact` `inbounds` `inrange` `volatile` `atomic` `weak` fast-math フラグ `disjoint` `nneg` `samesign` `nusw` `inalloca` `swifterror` | `flag_words` | opcode の後に書くフラグ（仕様書 9.2 節） |
 | `FLAG_TAGS` | `INSTR_FLAGS` と `CALL_PREFIXES` と `flag` | `body_items` | オペランドから除く要素 |
-| `ATOMIC_ORDERINGS` | `unordered` `monotonic` `acquire` `release` `acq_rel` `seq_cst` | `atomic_text` | アトミック順序（仕様書 10.13 節） |
+| `ATOMIC_ORDERINGS` | `unordered` `monotonic` `acquire` `release` `acq_rel` `seq_cst` | `instruction` | アトミック順序（仕様書 10.13 節） |
 | `ATOMIC_TAGS` | `ATOMIC_ORDERINGS` と `syncscope` `success` `failure` | `body_items` | オペランドから除く要素 |
 | `PRE_MODIFIERS` | リンケージ、`dso_local` `dso_preemptable`、可視性、DLL 記憶クラス、`callingconv` | `signature` | 関数の戻り値型より前に書く修飾（仕様書 6.3 節） |
 | `ADDR_MODIFIERS` | `unnamed_addr` `local_unnamed_addr` `addrspace` | `signature` | 関数の引数リストの直後に書く修飾 |
@@ -370,21 +370,28 @@ entry:
 
 - **役割**：要素の子のうち、要素であって `<unparsed>` でないものの一覧を返す（3.1 節）
 - **処理**：`isinstance(c.tag, str) and c.tag != "unparsed"` で選ぶ
-- **呼び出し元**：31 の関数（`child`、`core_type`、`instruction`、`convert` など。コメントの関数は呼ばない）
+- **呼び出し元**：28 の関数（`core_type`、`instruction`、`convert` など。`child` とコメントの関数は呼ばない）
 - **呼び出し先**：なし
 
 #### `text(node) -> str`
 
 - **役割**：要素のテキストを返す。テキストが無い場合と、要素が `None` の場合は空文字列を返す
 - **処理**：`(node.text or "") if node is not None else ""`。`node.text` は最初の子より前のテキストだけである。`<module_asm>` のようにテキストの後に置き換えが続く要素では、アセンブリ文字列だけが返る（仕様書 3.1 節）
-- **呼び出し元**：29 の関数
+- **呼び出し元**：28 の関数
 - **呼び出し先**：なし
 
 #### `child(node, tag)`
 
-- **役割**：`kids(node)` のうち名前が `tag` の最初の要素を返す。無ければ `None`
+- **役割**：`node` の子を順に見て、名前が `tag` の最初の要素を返す。無ければ `None`。`kids` の一覧は作らない（コメントノードの `tag` は文字列でないので一致しない）
 - **呼び出し元**：20 の関数
-- **呼び出し先**：`kids`
+- **呼び出し先**：なし
+
+#### `first_by_tag(items) -> dict`
+
+- **役割**：要素の一覧 `items` から、名前 → その名前の最初の要素、の辞書を作る
+- **処理**：一覧を 1 回走査し、まだ無い名前だけを入れる
+- **呼び出し元**：`call_like`（`<ret_attrs>`、`<func_type>`、`<inline_asm>`、`<func_name>`、`<args>`、`<bundles>`、`<normal>`、`<unwind>`、`<fallthrough>`、`<indirects>` を 1 回の走査で引く）
+- **呼び出し先**：なし
 
 #### `child_list(items, tag)`
 
@@ -580,7 +587,7 @@ ptr addrspace(1)
 - **役割**：`<value_info>`（仕様書 11.1 節）の要素を `型 値, 型 値, …` の形にする。括弧は呼び出し元が付ける
 - **処理**：子に `<len_info>` があるかどうかで 2 通りに分ける。
     - **`<len_info>` がある段**（最内でない段）：子を `<len_info>`、型、`<value_info>` または `<value>` の 3 つ組として読む。`<len_info>` の `<len>` を次元列とし、続く型を `type_slot` で読んで `_array` で配列型にする。値が `<value_info>` なら再帰して `[ … ]` で包み、`<value>` なら `value` で読む。3 つ組の先頭が `<len_info>` でない場合、値の位置が `<value_info>` でも `<value>` でもない場合は `ReverseError("unexpected <…> in <value_info>")`
-    - **`<len_info>` が無い段**（最内の段）：子の各コア型要素について `core_type` と `initializer` で `型 値` を作る。`initializer` が `None` を返す要素（値の無い要素）があれば `ReverseError("<value_info> entry <…> without a value")` を送出する。値の無い `<var>` を並べた `<value_info>` は `error: <value_info> entry <var> without a value` となり、終了コード 2 になる（実行して確認した）
+    - **`<len_info>` が無い段**（最内の段）：子の各コア型要素について `core_type` と `initializer` で `型 値` を作る。`initializer` が `None` を返す要素（値の無い要素）があれば `ReverseError("<value_info> entry <…> without a value")` を送出する。値の無い `<var>` を並べた `<value_info>` は `error: <value_info> entry <var> without a value` となり、終了コード 1 になる（実行して確認した）
 - **呼び出し元**：`initializer`、`value_info`
 - **呼び出し先**：`_array`、`core_type`、`initializer`、`type_slot`、`value`、`value_info`、`ReverseError`
 
@@ -674,7 +681,7 @@ memory(read, argmem: readwrite)
 #### `attr_refs(node) -> str`
 
 - **役割**：`<attrs>` の中の `<attribute>` のテキスト（`#0` など）を空白でつなぐ（仕様書 9.3 節）。`<attrs>` が無ければ空文字列
-- **呼び出し元**：`call_like`、`global_line`、`instruction`、`signature`
+- **呼び出し元**：`call_like`、`global_line`、`signature`
 - **呼び出し先**：なし（`child`、`kids`、`text` のみ）
 
 #### `attribute_group(node) -> str`
@@ -711,21 +718,14 @@ attributes #0 = { alignstack=16 uwtable(sync) vscale_range(1,16) "k" }
 
 - **役割**：命令または定数式の要素から、opcode の前に書く語と、opcode の後に書くフラグを、XML の順に取り出す（仕様書 9.2 節）
 - **処理**：子要素を順に見て、`<flag>` の中の子要素の名前と `INSTR_FLAGS` の空要素を後ろの一覧に、`CALL_PREFIXES` の要素を前の一覧に入れる
-- **呼び出し元**：`constexpr`、`instruction`
+- **呼び出し元**：`constexpr`
 - **呼び出し先**：なし
 
 #### `body_items(node) -> list`
 
 - **役割**：命令の子要素のうち、オペランドを表すものだけを返す
 - **処理**：`FLAG_TAGS`、`ATOMIC_TAGS`、`output`、`attrs`、`metadata` を除く。`<align>` や `<callingconv>` などは残る
-- **呼び出し元**：`constexpr`、`instruction`
-- **呼び出し先**：なし
-
-#### `atomic_text(node) -> str`
-
-- **役割**：同期スコープとアトミック順序を IR の形にする（仕様書 10.13 節）
-- **処理**：子要素を順に見て、`<syncscope>` は `syncscope("名前")`、順序の空要素は名前、`<success>` と `<failure>` は中の最初の子要素の名前にし、空白でつなぐ。XML の順は IR出力処理の順（`syncscope`、順序）なので、そのまま IR の順になる
-- **呼び出し元**：`instruction`
+- **呼び出し元**：`constexpr`
 - **呼び出し先**：なし
 
 #### `pointer(node) -> tuple[str, str]`
@@ -742,8 +742,8 @@ attributes #0 = { alignstack=16 uwtable(sync) vscale_range(1,16) "k" }
 #### `metadata_attachments(node, sep: str = ", ") -> str`
 
 - **役割**：`<metadata>` の中の `<data>` を `名前 値` にし、`sep` でつなぐ（仕様書 9.4 節）。`<metadata>` が無ければ空文字列
-- **処理**：命令とグローバル変数では既定の `, ` で、関数の署名では `" "` でつなぐ。`define` と `declare` のメタデータ添付は IR で空白区切りに書かれるためである
-- **呼び出し元**：`global_line`、`instruction`、`signature`
+- **処理**：グローバル変数では既定の `, ` で、関数の署名では `" "` でつなぐ（命令では `instruction` が同じ形を自分で作る）。`define` と `declare` のメタデータ添付は IR で空白区切りに書かれるためである
+- **呼び出し元**：`global_line`、`signature`
 - **呼び出し先**：なし
 
 #### `unwind_text(node) -> str`
@@ -885,7 +885,7 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
 #### `instruction(node) -> str`
 
 - **役割**：命令の要素 1 つから IR の 1 行（字下げを除く）を作る
-- **処理**：2.5 節の順で組み立てる。最初に左辺、頭部、`atomic_text` の結果、`metadata_attachments` の結果、`attr_refs` の結果を求めておき、opcode ごとに次の表のとおりオペランドを作る。表の「頭部」は呼び出しの接頭辞・opcode・フラグである。
+- **処理**：2.5 節の順で組み立てる。子要素を 1 回だけ走査して、呼び出しの接頭辞とフラグ（`flag_words` と同じ規則）、`<output>`、オペランドの一覧（`body_items` と同じ規則）、アトミックの語（`<syncscope>` は `syncscope("名前")`、順序の空要素は名前、`<success>` と `<failure>` は中の最初の子要素の名前）、`<metadata>`、`<attrs>` に分け、左辺、頭部、アトミックの語、メタデータ添付（`metadata_attachments` と同じ形）、属性グループ参照（`attr_refs` と同じ形）の文字列を先に作ってから、opcode ごとに次の表のとおりオペランドを作る。表の「頭部」は呼び出しの接頭辞・opcode・フラグである。
 
 | opcode | 作る形 | 仕様書 |
 |---|---|---|
@@ -919,9 +919,9 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
 
 最後の「それ以外」は、仕様書 10.15 節の未定義の命令の形を読むもので、`fence`、`freeze`、`resume` などはここで処理される（`fence seq_cst`、`freeze i32 %n`、`resume { ptr, i32 } %lpad` を実行して確認した）。表の各形の後に、属性グループ参照（呼び出し命令以外）と、`, ` に続けたメタデータ添付を付け、左辺を前に付けて返す。
 
-- 順序（`atomic_text` の結果）を付けるのは `load`、`store`、`atomicrmw`、`cmpxchg` と「それ以外」の分岐だけである
+- 順序（アトミックの語）を付けるのは `load`、`store`、`atomicrmw`、`cmpxchg` と「それ以外」の分岐だけである
 - **呼び出し元**：`block_lines`
-- **呼び出し先**：`_lens`、`atomic_text`、`attr_refs`、`body_items`、`call_like`、`child_list`、`core_type`、`flag_words`、`metadata_attachments`、`metadata_operand`、`operands_aggregate`、`operands_binary`、`operands_cast`、`operands_cmp`、`operands_gep`、`pointer`、`slot_type_of`、`type_slot`、`typed_value`、`unwind_text`、`value`
+- **呼び出し先**：`_lens`、`call_like`、`child_list`、`core_type`、`metadata_operand`、`operands_aggregate`、`operands_binary`、`operands_cast`、`operands_cmp`、`operands_gep`、`pointer`、`slot_type_of`、`type_slot`、`typed_value`、`unwind_text`、`value`
 
 ```xml
 <alloca>
@@ -1194,6 +1194,16 @@ target datalayout = "e-m:e-i64:64-n8:16:32:64-S128" ; comment B
 
 ### 4.13 コマンドライン
 
+引数の誤りは `argparse` が報告する：
+
+```
+$ python3 xml2llvmir.py
+usage: xml2llvmir.py [-h] [-o OUTPUT] input
+xml2llvmir.py: error: the following arguments are required: input
+```
+
+（終了コードは `argparse` の既定の 2。実行して確認した。）
+
 #### `main(argv=None) -> int`
 
 - **役割**：コマンドラインの入口。終了コードを返す
@@ -1215,7 +1225,7 @@ target datalayout = "e-m:e-i64:64-n8:16:32:64-S128" ; comment B
 
 ### 5.1 復元しないもの
 
-- **要素レベルの `<unparsed>`**：中身を書かない（1.4 節）。`<define>` や `<global>` に直接書かれた属性、呼び出しの引数の後に直接書かれた関数属性（仕様書 6.3 節、10.7 節、11 章）などがこれにあたり、出力の IR から失われる。`@g = global i32 7, align 4 "key"="value"` は `@g = global i32 7, align 4` に、`call i32 @f(i32 %2) nounwind` は `call i32 @f(i32 %2)` になる（実行して確認した）。終了コードは 1 になる
+- **要素レベルの `<unparsed>`**：中身を書かない（1.4 節）。`<define>` や `<global>` に直接書かれた属性、呼び出しの引数の後に直接書かれた関数属性（仕様書 6.3 節、10.7 節、11 章）などがこれにあたり、出力の IR から失われる。`@g = global i32 7, align 4 "key"="value"` は `@g = global i32 7, align 4` に、`call i32 @f(i32 %2) nounwind` は `call i32 @f(i32 %2)` になる（実行して確認した）。終了コードは 3 になる
 - **`; Function Attrs:` のコメント**：`<Function_Attrs>` の `description` 属性を読まないので、このコメントの行を書かない（実行して確認した）。このコメントは IR の意味に関わらない（仕様書 6.1 節）
 - **元の空行**：XML に残らないため戻さない。空行は 2.6 節の規則で書く
 - **`<define>` の中の `<metadata>` より前のコメント**：書かずに捨てる。`llvmir2xml.py` がこの位置に `<comment>` を置くことがあるかは確認していない
@@ -1243,7 +1253,7 @@ target datalayout = "e-m:e-i64:64-n8:16:32:64-S128" ; comment B
 
 ### 5.4 エラー処理
 
-- 終了コード 1 と 2 の境目は、例外の型で決まる（1.3 節）。`IndexError`、`AttributeError`、`TypeError` は、想定しない形の XML によるものとして 1 になる。ただし、これらは逆変換器自身の誤りでも送出されうる例外であり、1 になったときに原因が入力と逆変換器のどちらにあるかは、終了コードからは区別できない。反対に、想定しない形の XML が上の 5 つ以外の例外（`KeyError`、`ValueError` など）を引き起こした場合は 3 になる。そのような XML が実際にあるかは確認していない
+- 終了コード 1 と 2 の境目は、例外の型で決まる（1.3 節）。`IndexError`、`AttributeError`、`TypeError` は、想定しない形の XML によるものとして 1 になる。ただし、これらは逆変換器自身の誤りでも送出されうる例外であり、1 になったときに原因が入力と逆変換器のどちらにあるかは、終了コードからは区別できない。反対に、想定しない形の XML が上の 5 つ以外の例外（`KeyError`、`ValueError` など）を引き起こした場合は 2 になる。そのような XML が実際にあるかは確認していない
 - `tests/roundtrip.py` は、逆変換の終了コードが 1 か 2 の場合と、出力ファイルが作られなかった場合を、逆変換のエラー（`rev-error`）として扱う（`roundtrip.py` のコードで確認した）。終了コード 3 の場合は、出力された `.ll` をそのまま比べる
 - 入力の XML に XML のコメント（`<!-- … -->`）があっても、黙って取り除いて変換する。ルート直下と `<globals>` の中に XML のコメントを置き、`<comment>` も持つ XML を変換すると、XML のコメントは出力に現れず、`<comment>` は IR のコメントとして書かれ、終了コードは 0 だった（実行して確認した）
 

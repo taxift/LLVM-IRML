@@ -3,17 +3,17 @@
 
 The restored .ll is compared with the original after both are normalized by
 llvm-as | llvm-dis (18.1.3).  LLVM-IRML keeps the order of every top-level
-line (3 章), so the original is compared as it is.
+line (chapter 3), so the original is compared as it is.
 """
 import os, re, subprocess, sys, json, tempfile
-from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 # The converters (llvmir2xml.py, xml2llvmir.py) are looked up in the folder
-# above this one, or in $IRML_HOME if it is set.
+# above this one, or in $IRML_HOME if it is set, and run in this process
+# (irml_inproc), one worker process per logical core.
 ROOT = os.environ.get("IRML_HOME") or os.path.dirname(HERE)
-FWD = os.path.join(ROOT, "llvmir2xml.py")
-REV = os.path.join(ROOT, "xml2llvmir.py")
+import irml_inproc  # noqa: E402
 # llvm-as / llvm-dis of LLVM 18.1. Each is taken from the command-line option,
 # else from the environment variable, else from the default.
 LLVM_AS = os.environ.get("IRML_LLVM_AS") or "llvm-as"
@@ -86,12 +86,12 @@ def check(path):
     orig = open(path).read()
     with tempfile.TemporaryDirectory() as td:
         x = os.path.join(td, "a.xml"); b = os.path.join(td, "b.ll")
-        p = subprocess.run([sys.executable, FWD, "--allow-unparse", path, "-o", x], capture_output=True, text=True)
-        if p.returncode != 0:
-            return path, "fwd-error", p.stderr[-300:]
-        p = subprocess.run([sys.executable, REV, x, "-o", b], capture_output=True, text=True)
-        if p.returncode in (1, 2) or not os.path.exists(b):
-            return path, "rev-error", p.stderr[-300:]
+        rc, err = irml_inproc.fwd(["--allow-unparse", path, "-o", x])
+        if rc != 0:
+            return path, "fwd-error", err[-300:]
+        rc, err = irml_inproc.rev([x, "-o", b])
+        if rc in (1, 2) or not os.path.exists(b):
+            return path, "rev-error", err[-300:]
         back = open(b).read()
     A, ea = norm(orig)
     if A is None:
@@ -118,8 +118,8 @@ if __name__ == "__main__":
     LLVM_AS = args.llvm_as or LLVM_AS
     LLVM_DIS = args.llvm_dis or LLVM_DIS
     files = args.files
-    with ThreadPoolExecutor(os.cpu_count() or 1) as ex:
-        res = list(ex.map(check, files))
+    with irml_inproc.Pool(os.cpu_count() or 1, initializer=irml_inproc.load) as pool:
+        res = list(pool.imap(check, files, chunksize=4))
     from collections import Counter
     print(Counter(r[1] for r in res))
     json.dump(res, open(os.path.join(HERE, "rt_results.json"), "w"))
