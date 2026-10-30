@@ -13,13 +13,24 @@ compilation directory recorded in debug info and coverage data is ".". So the
 .ll files contain no path of the machine they were made on, except those of
 the system headers and of Clang itself.
 
+Sources: src_variants/ holds the base sources that jobs() compiles with many
+options and targets; src_features/ holds small sources for single features
+that named_jobs() compiles in their own folder.
+
+Each .ll is named after its source and options (job_name): the source name,
+then each option without its leading dashes and with characters other than
+letters, digits, "." and "+" replaced by "-", joined by "_" (e.g.
+c_basic_O2_fprofile-generate.ll). --target= gives only the target name;
+-I, -ffile-prefix-map=, -Xclang and -mllvm are left out. A real-world source
+is prefixed by its location name and its path joined by ".".
+
 The command for each .ll is kept in <name>.ll.cmd; run it from the repository
 root. Commands for real-world sources refer to the environment variables in
 LOCATIONS, which must then be set.
 """
 import argparse
 import glob
-import hashlib
+import re
 import os
 import subprocess
 import sys
@@ -31,7 +42,7 @@ OUT = os.path.join(os.path.dirname(HERE), "ll", "clang")
 os.makedirs(OUT, exist_ok=True)
 
 GEN = "tests/gen_tests"                             # relative to REPO
-SRC = GEN + "/src"
+SRC = GEN + "/src_variants"
 # Added to every command so that no absolute working directory is recorded.
 COMMON = ["-fdebug-compilation-dir=.", "-fcoverage-compilation-dir=."]
 
@@ -183,22 +194,54 @@ def named_jobs():
     so ModuleID and source_filename are relative. Job: (cc, src, flags, name, cwd),
     where cwd is relative to the repository root."""
     j = []
-    src2 = GEN + "/src2"
+    features = GEN + "/src_features"
     avx = ["-march=skylake-avx512"]
     sve = ["--target=aarch64-linux-gnu", "-march=armv8-a+sve", "-ffreestanding"]
     for o in ["-O0", "-O2", "-O3"]:
         for g in [[], ["-g"]]:
             sfx = o.removeprefix("-") + ("-g" if g else "")
-            j.append(("clang++", "tmpl.cpp", [o] + g + ["-std=c++20"], f"x_tmpl-{sfx}", src2))
-            j.append(("clang", "extra.c", [o] + g + avx, f"x_extra-{sfx}", src2))
-            j.append(("clang", "sve.c", sve + [o] + g, f"x_sve-{sfx}", src2))
+            j.append(("clang++", "tmpl.cpp", [o] + g + ["-std=c++20"], f"x_tmpl-{sfx}", features))
+            j.append(("clang", "extra.c", [o] + g + avx, f"x_extra-{sfx}", features))
+            j.append(("clang", "sve.c", sve + [o] + g, f"x_sve-{sfx}", features))
     for o in ["-O2", "-O3"]:
-        j.append(("clang", "src2/vgep.c", [o] + avx, f"x_vgep-{o.removeprefix("-")}", GEN))
+        j.append(("clang", "src_features/vgep.c", [o] + avx, f"x_vgep-{o.removeprefix("-")}", GEN))
     ul = ["-Xclang", "-emit-llvm-uselists"]
     for o in ["-O0", "-O2"]:
         j.append(("clang", "c_basic.c", [o] + ul, f"x_ul_c_basic-{o.removeprefix("-")}", SRC))
         j.append(("clang++", "cpp_feat.cpp", [o, "-std=c++20"] + ul, f"x_ul_cpp_feat-{o.removeprefix("-")}", SRC))
     return j
+
+
+# Flags that only pass the next flag on, or that do not change what is tested
+# (include paths, path maps): left out of the file name.
+NAME_SKIP_PREFIXES = ("-I", "-ffile-prefix-map=")
+NAME_SKIP = {"-Xclang", "-mllvm"}
+
+
+def flag_token(flag):
+    """A flag as part of a file name: `-fsanitize=address` -> `fsanitize-address`,
+    `--target=aarch64-linux-gnu` -> `aarch64-linux-gnu`, `-O2` -> `O2`."""
+    if flag.startswith("--target="):
+        flag = flag.removeprefix("--target=")
+    # The leading `-` or `--` of the flag is not part of the name; a `-` left
+    # at either end by the substitution (`-mllvm -x`) is dropped.
+    flag = flag.removeprefix("--").removeprefix("-")
+    return re.sub(r"[^A-Za-z0-9.+]+", "-", flag).removeprefix("-").removesuffix("-")
+
+
+def job_name(src, flags, root=None):
+    """The file name (without .ll) of a job: the source and its flags.
+
+    A source in the repository is named by its file name
+    (`c_basic_O2_g`); a source at a location outside it by the location
+    and its path there (`go_root.src.runtime.cgo.gcc_linux_amd64_O0_g`).
+    """
+    base = os.path.splitext(src)[0] if root else os.path.splitext(os.path.basename(src))[0]
+    if root:
+        base = root.removeprefix("@").removesuffix("@") + "." + base.replace("/", ".")
+    parts = [flag_token(f) for f in flags
+             if f not in NAME_SKIP and not f.startswith(NAME_SKIP_PREFIXES)]
+    return "_".join([base] + [p for p in parts if p])
 
 
 def run(job):
@@ -208,10 +251,7 @@ def run(job):
     name, cwd = (job[3], job[4]) if len(job) > 3 else (None, ".")
     outside = cwd.startswith("@")          # a location outside the repository
     if name is None:
-        key_src = (cwd + "/" + src) if outside else src
-        key = hashlib.sha1((cc + key_src + " ".join(f for f in flags if not f.startswith("-ffile-prefix-map="))).encode()).hexdigest()[:10]
-        base = os.path.splitext(os.path.basename(src))[0]
-        name = f"{base}-{key}"
+        name = job_name(src, flags, cwd if outside else None)
     out = os.path.join(OUT, name + ".ll")
     out_rel = os.path.relpath(out, REPO)
     if outside:

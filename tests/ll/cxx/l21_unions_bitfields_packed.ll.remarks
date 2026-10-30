@@ -1,0 +1,8 @@
+l21_unions_bitfields_packed.cpp:41:64: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   41 | uint64_t sum_offsets(const Header *h, int n) { uint64_t s = 0; for (int i = 0; i < n; ++i) s += h[i].offset; return s; }
+      |                                                                ^
+l21_unions_bitfields_packed.cpp:41:64: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+l21_unions_bitfields_packed.cpp:43:40: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   43 | void bump_lines(CacheLine *c, int n) { for (int i = 0; i < n; ++i) c[i].counter++; }
+      |                                        ^
+l21_unions_bitfields_packed.cpp:43:40: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]

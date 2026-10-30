@@ -1,0 +1,49 @@
+p15_box_blur.cpp:24:13: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   24 |             for (int k = -r; k <= r; ++k) {
+      |             ^
+p15_box_blur.cpp:24:13: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+p15_box_blur.cpp:35:9: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   35 |         for (int x = 0; x < w; ++x) dst[(size_t)x * h + y] = src[(size_t)y * w + x];
+      |         ^
+p15_box_blur.cpp:35:9: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+p15_box_blur.cpp:24:13: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   24 |             for (int k = -r; k <= r; ++k) {
+      |             ^
+p15_box_blur.cpp:24:13: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+p15_box_blur.cpp:35:9: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   35 |         for (int x = 0; x < w; ++x) dst[(size_t)x * h + y] = src[(size_t)y * w + x];
+      |         ^
+p15_box_blur.cpp:35:9: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+p15_box_blur.cpp:24:13: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   24 |             for (int k = -r; k <= r; ++k) {
+      |             ^
+p15_box_blur.cpp:24:13: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+p15_box_blur.cpp:35:9: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   35 |         for (int x = 0; x < w; ++x) dst[(size_t)x * h + y] = src[(size_t)y * w + x];
+      |         ^
+p15_box_blur.cpp:35:9: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from p15_box_blur.cpp:5:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:1401:10: remark: loop not vectorized: cannot identify array bounds [-Rpass-analysis=loop-vectorize]
+ 1401 |   return this->__begin_[__n];
+      |          ^
+p15_box_blur.cpp:61:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   61 |     for (size_t i = 0; i < n; ++i) p[i] = p[i] >= t ? 255 : 0;
+      |     ^
+p15_box_blur.cpp:61:5: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+p15_box_blur.cpp:66:38: remark: loop not vectorized: cannot identify array bounds [-Rpass-analysis=loop-vectorize]
+   66 |     for (size_t i = 0; i < n; ++i) ++hist[p[i]];
+      |                                      ^
+p15_box_blur.cpp:72:9: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   72 |         for (int x = 0; x < img.w; ++x)
+      |         ^
+p15_box_blur.cpp:72:9: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+p15_box_blur.cpp:61:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   61 |     for (size_t i = 0; i < n; ++i) p[i] = p[i] >= t ? 255 : 0;
+      |     ^
+p15_box_blur.cpp:61:5: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+p15_box_blur.cpp:66:36: remark: loop not vectorized: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+Unknown data dependence. Memory location is the same as accessed at p15_box_blur.cpp:66:38 [-Rpass-analysis=loop-vectorize]
+   66 |     for (size_t i = 0; i < n; ++i) ++hist[p[i]];
+      |                                    ^
+p15_box_blur.cpp:66:36: remark: loop not vectorized: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+Unknown data dependence. Memory location is the same as accessed at p15_box_blur.cpp:66:38 [-Rpass-analysis=loop-vectorize]

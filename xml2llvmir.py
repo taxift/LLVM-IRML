@@ -13,10 +13,10 @@ Usage
 -----
     python3 xml2llvmir.py input.xml -o output.ll
 
-Exit status: 0 on success, 1 if the XML holds element-level <unparsed>
-fragments (they cannot be put back, so the output may be incomplete),
-2 on an XML that is not well-formed or that the converter does not
-understand, 3 on any other error (see EXIT_OTHER_ERROR).
+Exit status: 0 on success, 1 on an XML that is not well-formed or that
+the converter does not understand, 2 on any other error (see
+EXIT_OTHER_ERROR), 3 if the XML holds element-level <unparsed> fragments
+(they cannot be put back, so the output may be incomplete).
 """
 
 from __future__ import annotations
@@ -1258,25 +1258,16 @@ def convert(root) -> tuple[str, int]:
     return "\n".join(lines) + "\n", lost
 
 
-# Exit codes: 0 converted; 1 element-level <unparsed> fragments could not
-# be restored; 2 the XML is not well-formed or not LLVM-IRML that the
-# converter understands; 3 any other error: the command line is wrong, the
-# input cannot be read, the output cannot be written, or the converter
-# itself failed (as llvmir2xml.py, 14.5 節).
-EXIT_OK, EXIT_UNRESTORED, EXIT_INPUT_ERROR, EXIT_OTHER_ERROR = 0, 1, 2, 3
-
-
-class _ArgumentParser(argparse.ArgumentParser):
-    """A wrong command line exits with 3 (argparse would use 2)."""
-
-    def error(self, message: str):
-        self.print_usage(sys.stderr)
-        print(f"{self.prog}: error: {message}", file=sys.stderr)
-        raise SystemExit(EXIT_OTHER_ERROR)
+# Exit codes: 0 converted; 1 the XML is not well-formed or not LLVM-IRML
+# that the converter understands; 2 any other error: the command line is
+# wrong (argparse itself exits with 2), the input cannot be read, the
+# output cannot be written, or the converter itself failed; 3 element-level
+# <unparsed> fragments could not be restored (as llvmir2xml.py, 14.5 節).
+EXIT_OK, EXIT_INPUT_ERROR, EXIT_OTHER_ERROR, EXIT_UNRESTORED = 0, 1, 2, 3
 
 
 def main(argv=None) -> int:
-    ap = _ArgumentParser(description="Convert LLVM-IRML XML back to .ll.")
+    ap = argparse.ArgumentParser(description="Convert LLVM-IRML XML back to .ll.")
     ap.add_argument("input", help="path to an LLVM-IRML XML file")
     ap.add_argument("-o", "--output", help="output path (default: stdout)")
     args = ap.parse_args(argv)
@@ -1293,7 +1284,7 @@ def main(argv=None) -> int:
                 fh.write(ll)
         else:
             sys.stdout.write(ll)
-    except Exception as exc:   # noqa: BLE001 -- reported as exit code 3
+    except Exception as exc:   # noqa: BLE001 -- reported as exit code 2
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_OTHER_ERROR
     if lost:

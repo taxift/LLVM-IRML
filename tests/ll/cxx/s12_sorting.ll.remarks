@@ -1,0 +1,413 @@
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1810:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/for_each.h:16:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__ranges/movable_box.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/optional:1294:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/memory:940:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/temporary_buffer.h:33:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   33 |   while (__n > 0) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/temporary_buffer.h:33:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+s12_sorting.cpp:26:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   26 |   for (std::size_t i = 0; i < k; ++i) s += v[i];
+      |   ^
+s12_sorting.cpp:26:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1827:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/is_sorted.h:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/is_sorted_until.h:28:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   28 |     while (++__i != __last) {
+      |     ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1847:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:675:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  675 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:669:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  669 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:648:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  648 |     while (__first < __last && !__comp(*--__last, __pivot))
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:652:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  652 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:639:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  639 |   do {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:735:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  735 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:729:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  729 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:720:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  720 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:706:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  706 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:713:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  713 |     while (++__first < __last && !__comp(__pivot, *__first)) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:299:16: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  299 |         *__j = _Ops::__iter_move(__k);
+      |                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:298:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  298 |       do {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:329:16: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  329 |         *__j = _Ops::__iter_move(__k);
+      |                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:328:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  328 |       do {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:382:16: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  382 |         *__j = _Ops::__iter_move(__k);
+      |                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:381:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  381 |       do {
+      |       ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1833:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/make_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:61:16: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   61 |     *__start = _Ops::__iter_move(__child_i);
+      |                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:59:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   59 |   do {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:61:16: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   61 |     *__start = _Ops::__iter_move(__child_i);
+      |                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:59:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   59 |   do {
+      |   ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1810:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/for_each.h:16:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__ranges/movable_box.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/optional:1289:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/atomic:591:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__atomic/aliases.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__atomic/atomic.h:17:
+/usr/lib/llvm-18/bin/../include/c++/v1/__functional/operations.h:436:18: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  436 |     return __x > __y;
+      |                  ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1847:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:17:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/partial_sort.h:17:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort_heap.h:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pop_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:45:19: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   45 |         *__last = _IterOps<_AlgPolicy>::__iter_move(__ptr);
+      |                   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:44:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   44 |       do {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/partial_sort.h:35:75: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:0:0
+   35 | _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _RandomAccessIterator __partial_sort_impl(
+      |                                                                           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/partial_sort.h:35:75: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   35 | _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _RandomAccessIterator __partial_sort_impl(
+      |                                                                           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/partial_sort.h:35:75: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:0:0
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1833:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/make_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:94:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   94 |   while (true) {
+      |   ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1855:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_any_all_none_of.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_find.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backend.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backends/cpu_backend.h:64:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backends/cpu_backends/stable_sort.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:118:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  118 |   for (; __first1 != __last1; ++__result) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:118:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:132:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+  132 |   for (; __first2 != __last2; ++__first2, (void)++__result)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:132:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:120:7: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+  120 |       for (; __first1 != __last1; ++__first1, (void)++__result)
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:120:7: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1847:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:298:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  298 |       do {
+      |       ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1855:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_any_all_none_of.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_find.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backend.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backends/cpu_backend.h:64:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backends/cpu_backends/stable_sort.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:83:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   83 |   for (; true; ++__result) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:83:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:85:7: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   85 |       for (; __first2 != __last2; ++__first2, (void)++__result, __d.template __incr<value_type>())
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:85:7: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:91:7: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   91 |       for (; __first1 != __last1; ++__first1, (void)++__result, __d.template __incr<value_type>())
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:91:7: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/stable_sort.h:58:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   58 |         for (--__j2; __i2 != __first2 && __comp(*__first1, *--__i2); --__j2)
+      |         ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1822:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/swap_ranges.h:30:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   30 |   while (__first1 != __last1 && __first2 != __last2) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:126:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:0:0
+  126 | void __inplace_merge(
+      |      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:126:6: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  126 | void __inplace_merge(
+      |      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:126:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:0:0
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1822:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:18:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:113:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  113 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:87:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   87 |   do {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:87:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1801:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/equal_range.h:17:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/upper_bound.h:37:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   37 |   while (__len != 0) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/upper_bound.h:37:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1790:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/binary_search.h:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/lower_bound.h:35:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   35 |   while (__len != 0) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/lower_bound.h:35:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1822:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:145:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  145 |     for (; true; ++__first, (void)--__len1) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:108:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+  108 |     for (_BidirectionalIterator __i = __first; __i != __middle;
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:108:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:77:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   77 |   for (; __first1 != __last1; ++__result) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:77:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:114:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+  114 |     for (_BidirectionalIterator __i = __middle; __i != __last;
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:114:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:77:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   77 |   for (; __first1 != __last1; ++__result) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:77:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1810:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/for_each.h:16:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__ranges/movable_box.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/optional:1294:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/memory:937:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/ranges_uninitialized_algorithms.h:22:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   41 |     while (__first != __last) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1847:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:191:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  191 |         while (true) {
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:205:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  205 |         while (true) {
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:161:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  161 |         do {
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:154:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  154 |         while (__comp(*__i, *__m)) {
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:124:11: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  124 |           do {
+      |           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:118:11: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  118 |           while (!__comp(*__first, *__i)) {
+      |           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:101:11: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  101 |           while (true) {
+      |           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:35:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   35 |   while (true) {
+      |   ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1787:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/adjacent_find.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/comp.h:41:20: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   41 |     return __lhs < __rhs;
+      |                    ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1833:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/make_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:61:16: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   61 |     *__start = _Ops::__iter_move(__child_i);
+      |                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:59:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   59 |   do {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:61:16: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   61 |     *__start = _Ops::__iter_move(__child_i);
+      |                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:59:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   59 |   do {
+      |   ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1810:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/for_each.h:16:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__ranges/movable_box.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/optional:1289:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/atomic:591:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__atomic/aliases.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__atomic/atomic.h:17:
+/usr/lib/llvm-18/bin/../include/c++/v1/__functional/operations.h:448:37: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  448 |     return std::forward<_T1>(__t) > std::forward<_T2>(__u);
+      |                                     ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1847:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:17:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/partial_sort.h:17:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort_heap.h:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pop_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:45:19: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   45 |         *__last = _IterOps<_AlgPolicy>::__iter_move(__ptr);
+      |                   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:44:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   44 |       do {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/partial_sort.h:35:75: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:0:0
+   35 | _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _RandomAccessIterator __partial_sort_impl(
+      |                                                                           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/partial_sort.h:35:75: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   35 | _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _RandomAccessIterator __partial_sort_impl(
+      |                                                                           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/partial_sort.h:35:75: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:0:0
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1833:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/make_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:94:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   94 |   while (true) {
+      |   ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1847:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:675:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  675 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:669:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  669 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:648:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  648 |     while (__first < __last && !__comp(*--__last, __pivot))
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:652:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  652 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:639:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  639 |   do {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:735:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  735 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:729:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  729 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:720:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  720 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:706:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  706 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:713:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  713 |     while (++__first < __last && !__comp(__pivot, *__first)) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:758:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:0:0
+  758 | void __introsort(_RandomAccessIterator __first,
+      |      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:758:6: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  758 | void __introsort(_RandomAccessIterator __first,
+      |      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:758:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:0:0
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1833:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/make_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:59:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   59 |   do {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:758:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:0:0
+  758 | void __introsort(_RandomAccessIterator __first,
+      |      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:758:6: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  758 | void __introsort(_RandomAccessIterator __first,
+      |      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:758:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:0:0
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1847:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:17:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/partial_sort.h:17:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort_heap.h:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pop_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:44:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   44 |       do {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:758:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:0:0
+  758 | void __introsort(_RandomAccessIterator __first,
+      |      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:758:6: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  758 | void __introsort(_RandomAccessIterator __first,
+      |      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:758:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:0:0
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1833:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/make_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:94:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   94 |   while (true) {
+      |   ^
+In file included from s12_sorting.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1847:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/nth_element.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:298:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  298 |       do {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:328:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  328 |       do {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sort.h:381:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  381 |       do {
+      |       ^

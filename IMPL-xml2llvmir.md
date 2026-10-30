@@ -56,7 +56,7 @@
 
 LLVM-IRML の仕様は IR から XML への一方向の変換だけを定め、XML から `.ll` への逆変換は定義しない（仕様書 19 章の 3 項）。README も、逆変換は仕様の対象外で、往復テストのための道具であるとしている（README 4 章、5.2 節）。往復テスト `tests/roundtrip.py` は、元の `.ll` と、`llvmir2xml.py` と `xml2llvmir.py` を通して戻した `.ll` を、それぞれ `llvm-as` と `llvm-dis` に通してから比べる。したがって逆変換が目指すのは、元の IR と**意味が同じ** IR を出すことであり、元のテキストと文字単位で同じにすることではない。モジュールの docstring にも、出力は意味の上で元の IR と等しいことを目指し、テキストとしては等しくないと書かれている。docstring はあわせて、空白をそろえること、トップレベルの項目を XML の順に出すこと、IR のコメント（`<comment>`）を要素の位置に書き戻し、`; Function Attrs:` の行と空行は書き戻さないことを記している。
 
-実装は 1 つのファイルで、外部のライブラリは lxml（`from lxml import etree`）だけを使う。トップレベルの定義は関数 56 個とクラス 2 個（`ReverseError`、`_ArgumentParser`）であり、`_ArgumentParser` はメソッド `error` を 1 つ持つ。入れ子の関数は無い。
+実装は 1 つのファイルで、外部のライブラリは lxml（`from lxml import etree`）だけを使う。トップレベルの定義は関数 56 個とクラス 1 個（`ReverseError`）である。入れ子の関数は無い。
 
 ### 1.2 使い方
 
@@ -69,30 +69,30 @@ $ python3 xml2llvmir.py input.xml -o output.ll
 | `input` | 入力の XML のパス |
 | `-o`、`--output` | 出力先のパス。省略すると標準出力に書く |
 
-`main` は `argparse.ArgumentParser` の派生クラス `_ArgumentParser`（4.13 節）でこの 2 つと `-h`（`--help`）だけを受け付ける。引数が足りない場合や知らないオプションがある場合は、使い方と `xml2llvmir.py: error: 理由` を標準エラーに書いて終了コード 3 で終わる（`argparse` の既定の 2 ではない。1.3 節）。`-h` は使い方を書いて 0 で終わる。いずれも実行して確認した。
+`main` は `argparse.ArgumentParser`（4.13 節）でこの 2 つと `-h`（`--help`）だけを受け付ける。引数が足りない場合や知らないオプションがある場合は、`argparse` の既定のとおり使い方と `xml2llvmir.py: error: 理由` を標準エラーに書いて終了コード 2 で終わる（1.3 節）。`-h` は使い方を書いて 0 で終わる。いずれも実行して確認した。
 
-`llvmir2xml.py` と異なり、`-` による標準入力の指定は無い。`-` を与えると lxml が `-` という名前のファイルを開こうとして `OSError` になり、終了コード 3 になる（実行して確認した）。出力ファイルは UTF-8 で書く。
+`llvmir2xml.py` と異なり、`-` による標準入力の指定は無い。`-` を与えると lxml が `-` という名前のファイルを開こうとして `OSError` になり、終了コード 2 になる（実行して確認した）。出力ファイルは UTF-8 で書く。
 
 ### 1.3 終了コードとエラー
 
-終了コードは定数 `EXIT_OK`（0）、`EXIT_UNRESTORED`（1）、`EXIT_INPUT_ERROR`（2）、`EXIT_OTHER_ERROR`（3）として定義されている（3.2 節）。README 4 章も同じ 4 つを挙げている。
+終了コードは定数 `EXIT_OK`（0）、`EXIT_INPUT_ERROR`（1）、`EXIT_OTHER_ERROR`（2）、`EXIT_UNRESTORED`（3）として定義されている（3.2 節）。README 4 章も同じ 4 つを挙げている。
 
 | 状況 | 出力 | 標準エラー | 終了コード |
 |---|---|---|---|
 | 正常に変換した | 書く | なし | 0 |
-| 要素レベルの `<unparsed>` があった | 書く | `warning: N element-level <unparsed> fragment(s) could not be restored` | 1 |
-| XML が整形式でない、または逆変換器が理解できない LLVM-IRML でない | 書かない | `error: ` に続けて理由 | 2 |
-| それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、逆変換器の内部の誤り） | 書かない | `error: 例外の型名: 理由`（コマンドラインの誤りは使い方と `xml2llvmir.py: error: 理由`） | 3 |
+| XML が整形式でない、または逆変換器が理解できない LLVM-IRML でない | 書かない | `error: ` に続けて理由 | 1 |
+| それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、逆変換器の内部の誤り） | 書かない | `error: 例外の型名: 理由`（コマンドラインの誤りは使い方と `xml2llvmir.py: error: 理由`） | 2 |
+| 要素レベルの `<unparsed>` があった | 書く | `warning: N element-level <unparsed> fragment(s) could not be restored` | 3 |
 
-終了コード 2 になるのは、XML の読み込みと `convert` の間に `etree.XMLSyntaxError`、`ReverseError`、`IndexError`、`AttributeError`、`TypeError` のいずれかが送出された場合である。`XMLSyntaxError` は lxml が整形式でない XML に送出する。`ReverseError` は、知らない要素や必要な子要素の欠けを見つけたときに各関数が送出する例外である（4.1 節）。残りの 3 つは、想定しない形の XML で `None` の要素を読んだり、子要素の無い要素の先頭を読んだりしたときに Python が送出するもので、`main` がまとめて受け止める。たとえば `<args>` の無い `<define>` は `error: 'NoneType' object is not iterable`、閉じていない `<LLVM-IRML><header/>` は `error: Premature end of data in tag LLVM-IRML …` となり、どちらも終了コード 2 になる（実行して確認した）。この場合は出力先に何も書かない。`convert` が文字列をすべて作り終えてから書き出すためである。
+終了コード 1 になるのは、XML の読み込みと `convert` の間に `etree.XMLSyntaxError`、`ReverseError`、`IndexError`、`AttributeError`、`TypeError` のいずれかが送出された場合である。`XMLSyntaxError` は lxml が整形式でない XML に送出する。`ReverseError` は、知らない要素や必要な子要素の欠けを見つけたときに各関数が送出する例外である（4.1 節）。残りの 3 つは、想定しない形の XML で `None` の要素を読んだり、子要素の無い要素の先頭を読んだりしたときに Python が送出するもので、`main` がまとめて受け止める。たとえば `<args>` の無い `<define>` は `error: 'NoneType' object is not iterable`、閉じていない `<LLVM-IRML><header/>` は `error: Premature end of data in tag LLVM-IRML …` となり、どちらも終了コード 1 になる（実行して確認した）。この場合は出力先に何も書かない。`convert` が文字列をすべて作り終えてから書き出すためである。
 
-終了コード 3 になるのは、上の 5 つ以外の `Exception` が、XML の読み込みから出力の書き出しまでの間に送出された場合である。存在しない入力ファイルは `error: OSError: Error reading file 'nofile.xml': …`、書けない出力先は `error: FileNotFoundError: [Errno 2] No such file or directory: '…'` となる（実行して確認した）。コマンドラインの誤りも 3 になる（1.2 節）。出力の書き出しで失敗した場合は、`<unparsed>` があっても警告は書かずに 3 を返す。
+終了コード 2 になるのは、上の 5 つ以外の `Exception` が、XML の読み込みから出力の書き出しまでの間に送出された場合である。存在しない入力ファイルは `error: OSError: Error reading file 'nofile.xml': …`、書けない出力先は `error: FileNotFoundError: [Errno 2] No such file or directory: '…'` となる（実行して確認した）。コマンドラインの誤りも 2 になる（1.2 節）。出力の書き出しで失敗した場合は、`<unparsed>` があっても警告は書かずに 2 を返す。
 
 ### 1.4 復元するものとしないもの
 
 仕様書 3 章の文書構造のうち、ルート直下に現れるすべての要素（`<header>`、`<module_asms>`、`<comdats>`、`<ident_struct>`、`<ident_packed_struct>`、`<define>`、`<globals>`、`<declarations>`、`<attribute_groups>`、`<metadata_defs>`、`<uselistorders>`、`<unparsed>`、`<summary>`）を IR の行に戻す。`<comment>`（仕様書 3.1 節）も IR のコメントとして書き戻す。モジュールレベルの `<unparsed>`（仕様書 14.1 節）と `<summary>`（仕様書 13.5 節）の `<line>` は、元の行がそのまま入っているので、そのまま書き出す。
 
-戻せないのは、**要素レベルの `<unparsed>`**（仕様書 14.2 節）である。要素レベルの `<unparsed>` には、変換器が要素にできなかった入力の断片が入っているが、断片が元の行のどこにあったかは XML に残らない。そこで逆変換器はこれを読み飛ばし、数だけを数えて警告し、終了コード 1 を返す（`main` の警告文は「could not be restored」）。
+戻せないのは、**要素レベルの `<unparsed>`**（仕様書 14.2 節）である。要素レベルの `<unparsed>` には、変換器が要素にできなかった入力の断片が入っているが、断片が元の行のどこにあったかは XML に残らない。そこで逆変換器はこれを読み飛ばし、数だけを数えて警告し、終了コード 3 を返す（`main` の警告文は「could not be restored」）。
 
 ```xml
 <!-- 入力の XML（%3 = call i32 @f(i32 %2) nounwind から変換したもの） -->
@@ -123,13 +123,13 @@ $ python3 xml2llvmir.py input.xml -o output.ll
 
 ### 2.1 処理の段階
 
-1. `main` が `_ArgumentParser` で引数を解析し、`etree.parse` で XML を読み、ルート要素を `convert` に渡す
+1. `main` が `argparse` で引数を解析し、`etree.parse` で XML を読み、ルート要素を `convert` に渡す
 2. `convert` は最初に `_comments_to_placeholders` を呼び、入力にあった XML のコメントを取り除いてから、木の中のすべての `<comment>` 要素を、番号だけを持つ XML のコメントノードに置き換える。コメントの文字列は `_CTEXT` に退避する（2.4 節、3.3 節）
 3. `convert` は `<header>` の直前にある header の行のコメントを取り出しておく（2.4 節）
 4. `convert` はルートの子を先頭から順に見て、要素の種類ごとに IR の行を作り、行の一覧 `lines` に加える（2.3 節）
 5. ルート以外を親とする `<unparsed>` の数を数える
 6. `lines` を改行でつなぎ、末尾に改行を 1 つ付けた文字列と、`<unparsed>` の数を返す
-7. `main` が文字列を出力先に書き、`<unparsed>` があれば警告して 1 を、無ければ 0 を返す。途中で例外が送出されれば 2 か 3 を返す（1.3 節）
+7. `main` が文字列を出力先に書き、`<unparsed>` があれば警告して 3 を、無ければ 0 を返す。途中で例外が送出されれば 1 か 2 を返す（1.3 節）
 
 XML の要素の並びは、ルート直下でも各要素の中でも、IR の行の順序と行内の順序を保っている（仕様書 3 章、2.5 節）。逆変換器はこれに頼っており、行を並べ替えない。
 
@@ -138,8 +138,7 @@ XML の要素の並びは、ルート直下でも各要素の中でも、IR の�
 主な関数の呼び出し関係を次に示す。`kids`、`text`、`child` はほぼすべての関数が呼ぶので省いた。`[...]` は呼び出しの条件である。
 
 ```
-main
-├── _ArgumentParser          （引数の誤りでは _ArgumentParser.error が終了コード 3 で終える）
+main                         （argparse の parse_args。引数の誤りでは終了コード 2 で終える）
 └── convert
     ├── _comments_to_placeholders
     ├── ctext, cmt, emit, trail_comments, comments_after, close_cmts_nodes   （コメント）
@@ -343,9 +342,9 @@ entry:
 | `EQ_VALUED_GROUP_ATTRS` | `align` `alignstack` | `attribute_group` | 属性グループの中で `名前=N` の形で書く属性 |
 | `POSITIONAL_MD_NODES` | `DIExpression` `DIArgList` | `md_specialized` | `<value>` を位置引数として書く特殊ノード（仕様書 13.2 節） |
 | `TYPE_ATTRS` | `byval` `byref` `elementtype` `inalloca` `preallocated` `sret` | `structured_attr` | 型を 1 つ取る属性（仕様書 6.4 節） |
-| `EXIT_OK` `EXIT_UNRESTORED` `EXIT_INPUT_ERROR` `EXIT_OTHER_ERROR` | 0、1、2、3 | `main`、`_ArgumentParser.error` | 終了コード（1.3 節） |
+| `EXIT_OK` `EXIT_INPUT_ERROR` `EXIT_OTHER_ERROR` `EXIT_UNRESTORED` | 0、1、2、3 | `main` | 終了コード（1.3 節） |
 
-`TYPE_ATTRS` だけは、属性の関数群の前（`typed_value` の後）に定義されている。終了コードの 4 つの定数は、`convert` の後、`_ArgumentParser` の前に 1 行で定義されている。その前のコメントは、終了コードの意味を `llvmir2xml.py` と同じとし、仕様書 14.5 節を挙げている。
+`TYPE_ATTRS` だけは、属性の関数群の前（`typed_value` の後）に定義されている。終了コードの 4 つの定数は、`convert` の後、`main` の前に 1 行で定義されている。その前のコメントは、終了コードの意味を `llvmir2xml.py` と同じとし、仕様書 14.5 節を挙げている。
 
 `TRAIL_MODIFIERS` は名前の上ではタプルで順序を持つが、`signature` は所属の判定にしか使わない。出力の順序は XML の順序であり、この順に並べ替えはしない（5.2 節）。
 
@@ -365,7 +364,7 @@ entry:
 
 - **役割**：逆変換器が理解できない XML を見つけたことを表す例外。中身は `pass` だけである
 - **送出する関数**：`_elem_after`、`child_list`、`constexpr`、`convert`、`core_type`、`initializer`、`mdtuple_elem`、`metadata_line`、`metadata_operand`、`modifier_text`、`slot_type_of_items`、`value`、`value_info`
-- **受け止める関数**：`main`。`error: 理由` を標準エラーに書いて終了コード 2（`EXIT_INPUT_ERROR`）を返す
+- **受け止める関数**：`main`。`error: 理由` を標準エラーに書いて終了コード 1（`EXIT_INPUT_ERROR`）を返す
 
 #### `kids(node) -> list`
 
@@ -991,7 +990,7 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
 - **処理**：
     1. `<label>` が `<name>` を持てば `名前:` の行を作り、`<label>` の直後の置き換えを行の末尾のコメントとする（`; preds = …` など、仕様書 8 章）。`<label/>` が空ならラベルの行を書かない
     2. `<body>` の子を順に見る。置き換えは `cmt` で字下げ付きのコメントだけの行にし、`<unparsed>` は飛ばす。命令の要素は `instruction` で行にし、`lead_comments` の結果を前に、`trail_comments` の結果を後ろに付けて、空白 2 つの字下げで `emit` する
-- `<body>` が無いと `None` を反復して `TypeError` になり、終了コード 2 になる
+- `<body>` が無いと `None` を反復して `TypeError` になり、終了コード 1 になる
 - **呼び出し元**：`convert`
 - **呼び出し先**：`cmt`、`comments_after`、`emit`、`instruction`、`lead_comments`、`trail_comments`
 
@@ -1195,40 +1194,18 @@ target datalayout = "e-m:e-i64:64-n8:16:32:64-S128" ; comment B
 
 ### 4.13 コマンドライン
 
-#### `class _ArgumentParser(argparse.ArgumentParser)`
-
-- **役割**：コマンドラインの誤りを終了コード 3 で終える引数解析器。docstring は「A wrong command line exits with 3 (argparse would use 2).」である
-- **処理**：`argparse.ArgumentParser` を継承し、`error` だけを上書きする
-- **呼び出し元**：`main`（インスタンスを作る）
-- **呼び出し先**：なし
-
-#### `_ArgumentParser.error(self, message: str)`
-
-- **役割**：`argparse` が引数の誤りを見つけたときに呼ぶメソッド。既定の `argparse.ArgumentParser.error` は終了コード 2 で終えるが、これを 3 にする
-- **処理**：使い方（`print_usage`）を標準エラーに書き、`プログラム名: error: 理由` を標準エラーに書いて、`SystemExit(EXIT_OTHER_ERROR)` を送出する。`main` はこの `SystemExit` を受け止めないので、そのまま終了コード 3 になる（`SystemExit` は `Exception` の派生クラスではないため、`main` の `except Exception` にも当たらない）
-- **呼び出し元**：`argparse` の内部（`parse_args` が引数の誤りを見つけたとき）。モジュールの関数からは呼ばれない
-- **呼び出し先**：なし
-
-```
-$ python3 xml2llvmir.py
-usage: xml2llvmir.py [-h] [-o OUTPUT] input
-xml2llvmir.py: error: the following arguments are required: input
-```
-
-（終了コードは 3。実行して確認した。）
-
 #### `main(argv=None) -> int`
 
 - **役割**：コマンドラインの入口。終了コードを返す
 - **処理**：
-    1. `_ArgumentParser` で `input` と `-o`/`--output` を解析する（1.2 節）。誤りがあれば `_ArgumentParser.error` が終了コード 3 で終える
-    2. 外側の `try` の中で、内側の `try` により `etree.parse(args.input)` で XML を読み、ルート要素を `convert` に渡す。内側の `try` は `ReverseError`、`etree.XMLSyntaxError`、`IndexError`、`AttributeError`、`TypeError` を受け止め、`error: 理由` を標準エラーに書いて `EXIT_INPUT_ERROR`（2）を返す
+    1. `argparse.ArgumentParser` で `input` と `-o`/`--output` を解析する（1.2 節）。誤りがあれば `argparse` が終了コード 2 で終える
+    2. 外側の `try` の中で、内側の `try` により `etree.parse(args.input)` で XML を読み、ルート要素を `convert` に渡す。内側の `try` は `ReverseError`、`etree.XMLSyntaxError`、`IndexError`、`AttributeError`、`TypeError` を受け止め、`error: 理由` を標準エラーに書いて `EXIT_INPUT_ERROR`（1）を返す
     3. 出力先があれば UTF-8 で書き、無ければ標準出力に書く
-    4. 2 と 3 の間に送出されたそれ以外の `Exception`（入力ファイルを開けない `OSError`、出力先を書けない `OSError`、上の 5 つ以外の内部の例外）は外側の `try` が受け止め、`error: 例外の型名: 理由` を標準エラーに書いて `EXIT_OTHER_ERROR`（3）を返す
-    5. `<unparsed>` の数が 0 でなければ警告を標準エラーに書いて `EXIT_UNRESTORED`（1）を、0 なら `EXIT_OK`（0）を返す
+    4. 2 と 3 の間に送出されたそれ以外の `Exception`（入力ファイルを開けない `OSError`、出力先を書けない `OSError`、上の 5 つ以外の内部の例外）は外側の `try` が受け止め、`error: 例外の型名: 理由` を標準エラーに書いて `EXIT_OTHER_ERROR`（2）を返す
+    5. `<unparsed>` の数が 0 でなければ警告を標準エラーに書いて `EXIT_UNRESTORED`（3）を、0 なら `EXIT_OK`（0）を返す
 - モジュールの最後の `raise SystemExit(main())` が、スクリプトとして実行されたときにこの値を終了コードにする
 - **呼び出し元**：なし（スクリプトとして実行したとき）
-- **呼び出し先**：`_ArgumentParser`、`convert`
+- **呼び出し先**：`convert`
 
 ---
 
@@ -1266,8 +1243,8 @@ xml2llvmir.py: error: the following arguments are required: input
 
 ### 5.4 エラー処理
 
-- 終了コード 2 と 3 の境目は、例外の型で決まる（1.3 節）。`IndexError`、`AttributeError`、`TypeError` は、想定しない形の XML によるものとして 2 になる。ただし、これらは逆変換器自身の誤りでも送出されうる例外であり、2 になったときに原因が入力と逆変換器のどちらにあるかは、終了コードからは区別できない。反対に、想定しない形の XML が上の 5 つ以外の例外（`KeyError`、`ValueError` など）を引き起こした場合は 3 になる。そのような XML が実際にあるかは確認していない
-- `tests/roundtrip.py` は、逆変換の終了コードが 2 か 3 の場合と、出力ファイルが作られなかった場合を、逆変換のエラー（`rev-error`）として扱う（`roundtrip.py` のコードで確認した）。終了コード 1 の場合は、出力された `.ll` をそのまま比べる
+- 終了コード 1 と 2 の境目は、例外の型で決まる（1.3 節）。`IndexError`、`AttributeError`、`TypeError` は、想定しない形の XML によるものとして 1 になる。ただし、これらは逆変換器自身の誤りでも送出されうる例外であり、1 になったときに原因が入力と逆変換器のどちらにあるかは、終了コードからは区別できない。反対に、想定しない形の XML が上の 5 つ以外の例外（`KeyError`、`ValueError` など）を引き起こした場合は 3 になる。そのような XML が実際にあるかは確認していない
+- `tests/roundtrip.py` は、逆変換の終了コードが 1 か 2 の場合と、出力ファイルが作られなかった場合を、逆変換のエラー（`rev-error`）として扱う（`roundtrip.py` のコードで確認した）。終了コード 3 の場合は、出力された `.ll` をそのまま比べる
 - 入力の XML に XML のコメント（`<!-- … -->`）があっても、黙って取り除いて変換する。ルート直下と `<globals>` の中に XML のコメントを置き、`<comment>` も持つ XML を変換すると、XML のコメントは出力に現れず、`<comment>` は IR のコメントとして書かれ、終了コードは 0 だった（実行して確認した）
 
 ### 5.5 その他

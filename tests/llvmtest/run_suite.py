@@ -7,8 +7,8 @@ usage: run_suite.py OUT_DIR --test-dir DIR [--list FILE] [--jobs N]
 For each .ll file (every *.ll under --test-dir, or the paths in --list):
 
 1. llvm-as: is the file valid LLVM 18.1 IR?
-2. llvmir2xml.py --strict: the exit code (0, 1, 2, 3; 14.5 節 of the spec).
-3. For valid IR that converted (exit code 0 or 1): xml2llvmir.py, then both
+2. llvmir2xml.py: the exit code (0, 1, 2, 3; 14.5 節 of the spec).
+3. For valid IR that converted (exit code 0): xml2llvmir.py, then both
    the original and the restored .ll go through llvm-as | llvm-dis and are
    compared ("same", "differ", "back-invalid", "rev-error").
 
@@ -72,7 +72,7 @@ def main() -> int:
         r["as_ok"] = a.returncode == 0
         x = os.path.join(args.out_dir, "xml", r["file"].replace(os.sep, "__").removesuffix(".ll") + ".xml")
         try:
-            p = subprocess.run([sys.executable, FWD, "--strict", f, "-o", x],
+            p = subprocess.run([sys.executable, FWD, f, "-o", x],
                                capture_output=True, text=True, errors="replace",
                                timeout=600)
             r["fwd_rc"] = p.returncode
@@ -80,15 +80,15 @@ def main() -> int:
             r["fwd_err"] = p.stderr[-2000:]
         except subprocess.TimeoutExpired:
             r["fwd_rc"] = "timeout"; r["traceback"] = False; r["fwd_err"] = ""
-        if r["fwd_rc"] not in (0, 1) and os.path.exists(x):
+        if r["fwd_rc"] != 0 and os.path.exists(x):
             os.unlink(x)
-        if r["as_ok"] and r["fwd_rc"] in (0, 1):
+        if r["as_ok"] and r["fwd_rc"] == 0:
             with tempfile.TemporaryDirectory() as td:
                 b = os.path.join(td, "b.ll")
                 q = subprocess.run([sys.executable, REV, x, "-o", b],
                                    capture_output=True, text=True,
                                    errors="replace", timeout=600)
-                if q.returncode in (2, 3) or not os.path.exists(b):
+                if q.returncode in (1, 2) or not os.path.exists(b):
                     r["rt"] = "rev-error"; r["rt_err"] = q.stderr[-1000:]
                 else:
                     A, _ = norm(open(f, "rb").read())

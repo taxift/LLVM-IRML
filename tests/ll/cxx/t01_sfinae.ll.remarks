@@ -1,0 +1,17 @@
+t01_sfinae.cpp:41:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   41 |   for (std::size_t i = 0; i < n; ++i)
+      |   ^
+t01_sfinae.cpp:41:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+t01_sfinae.cpp:41:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+t01_sfinae.cpp:41:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+t01_sfinae.cpp:41:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+t01_sfinae.cpp:41:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+t01_sfinae.cpp:41:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+t01_sfinae.cpp:41:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+t01_sfinae.cpp:49:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   49 |   for (std::size_t i = 0; i < n; ++i)
+      |   ^
+t01_sfinae.cpp:49:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+t01_sfinae.cpp:50:7: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+   50 |     s += static_cast<Acc>(p[i]);
+      |       ^

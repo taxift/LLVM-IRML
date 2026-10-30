@@ -1,0 +1,28 @@
+n09_strided_interleaved.cpp:6:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    6 |   for (int i = 0; i < n; ++i) { re[i] = c[2 * i]; im[i] = c[2 * i + 1]; }
+      |   ^
+n09_strided_interleaved.cpp:6:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n09_strided_interleaved.cpp:11:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   11 |   for (int i = 0; i < n; ++i) {
+      |   ^
+n09_strided_interleaved.cpp:11:3: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+n09_strided_interleaved.cpp:18:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   18 |   for (int i = 0; i < n; ++i) {
+      |   ^
+n09_strided_interleaved.cpp:18:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+n09_strided_interleaved.cpp:28:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   28 |   for (int i = 0; i < n; ++i) s += a[8 * i];
+      |   ^
+n09_strided_interleaved.cpp:28:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n09_strided_interleaved.cpp:34:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   34 |   for (int i = 0; i < n; ++i) {
+      |   ^
+n09_strided_interleaved.cpp:34:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n09_strided_interleaved.cpp:44:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   44 |   for (int i = 0; i < n; ++i) {
+      |   ^
+n09_strided_interleaved.cpp:44:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+n09_strided_interleaved.cpp:51:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   51 |   for (int i = 0; i < n; ++i) d[i] = s[i * stride];
+      |   ^
+n09_strided_interleaved.cpp:51:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]

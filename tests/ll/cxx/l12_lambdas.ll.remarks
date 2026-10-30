@@ -1,0 +1,8 @@
+l12_lambdas.cpp:18:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   18 |   for (int i = 0; i < n; ++i) s += f(i);
+      |   ^
+l12_lambdas.cpp:18:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+l12_lambdas.cpp:28:52: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   28 |   auto fact = [](auto self, int m) -> int { return m <= 1 ? 1 : m * self(self, m - 1); };
+      |                                                    ^
+l12_lambdas.cpp:28:52: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]

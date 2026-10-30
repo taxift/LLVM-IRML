@@ -1,0 +1,48 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <comment> Metadata written in place with spacing that the IR printer does not</comment>
+  <comment> write (14.6 節): the IR printer's spacing in &lt;value&gt;.</comment>
+  <define>
+    <type>void</type>
+    <func_name>@f</func_name>
+    <args>
+      <arg>
+        <type>ptr</type>
+        <value>%p</value>
+      </arg>
+    </args>
+    <attrs/>
+    <metadata>
+      <data>
+        <name>!prof</name>
+        <value>!{!"function_entry_count", i64 7}</value>
+      </data>
+    </metadata>
+    <block>
+      <label/>
+      <body>
+        <store>
+          <var>
+            <type>i32</type>
+          </var>
+          <input>1</input>
+          <output>
+            <ptr>%p</ptr>
+          </output>
+          <metadata>
+            <data>
+              <name>!m</name>
+              <value>!{!"x", !{}, !{!"y"}}</value>
+            </data>
+          </metadata>
+        </store>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+</LLVM-IRML>

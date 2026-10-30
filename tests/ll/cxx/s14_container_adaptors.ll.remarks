@@ -1,0 +1,199 @@
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:258:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pop_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:45:19: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   45 |         *__last = _IterOps<_AlgPolicy>::__iter_move(__ptr);
+      |                   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:44:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   44 |       do {
+      |       ^
+s14_container_adaptors.cpp:7:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:0:0
+    7 | long pq_kth_smallest_sum(const int *a, int n, int k) {
+      |      ^
+s14_container_adaptors.cpp:7:6: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+    7 | long pq_kth_smallest_sum(const int *a, int n, int k) {
+      |      ^
+s14_container_adaptors.cpp:7:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:0:0
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:257:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/make_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:94:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   94 |   while (true) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:61:16: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   61 |     *__start = _Ops::__iter_move(__child_i);
+      |                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/sift_down.h:59:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   59 |   do {
+      |   ^
+s14_container_adaptors.cpp:16:34: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+   16 |   for (int i = 0; i < n; ++i) pq.push((i * 37) % 101);
+      |                                  ^
+s14_container_adaptors.cpp:16:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   16 |   for (int i = 0; i < n; ++i) pq.push((i * 37) % 101);
+      |   ^
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:272:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:212:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   41 |     while (__first != __last) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:258:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pop_heap.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:45:19: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   45 |         *__last = _IterOps<_AlgPolicy>::__iter_move(__ptr);
+      |                   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/push_heap.h:44:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   44 |       do {
+      |       ^
+s14_container_adaptors.cpp:23:18: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+   23 |     if (c == '(' || c == '[' || c == '{') st.push(c);
+      |                  ^
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:260:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/ranges_copy.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy_move_common.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+s14_container_adaptors.cpp:22:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   22 |   for (char c : s) {
+      |   ^
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:272:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2493 |   while (__map_.size() > 2) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:260:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/ranges_copy.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy_move_common.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:272:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:569:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  569 |     for (; __i != __e; ++__i)
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:1543:5: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+ 1543 |     __add_back_capacity();
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:701:67: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  701 |   _LIBCPP_HIDE_FROM_ABI size_type size() const _NOEXCEPT { return __size(); }
+      |                                                                   ^
+s14_container_adaptors.cpp:35:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   35 |   for (int i = 1; i <= n; ++i) q.push(i);
+      |   ^
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:272:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:1149:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1149 |       return true;
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2263:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2263 |   --__size();
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:1144:37: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1144 |     if (__front_spare_blocks() >= 2 || (!__keep_one && __front_spare_blocks())) {
+      |                                     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:1543:5: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+ 1543 |     __add_back_capacity();
+      |     ^
+s14_container_adaptors.cpp:37:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   37 |     for (int i = 1; i < k; ++i) { q.push(q.front()); q.pop(); }
+      |     ^
+s14_container_adaptors.cpp:37:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:272:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2493 |   while (__map_.size() > 2) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:260:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/ranges_copy.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy_move_common.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:272:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:569:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  569 |     for (; __i != __e; ++__i)
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2493 |   while (__map_.size() > 2) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:260:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/ranges_copy.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy_move_common.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:272:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:569:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  569 |     for (; __i != __e; ++__i)
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2493 |   while (__map_.size() > 2) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:260:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/ranges_copy.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy_move_common.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:272:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:569:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  569 |     for (; __i != __e; ++__i)
+      |     ^
+In file included from s14_container_adaptors.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:272:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:212:
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+  305 |   for (; __tx.__pos_ != __tx.__end_; ++__tx.__pos_, (void)++__first) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]

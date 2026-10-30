@@ -1,0 +1,40 @@
+n19_math_funcs.cpp:9:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    9 |   for (int i = 0; i < n; ++i) d[i] = std::fma(a[i], b[i], c[i]);
+      |   ^
+n19_math_funcs.cpp:9:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n19_math_funcs.cpp:13:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   13 |   for (int i = 0; i < n; ++i) d[i] = std::sqrt(a[i]);
+      |   ^
+n19_math_funcs.cpp:13:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n19_math_funcs.cpp:18:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   18 |   for (int i = 0; i < n; ++i) { f[i] = std::floor(a[i]); r[i] = std::round(a[i]); }
+      |   ^
+n19_math_funcs.cpp:18:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n19_math_funcs.cpp:23:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   23 |   for (int i = 0; i < n; ++i)
+      |   ^
+n19_math_funcs.cpp:23:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n19_math_funcs.cpp:29:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   29 |   for (int i = 0; i < n; ++i) d[i] = std::copysign(mag[i], sgn[i]);
+      |   ^
+n19_math_funcs.cpp:29:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n19_math_funcs.cpp:34:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   34 |   for (int i = 0; i < n; ++i)
+      |   ^
+n19_math_funcs.cpp:34:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n19_math_funcs.cpp:40:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   40 |   for (int i = 0; i < n; ++i)
+      |   ^
+n19_math_funcs.cpp:40:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n19_math_funcs.cpp:45:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   45 |   for (int i = 0; i < n; ++i) a[i] = std::llabs(a[i]);
+      |   ^
+n19_math_funcs.cpp:45:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n19_math_funcs.cpp:49:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   49 |   for (int i = 0; i < n; ++i) {
+      |   ^
+n19_math_funcs.cpp:49:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n19_math_funcs.cpp:57:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   57 |   for (int i = 0; i < n; ++i) d[i] = std::sin(a[i]);
+      |   ^
+n19_math_funcs.cpp:57:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]

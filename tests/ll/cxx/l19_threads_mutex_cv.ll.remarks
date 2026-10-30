@@ -1,0 +1,49 @@
+In file included from l19_threads_mutex_cv.cpp:2:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/thread:97:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__thread/formatter.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/formatter_integral.h:35:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/locale:209:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/ios:836:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/mutex:192:
+/usr/lib/llvm-18/bin/../include/c++/v1/__condition_variable/condition_variable.h:146:5: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  146 |     wait(__lk);
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__condition_variable/condition_variable.h:145:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  145 |   while (!__pred())
+      |   ^
+In file included from l19_threads_mutex_cv.cpp:2:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/thread:97:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__thread/formatter.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/formatter_integral.h:35:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/locale:209:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/ios:836:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/mutex:195:
+/usr/lib/llvm-18/bin/../include/c++/v1/__mutex/lock_guard.h:35:10: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+   35 |     __m_.lock();
+      |          ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__mutex/lock_guard.h:41:101: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   41 |   _LIBCPP_HIDE_FROM_ABI ~lock_guard() _LIBCPP_THREAD_SAFETY_ANNOTATION(release_capability()) { __m_.unlock(); }
+      |                                                                                                     ^
+l19_threads_mutex_cv.cpp:29:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   29 |     for (int i = 0; i < n; ++i) q.push(i);
+      |     ^
+In file included from l19_threads_mutex_cv.cpp:2:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/thread:97:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__thread/formatter.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/formatter_integral.h:35:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/locale:209:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/ios:836:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/mutex:192:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__condition_variable/condition_variable.h:17:
+/usr/lib/llvm-18/bin/../include/c++/v1/__mutex/unique_lock.h:63:13: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   63 |       __m_->unlock();
+      |             ^
+In file included from l19_threads_mutex_cv.cpp:2:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/thread:97:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__thread/formatter.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/formatter_integral.h:35:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/locale:209:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/ios:836:
+/usr/lib/llvm-18/bin/../include/c++/v1/mutex:359:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  359 |   while (true) {
+      |   ^

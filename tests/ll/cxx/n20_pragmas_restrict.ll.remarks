@@ -1,0 +1,43 @@
+n20_pragmas_restrict.cpp:6:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    6 |   for (int i = 0; i < n; ++i) d[i] = s[i] + 1;
+      |   ^
+n20_pragmas_restrict.cpp:6:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n20_pragmas_restrict.cpp:10:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   10 |   for (int i = 0; i < n; ++i) d[i] = s[i] + 1;
+      |   ^
+n20_pragmas_restrict.cpp:10:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n20_pragmas_restrict.cpp:15:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   15 |   for (int i = 0; i < n; ++i) d[i] = uint8_t(s[i] * 5 + 3);
+      |   ^
+n20_pragmas_restrict.cpp:15:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+n20_pragmas_restrict.cpp:22:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   22 |   for (int i = 0; i < n; ++i) d[i] = s[i] * 3 - 1;
+      |   ^
+n20_pragmas_restrict.cpp:22:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+n20_pragmas_restrict.cpp:28:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   28 |   for (int i = 0; i < n; ++i) d[i] = s[i] * k;
+      |   ^
+n20_pragmas_restrict.cpp:28:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n20_pragmas_restrict.cpp:33:3: remark: loop not vectorized: vectorization and interleaving are explicitly disabled, or the loop has already been vectorized [-Rpass-analysis=loop-vectorize]
+   33 |   for (int i = 0; i < n; ++i) d[i] = int16_t(s[i] - 2);
+      |   ^
+n20_pragmas_restrict.cpp:39:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   39 |   for (int i = 0; i < n; ++i) d[i] = uint16_t(s[i] | 0x8000u);
+      |   ^
+n20_pragmas_restrict.cpp:39:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n20_pragmas_restrict.cpp:44:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   44 |   for (int i = 0; i < n; ++i) d[i] = s[i] ^ 0x55;
+      |   ^
+n20_pragmas_restrict.cpp:44:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n20_pragmas_restrict.cpp:50:3: remark: loop not distributed: cannot isolate unsafe dependencies [-Rpass-analysis]
+   50 |   for (int i = 1; i < n; ++i) {
+      |   ^
+n20_pragmas_restrict.cpp:50:3: warning: loop not distributed: failed explicitly specified loop distribution [-Wpass-failed]
+n20_pragmas_restrict.cpp:52:10: remark: loop not vectorized: unsafe dependent memory operations in loop.
+Backward loop carried data dependence. Memory location is the same as accessed at n20_pragmas_restrict.cpp:52:12 [-Rpass-analysis=loop-vectorize]
+   52 |     b[i] = b[i - 1] + c[i];
+      |          ^
+n20_pragmas_restrict.cpp:50:3: warning: loop not distributed: the optimizer was unable to perform the requested transformation; the transformation might be disabled or specified as part of an unsupported transformation ordering [-Wpass-failed=transform-warning]
+   50 |   for (int i = 1; i < n; ++i) {
+      |   ^
+2 warnings generated.

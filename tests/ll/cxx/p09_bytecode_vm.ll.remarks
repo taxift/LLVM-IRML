@@ -1,0 +1,11 @@
+In file included from p09_bytecode_vm.cpp:4:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/vector:316:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   41 |     while (__first != __last) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]

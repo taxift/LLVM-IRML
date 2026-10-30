@@ -1,0 +1,32 @@
+n12_widen_narrow.cpp:5:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    5 |   for (int i = 0; i < n; ++i) d[i] = s[i];
+      |   ^
+n12_widen_narrow.cpp:5:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n12_widen_narrow.cpp:9:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    9 |   for (int i = 0; i < n; ++i) d[i] = int64_t(s[i]) << 3;
+      |   ^
+n12_widen_narrow.cpp:9:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n12_widen_narrow.cpp:14:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   14 |   for (int i = 0; i < n; ++i) d[i] = int8_t(s[i]);
+      |   ^
+n12_widen_narrow.cpp:14:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n12_widen_narrow.cpp:19:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   19 |   for (int i = 0; i < n; ++i) d[i] = s[i] > 0xFFFFu ? 0xFFFFu : uint16_t(s[i]);
+      |   ^
+n12_widen_narrow.cpp:19:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n12_widen_narrow.cpp:24:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   24 |   for (int i = 0; i < n; ++i) d[i] = int32_t(s[i] >> 32);
+      |   ^
+n12_widen_narrow.cpp:24:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n12_widen_narrow.cpp:29:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   29 |   for (int i = 0; i < n; ++i) {
+      |   ^
+n12_widen_narrow.cpp:29:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+n12_widen_narrow.cpp:37:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   37 |   for (int i = 0; i < n; ++i) d[i] = uint32_t(a[i]) * b[i];
+      |   ^
+n12_widen_narrow.cpp:37:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n12_widen_narrow.cpp:42:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   42 |   for (int i = 0; i < n; ++i) d[i] = int32_t(a[i]) - int32_t(b[i]);
+      |   ^
+n12_widen_narrow.cpp:42:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]

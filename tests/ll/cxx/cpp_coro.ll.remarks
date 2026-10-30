@@ -1,0 +1,3 @@
+cpp_coro.cpp:4:43: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+    4 | int drive() { auto t = gen(3); int s = 0; while (!t.h.done()) { t.h.resume(); s += t.h.promise().v; } t.h.destroy(); return s; }
+      |                                           ^

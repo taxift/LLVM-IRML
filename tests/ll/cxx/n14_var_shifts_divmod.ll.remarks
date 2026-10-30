@@ -1,0 +1,36 @@
+n14_var_shifts_divmod.cpp:6:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    6 |   for (int i = 0; i < n; ++i) d[i] = a[i] << (s[i] & 31);
+      |   ^
+n14_var_shifts_divmod.cpp:6:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n14_var_shifts_divmod.cpp:11:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   11 |   for (int i = 0; i < n; ++i) d[i] = int16_t(a[i] >> (s[i] & 15));
+      |   ^
+n14_var_shifts_divmod.cpp:11:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+n14_var_shifts_divmod.cpp:16:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   16 |   for (int i = 0; i < n; ++i) d[i] = a[i] >> (s[i] & 63);
+      |   ^
+n14_var_shifts_divmod.cpp:16:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n14_var_shifts_divmod.cpp:20:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   20 |   for (int i = 0; i < n; ++i) a[i] = a[i] >> sh;
+      |   ^
+n14_var_shifts_divmod.cpp:20:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n14_var_shifts_divmod.cpp:24:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   24 |   for (int i = 0; i < n; ++i) d[i] = a[i] / 7;
+      |   ^
+n14_var_shifts_divmod.cpp:24:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n14_var_shifts_divmod.cpp:29:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   29 |   for (int i = 0; i < n; ++i) d[i] = a[i] % 10u;
+      |   ^
+n14_var_shifts_divmod.cpp:29:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n14_var_shifts_divmod.cpp:34:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   34 |   for (int i = 0; i < n; ++i) d[i] = a[i] / 16;
+      |   ^
+n14_var_shifts_divmod.cpp:34:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n14_var_shifts_divmod.cpp:39:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   39 |   for (int i = 0; i < n; ++i) { q[i] = a[i] / 100; r[i] = a[i] % 100; }
+      |   ^
+n14_var_shifts_divmod.cpp:39:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+n14_var_shifts_divmod.cpp:49:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   49 |   for (int i = 0; i < n; ++i) d[i] = int8_t(a[i] % -3);
+      |   ^
+n14_var_shifts_divmod.cpp:49:3: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]

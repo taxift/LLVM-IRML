@@ -1,0 +1,16 @@
+s11_tuple_apply.cpp:8:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    8 |   for (int i = 0; i < n; ++i) {
+      |   ^
+s11_tuple_apply.cpp:8:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+s11_tuple_apply.cpp:8:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+s11_tuple_apply.cpp:8:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s11_tuple_apply.cpp:4:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/map:594:
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:200:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  200 |   while (!std::__tree_is_left_child(__x))
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:200:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:170:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  170 |   while (__x->__left_ != nullptr)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:170:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]

@@ -1,6 +1,10 @@
-"""Convert every .ll in tests/ll/<set>/ to tests/xml/<set>/ with --strict.
+"""Convert every .ll in tests/ll/<set>/ to tests/xml/<set>/.
 
-Usage: runconv.py [set ...]   (sets: clang, direct; default: clang)
+The exit code of the plain conversion is recorded; an input that exits
+with 3 (<unparsed>, no XML written) is converted again with
+--allow-unparse so that its XML is kept too.
+
+Usage: runconv.py [set ...]   (sets: clang, direct, cxx; default: clang)
 Results are written to tests/conv_results.json.
 """
 import glob, os, subprocess, sys, json
@@ -15,8 +19,11 @@ sets = sys.argv[1:] or ["clang"]
 def run(f):
     sub = os.path.basename(os.path.dirname(f))
     out = os.path.join("xml", sub, os.path.basename(f).removesuffix(".ll") + ".xml")
-    p = subprocess.run([sys.executable, os.path.join(ROOT, "llvmir2xml.py"), f, "--strict", "-o", out], capture_output=True, text=True)
-    if p.returncode in (2, 3) and os.path.exists(out):
+    p = subprocess.run([sys.executable, os.path.join(ROOT, "llvmir2xml.py"), f, "-o", out], capture_output=True, text=True)
+    if p.returncode == 3:
+        # <unparsed>: the XML is written only with --allow-unparse.
+        subprocess.run([sys.executable, os.path.join(ROOT, "llvmir2xml.py"), f, "--allow-unparse", "-o", out], capture_output=True, text=True)
+    elif p.returncode != 0 and os.path.exists(out):
         os.unlink(out)   # an error: no XML (a file left from an earlier run)
     return f, p.returncode, p.stderr
 files = []

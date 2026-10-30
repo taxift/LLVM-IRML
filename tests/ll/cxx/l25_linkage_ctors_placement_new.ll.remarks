@@ -1,0 +1,4 @@
+l25_linkage_ctors_placement_new.cpp:38:74: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+   38 | struct alignas(64) Wide { float lanes[16]; Wide() : lanes{} {} ~Wide() { ext_hook(1); } };
+      |                                                                          ^
+l25_linkage_ctors_placement_new.cpp:38:74: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]

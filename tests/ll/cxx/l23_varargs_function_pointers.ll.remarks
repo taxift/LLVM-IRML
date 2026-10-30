@@ -1,0 +1,19 @@
+l23_varargs_function_pointers.cpp:8:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+    8 |   for (int i = 0; i < count; ++i) s += va_arg(ap, int);
+      |   ^
+l23_varargs_function_pointers.cpp:8:3: remark: loop not vectorized: cannot identify array bounds [-Rpass-analysis=loop-vectorize]
+l23_varargs_function_pointers.cpp:18:3: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+   18 |   for (const char *p = fmt; *p; ++p) {
+      |   ^
+l23_varargs_function_pointers.cpp:18:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+l23_varargs_function_pointers.cpp:18:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+l23_varargs_function_pointers.cpp:38:52: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   38 | int fold(BinOp f, const int *v, int n, int init) { for (int i = 0; i < n; ++i) init = f(init, v[i]); return init; }
+      |                                                    ^
+l23_varargs_function_pointers.cpp:38:52: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+l23_varargs_function_pointers.cpp:51:31: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   51 |   for (int i = 0; i < n; ++i) (m.*prog[i])(args[i]);
+      |                               ^
+l23_varargs_function_pointers.cpp:51:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   51 |   for (int i = 0; i < n; ++i) (m.*prog[i])(args[i]);
+      |   ^

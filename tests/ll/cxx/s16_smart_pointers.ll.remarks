@@ -1,0 +1,44 @@
+In file included from s16_smart_pointers.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/memory:925:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocate_at_least.h:13:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocator_traits.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:271:10: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+  271 |   return __builtin_operator_new(__args...);
+      |          ^
+In file included from s16_smart_pointers.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/memory:939:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:172:9: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  172 |         __shared_weak_owners_(__refs) {}
+      |         ^
+s16_smart_pointers.cpp:14:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   14 |   for (int i = 1; i < n; ++i) {
+      |   ^
+In file included from s16_smart_pointers.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/memory:939:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:1457:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1457 |   if (__r.__cntrl_)
+      |       ^
+s16_smart_pointers.cpp:21:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   21 |   for (auto p = cur; p; p = p->prev.lock()) s += p->value;
+      |   ^
+s16_smart_pointers.cpp:21:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+s16_smart_pointers.cpp:43:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   43 |   for (int i = 0; i < n; ++i) arr[i] = i * i;
+      |   ^
+s16_smart_pointers.cpp:43:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+s16_smart_pointers.cpp:45:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   45 |   for (int i = 0; i < n; ++i) s += arr[i];
+      |   ^
+s16_smart_pointers.cpp:45:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s16_smart_pointers.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/memory:939:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:156:9: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+  156 |     if (__libcpp_atomic_refcount_decrement(__shared_owners_) == -1) {
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:157:7: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  157 |       __on_zero_shared();
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:647:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  647 |     if (__cntrl_)
+      |         ^

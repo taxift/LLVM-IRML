@@ -45,6 +45,7 @@
     - [4.6 instruction parsing](#46-instruction-parsing)
     - [4.7 residual check: surface source text the converter did not consume](#47-residual-check-surface-source-text-the-converter-did-not-consume)
     - [4.8 function / module level](#48-function--module-level)
+    - [4.9 normalization of metadata spacing](#49-normalization-of-metadata-spacing)
 - [5. 実装（`llvmir2xml.py`）の未対応箇所](#5-実装llvmir2xmlpyの未対応箇所)
 - [6. 保守上の注意](#6-保守上の注意)
 
@@ -60,24 +61,24 @@
 
 ### 1.2 コマンドラインからの使い方
 
-`main` が `argparse.ArgumentParser` の派生クラス `_ArgumentParser` で受け付ける引数は次のとおりである。
+`main` が `argparse.ArgumentParser` で受け付ける引数は次のとおりである。
 
 | 引数 | 意味 |
 |---|---|
 | `input`（位置引数、必須） | 入力の `.ll` のパス。`-` なら標準入力から読む |
 | `-o`, `--output` | 出力先のパス。省略すると標準出力に書く |
 | `--compact` | 字下げをせずに出力する（`xml_to_string` の `pretty=False`） |
-| `--strict` | `<unparsed>` が 1 つでもあるか、初期化子の無いグローバル変数の定義（`missing_initializers`）があれば、その一覧を標準エラーに書き、終了コード 1 を返す |
+| `--allow-unparse` | `<unparsed>` があっても報告せず、`<unparsed>` を含む XML を出力して終了コード 0 を返す。付けなければ、`<unparsed>` が 1 つでもあれば XML を出力せず、その一覧を標準エラーに書いて終了コード 3 を返す |
 
 ```
 python3 llvmir2xml.py input.ll -o output.xml
 cat input.ll | python3 llvmir2xml.py -
-python3 llvmir2xml.py input.ll --strict -o out.xml
+python3 llvmir2xml.py input.ll --allow-unparse -o out.xml
 ```
 
 ファイルは UTF-8 として読み書きする（`open(..., encoding="utf-8")`）。
 
-`--strict` の報告は次の形である（仕様書 14.4 節）。モジュールレベルの `<unparsed>` は `<line>` ごとに `unparsed: line: 行` を書く。要素レベルの `<unparsed>` は、親要素の名前と、親要素の `<name>`・`<output>`・`<func_name>` のうち最初に見つかったものを添えて `unparsed: <親要素名> 名前: 断片` と書く。最後に `N unparsed fragment(s)` を書く。`<unparsed>` が 1 つも無ければ `N unparsed fragment(s)` は書かない。続けて、初期化子の無いグローバル変数ごとに `no initializer: <global> @名前` を書き、1 つ以上あれば最後に `M global variable(s) without an initializer` を書く（仕様書 11 章、14.4 節）。この検査は XML を変えない（`<unparsed>` は加えない）。
+`<unparsed>` の報告は次の形である（仕様書 14.4 節）。モジュールレベルの `<unparsed>` は `<line>` ごとに `unparsed: line: 行` を書く。要素レベルの `<unparsed>` は、親要素の名前と、親要素の `<name>`・`<output>`・`<func_name>` のうち最初に見つかったものを添えて `unparsed: <親要素名> 名前: 断片` と書く。最後に `N unparsed fragment(s)` を書く。`<unparsed>` が 1 つも無ければ何も書かない。
 
 ```llvm
 @a = global i32 0 align 4
@@ -99,23 +100,23 @@ unparsed: <attribute_group> : { argmemonly }
 
 ### 1.3 終了コード
 
-終了コードは定数 `EXIT_OK`（0）、`EXIT_UNPARSED`（1）、`EXIT_INPUT_ERROR`（2）、`EXIT_OTHER_ERROR`（3）で表す（仕様書 14.5 節）。
+終了コードは定数 `EXIT_OK`（0）、`EXIT_INPUT_ERROR`（1）、`EXIT_OTHER_ERROR`（2）、`EXIT_UNPARSED`（3）で表す（仕様書 14.5 節）。
 
 | 状況 | XML の出力 | 終了コード | コード上の箇所 |
 |---|---|---|---|
 | 正常に変換した | する | 0 | `_run` の最後の `return EXIT_OK` |
-| `--strict` を付け、`<unparsed>` か初期化子の無いグローバル変数の定義があった | する（出力してから検査する） | 1 | `_run` の `if (leftovers or missing) and args.strict:` |
-| 入力が誤った IR で `IRMLError` が送出された（仕様書 14.5 節） | しない（`-o` のファイルも作らない） | 2 | `main` の `except IRMLError` |
-| それ以外のエラー：コマンドラインの誤り、入力を読めない（ファイルが無い、UTF-8 でない）、出力を書けない、変換器の内部の誤り | しない | 3 | `_ArgumentParser.error`、`main` の `except Exception` |
+| 入力が誤った IR で `IRMLError` が送出された（仕様書 14.5 節） | しない（`-o` のファイルも作らない） | 1 | `main` の `except IRMLError` |
+| それ以外のエラー：コマンドラインの誤り、入力を読めない（ファイルが無い、UTF-8 でない）、出力を書けない、変換器の内部の誤り（要素の内容に区切り文字が入る XML になりそうになった場合の `IRMLInternalError` を含む） | しない | 2 | `argparse` の既定、`main` の `except Exception` |
+| `<unparsed>` があった | しない（`--allow-unparse` を付けたときは出力し、終了コードは 0） | 3 | `_run` の `if leftovers and not args.allow_unparse:` |
 
-`IRMLError` の場合は `error: 理由` を、終了コード 3 の例外の場合は `error: 例外の型名: 理由` を標準エラーに書く。
+`IRMLError` の場合は `error: 理由` を、終了コード 2 の例外の場合は `error: 例外の型名: 理由` を標準エラーに書く。
 
 ```
 $ python3 llvmir2xml.py nope.ll
 error: FileNotFoundError: [Errno 2] No such file or directory: 'nope.ll'
 ```
 
-コマンドラインの誤りでは、`argparse` の既定の終了コード 2 が誤った IR の 2 と重ならないよう、`_ArgumentParser.error` が使い方と `llvmir2xml.py: error: 理由` を標準エラーに書いて終了コード 3 で終わる。`-h` は `argparse` の既定のとおり使い方を書いて 0 で終わる。
+コマンドラインの誤りでは、`argparse` の既定のとおり使い方と `llvmir2xml.py: error: 理由` を標準エラーに書いて終了コード 2 で終わる。`-h` は使い方を書いて 0 で終わる。
 
 `main` の `except Exception` は `Exception` の派生クラスだけを捕捉するので、`KeyboardInterrupt` などは捕捉されない。命令ごとの変換関数の中で起きた一部の例外は、ここに届く前に `emit_instruction` が捕捉して `<unparsed>` に変える（4.7 節の `emit_instruction`）。
 
@@ -127,7 +128,7 @@ root = irml_parse_module(open("input.ll").read())
 print(xml_to_string(root))
 ```
 
-`irml_parse_module(text)` は `.ll` の全文を受け取り、ルート要素 `<LLVM-IRML>` を `lxml.etree._Element` として返す。誤った入力では `IRMLError` を送出する（仕様書 14.5 節）。`xml_to_string(root, pretty=True)` は XML 宣言付きの文字列を返す。
+`irml_parse_module(text)` は `.ll` の全文を受け取り、ルート要素 `<LLVM-IRML>` を `lxml.etree._Element` として返す。誤った入力では `IRMLError` を送出する（仕様書 14.5 節）。要素の内容に、仕様書 3.2 節の例外の外で区切り文字が入る木になった場合は、木を返さずに `IRMLInternalError` を送出する（4.8.54）。`xml_to_string(root, pretty=True)` は XML 宣言付きの文字列を返す。
 
 `irml_parse_module` はモジュール変数 `_TABLE`、`_LINES`、`_CTX` を書き換え、`logical_lines` を通じて `_PHYSICAL`、`_WRITTEN`、`_NORMALIZED_COUNT` を、`emit_function_body` を通じて `_CTX` を書き換える（3.6 節）。そのため、同じプロセスの複数のスレッドから同時に呼ぶことは想定されていない。
 
@@ -144,7 +145,7 @@ print(xml_to_string(root))
 | `# values: aggregate constants and constant expressions in a value slot` | 値の位置の記述（定数式、キーワードを持つ定数、集約定数、`metadata` 型の値） | 4.5 節 |
 | `# instruction parsing` | メタデータ添付の切り出し（`metadata_tail`）だけ | 4.6 節 |
 | `# residual check: surface source text the converter did not consume` | 残余の検査に加え、命令の分解（`Instruction`、`parse_instruction`）、フラグ、命令の要素の生成、opcode ごとの変換関数（小見出し `# -- individual opcode handlers`） | 4.7 節 |
-| `# function / module level` | 関数・グローバル変数・メタデータなどモジュールレベルの行、行の整形、`irml_parse_module`、終了コードの定数、`_ArgumentParser`、`main`、`_run` | 4.8 節 |
+| `# function / module level` | 関数・グローバル変数・メタデータなどモジュールレベルの行、行の整形、`irml_parse_module`、終了コードの定数、`main`、`_run` | 4.8 節 |
 
 見出しの名前と中身は必ずしも一致しない。`# attributes whose argument is decomposed` の下には型の記述の関数が、`# residual check` の下には命令の解析と命令ごとの変換関数が置かれている。
 
@@ -165,7 +166,7 @@ print(xml_to_string(root))
 5. **残余の検査**：各行（命令は 1 命令、関数定義はヘッダ）を変換した直後に `report_unparsed` / `report_unparsed_header` を呼び、出力に反映されなかった入力の部分を `<unparsed>` として付け加える（2.8 節）
 6. **コメントの配置**：各行を変換した直後に `place_comments` などで `<comment>` を置く（2.7 節）
 7. **後処理**（`irml_parse_module` の末尾）：モジュールのサマリーの行を `<summary>` にまとめ、ファイル末尾のコメントを置き、検査用の XML 属性 `irml-implied` をすべての要素から取り除く（2.9 節）
-8. **出力**（`_run` → `xml_to_string`）：XML を文字列にして書き出し、`--strict` なら `<unparsed>` と初期化子の無いグローバル変数の定義（`missing_initializers`）を報告する
+8. **出力**（`_run` → `xml_to_string`）：`<unparsed>` があり `--allow-unparse` が無ければ、XML を書き出さずに `<unparsed>` を報告する。それ以外は XML を文字列にして書き出す
 
 ### 2.2 入力の行の整形
 
@@ -278,7 +279,7 @@ IR のコメントは `<comment>` 要素にする（仕様書 3.1 節）。ど�
 
 ### 2.8 残余の検査
 
-残余の検査は、入力の文（命令 1 つ、`define` のヘッダ、グローバル変数の行など）のテキストのうち、出力した部分木のどこにも現れない部分を探す（仕様書 14.3 節）。中心は `unconsumed_spans(node, source, table, implied)` で、次の順に入力の文字に「消費済み」の印を付ける。`source` は整形（2.2 節の手順 6）の後の文のテキストである。
+残余の検査は、入力の文（命令 1 つ、`define` のヘッダ、グローバル変数の行など）のテキストのうち、出力した部分木のどこにも現れない部分を探す（仕様書 14.3 節）。中心は `unconsumed_spans(node, source, table, implied)` である。`source` は整形（2.2 節の手順 6）の後の文のテキストである。まず `_fully_covered` で、`source` のトークンの多重集合が、部分木の断片・`implied`・型名のトークンの多重集合で覆われているかを調べ、覆われていれば残りは無いとしてそこで終える（変換した文の大半はここで済む。4.7.6 節）。覆われていなければ、次の順に入力の文字に「消費済み」の印を付ける。
 
 1. `TypeTable` に登録された型名を、長いものから、入力に現れるすべての位置で消費する（名前付きの型は `<ident_struct>` に記録されているため）
 2. 引数 `implied` の文字列（グローバル変数の構造体の初期化子で 2 回書かれる型など）を消費する
@@ -313,16 +314,18 @@ declare i32 @k() memory ( none )
 2. `summary` が空でなければ、ルートの最後に `<summary>` を作り、各行を `<line>` にする
 3. 残った `carry`（ファイル末尾のコメントだけの行）を `<comment>` としてルートの最後に加える
 4. すべての要素から XML 属性 `irml-implied`（`IMPLIED_ATTR`、3.5 節）を削除する
+5. `missing_initializers`（4.8.56）で初期化子の無いグローバル変数の定義を探し、あれば `IRMLError` を送出する（仕様書 11 章、14.5 節）
+6. `normalize_metadata_spacing`（4.9.2）で、文字列のまま入れたメタデータの中身の空白を IR出力処理の形にそろえる（仕様書 14.6 節）
+7. `check_delimiters` で、要素の内容に仕様書 3.2 節の例外の外で区切り文字が無いかを確かめる。あれば `IRMLInternalError` を送出し、木は返さない（4.8.54）
 
-`_run` は `xml_to_string` で文字列にして書き出したあと、`root.findall(".//unparsed")` で `<unparsed>` を集め、`missing_initializers(root)` で初期化子の無いグローバル変数の定義を集める。
+`_run` は `xml_to_string` で文字列にして書き出したあと、`root.findall(".//unparsed")` で `<unparsed>` を集める。
 
 ### 2.10 呼び出しの木
 
 主な関数の呼び出し関係を示す。同じ関数は 2 回目以降は詳細を省く。`(入れ子)` は関数の中で定義された関数を表す。
 
 ```
-main
-├─ _ArgumentParser（parse_args。誤りなら _ArgumentParser.error）
+main（argparse の parse_args）
 └─ _run
    ├─ irml_parse_module
    │  ├─ logical_lines
@@ -375,9 +378,11 @@ main
    │  │  ├─ メタデータ ── emit_metadata_value ── emit_mdtuple_elem, split_key_value
    │  │  └─ グローバル変数 ── emit_global ── render_type, render_value_type, describe_type,
    │  │                                    emit_value, emit_attrs, emit_metadata
-   │  └─ (後処理) comment_element
-   ├─ xml_to_string
-   └─ missing_initializers（MISSING_INITIALIZER_XPATH）
+   │  ├─ (後処理) comment_element
+   │  ├─ missing_initializers（MISSING_INITIALIZER_XPATH。あれば IRMLError）
+   │  ├─ normalize_metadata_spacing ── content_kind, canonical_metadata
+   │  └─ check_delimiters ── delimiter_allowed ── content_kind（違反があれば IRMLInternalError）
+   └─ xml_to_string
 ```
 
 型と値の記述の関数は互いに再帰的に呼び合う。
@@ -409,8 +414,9 @@ emit_value ── fill_value
 emit_typed_value ── read_type, strip_param_attributes, describe_type, emit_value, emit_param_attrs
 emit_param_attrs ── attr_element（── describe_type, render_value_type）, emit_string_attr
 
-report_unparsed ── unconsumed_spans ── _consume ── _is_word_char
-                │                    ├─ _emitted_pieces
+report_unparsed ── unconsumed_spans ── _emitted_pieces
+                │                    ├─ _fully_covered ── coverage_tokens
+                │                    ├─ _consume ── _is_word_char
                 │                    ├─ _mask_strings, coverage_tokens
                 │                    └─ _clean_span ── coverage_tokens
                 ├─ written_slices ── strip_comment（_LINES、_WRITTEN、_CTX を読む）
@@ -454,8 +460,14 @@ report_unparsed ── unconsumed_spans ── _consume ── _is_word_char
 | `_emit_unwind` | `unwind` の後が `to caller` でも `label %bb` でもない | 10.14 節 |
 | `emit_target_ext` | ターゲット拡張型の名前が引用符で囲まれていない、型の引数が整数の引数より後にある、引数が型でも符号なし整数でもない | 7.3 節 |
 | `attr_element`、`_uint` | `memory`、`nofpclass`、`allocsize`、`vscale_range`、`allockind` の引数の形が誤っている | 6.3 節 |
+| `irml_parse_module` | ほかの文より後にある `source_filename`・`target` の行 | 4 章 |
+| `irml_parse_module` | `}` の無い関数 | 8 章 |
+| `emit_function_body` | 終端命令で終わらないブロック、ブロックの無い関数、関数内の `uselistorder` の後の命令・ラベル | 8 章 |
+| `irml_parse_module`（`missing_initializers`） | 初期化子の無いグローバル変数の定義 | 11 章 |
 
-`main` が捕捉して終了コード 2（`EXIT_INPUT_ERROR`）にする。
+`main` が捕捉して終了コード 1（`EXIT_INPUT_ERROR`）にする。
+
+これとは別に、`IRMLInternalError`（`Exception` の派生クラスで、`IRMLError` の派生クラスではない）は、変換器が仕様書 3.2 節に反する XML を出力しそうになったときに `check_delimiters` が送出する（4.8.52〜4.8.54）。入力の誤りではなく変換器の誤りとして扱うため、`main` の `except Exception` が捕捉して終了コード 3（`EXIT_OTHER_ERROR`）にする。
 
 ### 3.4 `Instruction`
 
@@ -586,7 +598,9 @@ IR のキーワードの集合である。いずれも `set`（一部は `frozen
 | `INLINE_ASM_FLAGS` | residual check | `sideeffect` `alignstack` `inteldialect` `unwind` | `emit_inline_asm` |
 | `COMDAT_SELECTION_KINDS` | function / module level | `any` `exactmatch` `largest` `nodeduplicate` `samesize` | `COMDAT_DEF_RE` |
 | `_GLUED_PAREN_WORDS` | function / module level | `(` を空白無しで続けて出力する語：`syncscope` `addrspace` `blockaddress` `comdat` `target` `alignstack` `uwtable` `dereferenceable` `dereferenceable_or_null` と `STRUCTURED_ATTRS` の語（長いものから並べる） | `SPACED_PAREN_RE` |
-| `EXIT_OK` `EXIT_UNPARSED` `EXIT_INPUT_ERROR` `EXIT_OTHER_ERROR` | function / module level | 終了コード 0、1、2、3（本書 1.3 節） | `_ArgumentParser.error`、`main`、`_run` |
+| `EXIT_OK` `EXIT_INPUT_ERROR` `EXIT_OTHER_ERROR` `EXIT_UNPARSED` | function / module level | 終了コード 0、1、2、3（本書 1.3 節） | `main`、`_run` |
+| `DELIMITERS` | function / module level | 要素の内容の区切り文字：空白、タブ、改行、復帰、`,`、`;`、`\|`（仕様書 3.2 節） | `check_delimiters` |
+| `UNQUOTED_STRING_TAGS` `METADATA_ANCESTORS` `FREE_TAGS` | function / module level | 区切り文字があってよい要素の名前：引用符を除いて文字列を入れる要素、祖先にあればメタデータの中身とする要素、入力を書かれたとおりに残す要素（`unparsed` `comment`） | `delimiter_allowed` |
 | `MISSING_INITIALIZER_XPATH` | function / module level | 初期化子の無いグローバル変数の定義を選ぶ XPath（正規表現ではない）：`/LLVM-IRML/globals/global` のうち、`<kind>` が `global` か `constant`、子に `<external>` も `<extern_weak>` も無く、`<metadata>` と `<attrs>` の中を除いて子孫に `<value>` も `<value_info>` も無いもの | `missing_initializers` |
 
 **属性の引数の分解**（区切り `# attributes whose argument is decomposed`、仕様書 6.3 節）
@@ -657,6 +671,16 @@ IR のキーワードの集合である。いずれも `set`（一部は `frozen
 | `METADATA_TAIL_RE` / `MD_ATTACH_NAME_RE` | 行末の `, !名前 値` / `, !名前 `（名前の後の空白は無くてもよい） | `metadata_tail` |
 | `ATTR_GROUP_TAIL_RE` | 末尾の `#N` の並び | `parse_instruction`、`emit_global` |
 | `COVERAGE_TOKEN_RE` | 残余の検査のトークン：文字列、`%@!#$` で始まる名前、語 | `coverage_tokens` |
+| `LOCAL_PAT` | `LOCAL_RE` をコンパイルしたもの | `read_type`、`is_aggregate_type` |
+| `GLOBAL_DEF_RE` | `@名前 =`（グローバル変数の定義の先頭） | `emit_global` |
+| `IDENT_RE` | 識別子 `[A-Za-z_][A-Za-z0-9_]*` | `parse_instruction` |
+| `LOWER_WORD_RE` | 小文字の語 `[a-z_][a-z_0-9]*` | `strip_param_attributes` |
+| `TARGET_TYPE_RE` | `target(` | `read_type` |
+| `EMPTY_ARRAY_RE` / `EMPTY_STRUCT_RE` | `[ ]` / `{ }`・`<{ }>` | `empty_aggregate` |
+| `SPLAT_RE` | `splat(...)` | `emit_special_constant` |
+| `CONSTEXPR_OP_RE` | 定数式の演算子の語（後ろに名前の文字が続かない小文字の語） | `_constexpr_parts` |
+| `MD_STORAGE_WORD_RE` | `!` の前の語（`distinct`、`DIFile` などの型の語） | `irml_parse_module` |
+| `MD_NODE_START_RE` | `!名前(`（メタデータノードの始まり） | `emit_metadata_value` |
 | `TYPED_POINTER_RE` | 型の後の `*`（`addrspace(N)` を挟んでもよい） | `typed_pointer_spans` |
 | `INLINE_ASM_RE` | `asm 語... "文字列", "文字列"` | `emit_inline_asm` |
 | `LABEL_RE` | `名前:` だけの行 | `emit_function_body` |
@@ -668,9 +692,9 @@ IR のキーワードの集合である。いずれも `set`（一部は `frozen
 | `GLOBAL_INLINE_ATTR_TAIL_RE` / `GLOBAL_STRING_ATTR_TAIL_RE` | 末尾の属性の語（` align 4`、` memory(...)`）/ 末尾の文字列属性 | `emit_global` |
 | `MODULE_ASM_RE` / `COMDAT_DEF_RE` / `SUMMARY_ENTRY_RE` / `TYPE_DEF_RE` | `module asm "..."`（`asm` と `"` の間の空白は無くてもよい） / `$c = comdat 種別` / `^N =` / `%名前 = type ...` | `irml_parse_module` |
 | `XML_INVALID_RE` | XML 1.0 に書けない制御文字 | `escape_xml_invalid` |
-| `ASSIGN_SPLIT_RE` / `CODE_AND_LABEL_RE` / `LABEL_AND_CODE_RE` | 行の途中の `%x =` / `命令 ラベル:` / `ラベル: 命令` | `_split_assignments` / `logical_lines`、`_split_body_text` |
-| `_STMT_START_RE` | 空白の後の opcode の語（`tail call` などを含む） | `_split_unassigned` |
-| `METADATA_DEF_SPLIT_RE` / `GLOBAL_DEF_SPLIT_RE` | 行の途中の `!名前 =` / `@名前 =` | `_split_metadata_defs` / `_split_global_defs` |
+| `ASSIGN_SPLIT_RE` / `CODE_AND_LABEL_RE` / `LABEL_AND_CODE_RE` | 行の途中の `%x =`（空白は無くてもよい） / `命令 ラベル:` / `ラベル: 命令` | `_split_assignments` / `logical_lines`、`_split_body_text` |
+| `_STMT_START_RE` | 名前の文字などの直後でない opcode の語（`tail call` などを含む） | `_split_unassigned` |
+| `METADATA_DEF_SPLIT_RE` / `GLOBAL_DEF_SPLIT_RE` | 行の途中の `!名前 =` / `@名前 =`（`=` の後の空白は無くてもよい） | `_split_metadata_defs` / `_split_global_defs` |
 | `NAME_CHAR_RE` / `BARE_NAME_RE` | 引用符の要らない名前の文字（バイト列用）/ 引用符無しの名前 | `printed_name` / `_name_segments` |
 | `GLUED_X_RE` / `GLUED_INT_RE` / `GLUED_KW_RE` | `16x ` / `i16-1` / `fmul<`・`inbounds%T` のように空白の無い字句の境目（`GLUED_KW_RE` は語の直後の `<` `[` `{` `%` `@` `!`）。前に名前の一部の文字が無いこと（`_NOT_AFTER`）を条件とする | `normalize_spacing`、`_spacing_segments` |
 | `GLUED_STR_RE` | 語の直後の `"`（`asm"nop"`、`section".x"`。`c"` は除く） | `normalize_spacing`、`_spacing_segments` |
@@ -702,7 +726,7 @@ IR のキーワードの集合である。いずれも `set`（一部は `frozen
 
 **役割**　1 行をコード部分とコメント部分に分ける。
 
-**処理内容**　先頭から走査し、`"` なら `skip_string` で文字列を飛ばす。文字列の外の最初の `;` で分け、`(line[:i], line[i+1:])` を返す。コメント部分は `;` を含まない。`;` が無ければ `(line, "")` を返す。呼び出し元は、コメントがあったかどうかを `len(code) < len(line)` で判定する（コメントが空文字列の `;` だけの行も区別するため）。
+**処理内容**　`;` が無ければ `(line, "")` を返し、`"` が無ければ最初の `;` で分けて返す（走査しない）。それ以外は先頭から走査し、`"` なら `skip_string` で文字列を飛ばす。文字列の外の最初の `;` で分け、`(line[:i], line[i+1:])` を返す。コメント部分は `;` を含まない。`;` が無ければ `(line, "")` を返す。呼び出し元は、コメントがあったかどうかを `len(code) < len(line)` で判定する（コメントが空文字列の `;` だけの行も区別するため）。
 
 **呼び出し元**　`typed_pointer_spans`、`written_slices`、`emit_function_body`、`normalize_spacing`、`_spacing_segments`、`_name_segments`、`irml_parse_module`　**呼び出し先**　`skip_string`
 
@@ -1385,13 +1409,13 @@ attributes #0 = { memory(argmem: read) nofpclass(snan qnan inf) allocsize(0,1) }
 
 ### 4.7 residual check: surface source text the converter did not consume
 
-この区切りには、残余の検査（4.7.1〜4.7.12）に続いて、命令の分解と要素の生成（4.7.13〜4.7.18）と、opcode ごとの変換関数（4.7.19 以降、小見出し `# -- individual opcode handlers` の下）が置かれている。
+この区切りには、残余の検査（4.7.1〜4.7.13）に続いて、命令の分解と要素の生成（4.7.14〜4.7.19）と、opcode ごとの変換関数（4.7.20 以降、小見出し `# -- individual opcode handlers` の下）が置かれている。
 
 #### 4.7.1 `coverage_tokens(text: str | None) -> list[str]`
 
 **役割**　残余の検査のトークンに分ける。`COVERAGE_TOKEN_RE` で、文字列リテラル、`%` `@` `!` `#` `$` で始まる名前、名前の文字の連続を取り出す。
 
-**呼び出し元**　`_clean_span`、`unconsumed_spans`　**呼び出し先**　なし
+**呼び出し元**　`_clean_span`、`_fully_covered`、`unconsumed_spans`　**呼び出し先**　なし
 
 #### 4.7.2 `_is_word_char(c: str) -> bool`
 
@@ -1450,7 +1474,22 @@ attributes #0 = { memory(argmem: read) nofpclass(snan qnan inf) allocsize(0,1) }
 
 **呼び出し元**　`unconsumed_spans`　**呼び出し先**　`coverage_tokens`
 
-#### 4.7.6 `unconsumed_spans(node, source, table=None, implied=None) -> list[tuple[int, int]]`
+#### 4.7.6 `_fully_covered(pieces, source, table, implied) -> bool`
+
+シグネチャ：`_fully_covered(pieces: list[str], source: str, table: TypeTable | None, implied: list[str] | None) -> bool`
+
+**役割**　残余の検査の速い道。`source` の意味のあるトークンがすべて、出力した部分木の断片 `pieces`（`_emitted_pieces` の結果）・`implied`・`table.defs` の型名のどれかで説明できるとき真を返す。真なら `unconsumed_spans` は何も残らないと分かるので、文字ごとに消費する処理（4.7.7 の手順 1〜6）を飛ばす。偽は「残りがあるかもしれない」というだけで、その判定は従来どおり `unconsumed_spans` が行う（十分条件であり、必要条件ではない）。変換した文の大半は残りが無いので、この道で済む。
+
+**処理内容**
+
+1. `pieces` と `implied` の各文字列を `coverage_tokens` でトークンに分け、トークンごとの個数を数える（使える断片の多重集合）
+2. `source` の `coverage_tokens` のトークンを順に見る。`STRUCTURAL_TOKENS` の語と `table.defs` の型名は飛ばす
+3. それ以外のトークンは、トークンそのもの、`"` で囲んだもの、先頭と末尾の `"` を `removeprefix('"')`・`removesuffix('"')` で除いたもの、先頭の `!` か `#` を `removeprefix` で除いたもの、の順に多重集合から探し、見つかれば 1 つ減らす。4 つとも無ければ偽を返す。引用符の有無を問わないのと、`!` `#` を除くのは、`_consume`（4.7.3）がトークンの先頭で断片を対応付けるときの扱い（`!DIExpression` のうち `DIExpression` を消費する。`!` と `#` は名前の文字ではないため）に合わせるためである
+4. すべて見つかれば真を返す
+
+**呼び出し元**　`unconsumed_spans`　**呼び出し先**　`coverage_tokens`
+
+#### 4.7.7 `unconsumed_spans(node, source, table=None, implied=None) -> list[tuple[int, int]]`
 
 シグネチャ：`unconsumed_spans(node: etree._Element, source: str, table: TypeTable | None = None, implied: list[str] | None = None) -> list[tuple[int, int]]`
 
@@ -1458,26 +1497,27 @@ attributes #0 = { memory(argmem: read) nofpclass(snan qnan inf) allocsize(0,1) }
 
 **処理内容**
 
+0. `_emitted_pieces` の結果を `pieces` に取り、`_fully_covered(pieces, source, table, implied)` が真なら、空のリストを返す（4.7.6 節）
 1. `consumed` を `source` と同じ長さの偽の並びで用意し、`_consume` に渡す `starts` を空の辞書で用意する
 2. `table` があれば、`table.defs` の型名を長いものから、`_consume` が成功する限り繰り返し消費する（すべての出現を消費する）
 3. `implied` の各文字列を消費する。失敗すれば（一部が 2 で消費済みの場合など）、`coverage_tokens` でトークンに分けて 1 つずつ消費する
 4. `_mask_strings` で文字列の中の位置 `in_string` を求める
-5. `_emitted_pieces` の文字列を長いものから順に処理する
+5. `pieces` の文字列を長いものから順に処理する
     - 要素名であって、どの要素の内容にも現れない文字列：文字列リテラルの外でだけ消費する（`<value>` という要素名が `"value"` の中の語を消費しないように）
     - それ以外：まず `"文字列"` として消費を試み、次に文字列そのもの、最後にトークンごと（トークンが失敗すれば、`removeprefix('"')` と `removesuffix('"')` で先頭と末尾の `"` を 1 つずつ除いたもの）に消費する
 6. 消費されなかった文字の連続した範囲 `source[i:j]` ごとに `_clean_span` を通し、空でない範囲を `source` の中の位置 `(i + lo, i + hi)` に直して返す
 
-**呼び出し元**　`report_unparsed`、`report_unparsed_header`　**呼び出し先**　`_consume`、`coverage_tokens`、`_mask_strings`、`_emitted_pieces`、`_clean_span`
+**呼び出し元**　`report_unparsed`、`report_unparsed_header`　**呼び出し先**　`_emitted_pieces`、`_fully_covered`、`_consume`、`coverage_tokens`、`_mask_strings`、`_clean_span`
 
-#### 4.7.7 `_mask_strings(code: str) -> str`
+#### 4.7.8 `_mask_strings(code: str) -> str`
 
 **役割**　文字列リテラルの中身を空白に置き換えた、同じ長さの文字列を返す。引用符は残す。
 
-**処理内容**　`skip_string` で文字列の範囲を求め、`"` + 空白 + `"` に置き換える。閉じていない文字列は開きの `"` と空白になる。結果は元と同じ長さに切りそろえるので、位置をそのまま元の文字列に当てはめられる。
+**処理内容**　`"` が無ければ `code` をそのまま返す。あれば `skip_string` で文字列の範囲を求め、`"` + 空白 + `"` に置き換える。閉じていない文字列は開きの `"` と空白になる。結果は元と同じ長さに切りそろえるので、位置をそのまま元の文字列に当てはめられる。
 
 **呼び出し元**　`metadata_tail`、`unconsumed_spans`、`typed_pointer_spans`、`parse_instruction`、`_emit_switch`、`emit_global`、`_split_unassigned`、`_split_global_defs`、`normalize_spacing`、`_spacing_segments`、`_global_needs_more`、`logical_lines`　**呼び出し先**　`skip_string`
 
-#### 4.7.8 `typed_pointer_spans(source: str) -> list[tuple[int, int]]`
+#### 4.7.9 `typed_pointer_spans(source: str) -> list[tuple[int, int]]`
 
 **役割**　1 行の中の型付きポインタ（`i8*`、`%T addrspace(1)*`、`[2 x i8]*`、`void (i32)*`）の範囲を返す（仕様書 7.3 節、14.5 節）。
 
@@ -1487,7 +1527,7 @@ LLVM 18.1 の IR で文字列とコメントの外に `*` が現れるのは型�
 
 **呼び出し元**　`irml_parse_module`（第 1 パス）　**呼び出し先**　`strip_comment`、`_mask_strings`
 
-#### 4.7.9 `written_slices(source: str, spans: list[tuple[int, int]]) -> list[str]`
+#### 4.7.10 `written_slices(source: str, spans: list[tuple[int, int]]) -> list[str]`
 
 **役割**　`source` の中の範囲 `spans` を、整形（`normalize_spacing` と `normalize_names`、仕様書 14.6 節）の前の、入力に書かれたとおりのテキストに戻して返す（仕様書 14.2 節）。`source` は変換している文のテキストで、`_CTX` に挙げた論理的な行のコードを、コメントを除き前後の空白を除いて空白 1 つでつないだもの（またはその一部）である。整形前の行と位置の対応はモジュール変数 `_LINES`、`_WRITTEN`、`_CTX` から得る（3.6 節）。
 
@@ -1512,13 +1552,13 @@ declare <16x i16> @"k"() memory ( none ) "a$b"
 
 **呼び出し元**　`report_unparsed`、`report_unparsed_header`　**呼び出し先**　`strip_comment`
 
-#### 4.7.10 `_append_unparsed(node: etree._Element, fragments: list[str]) -> None`
+#### 4.7.11 `_append_unparsed(node: etree._Element, fragments: list[str]) -> None`
 
 **役割**　断片ごとに `<unparsed>` を `node` の最後に加える（仕様書 14.2 節）。1 つでも加えた場合、`<Function_Attrs>` があれば取り外して最後に付け直し、`<Function_Attrs>` を最後の子に保つ（仕様書 6.1 節）。
 
 **呼び出し元**　`report_unparsed`、`report_unparsed_header`　**呼び出し先**　`el`
 
-#### 4.7.11 `report_unparsed(node, source, table=None, implied=None) -> list[str]`
+#### 4.7.12 `report_unparsed(node, source, table=None, implied=None) -> list[str]`
 
 シグネチャ：`report_unparsed(node: etree._Element, source: str, table: TypeTable | None = None, implied: list[str] | None = None) -> list[str]`
 
@@ -1526,7 +1566,7 @@ declare <16x i16> @"k"() memory ( none ) "a$b"
 
 **呼び出し元**　`emit_instruction`、`emit_debug_record`、`emit_uselistorder`、`irml_parse_module`　**呼び出し先**　`unconsumed_spans`、`written_slices`、`_append_unparsed`
 
-#### 4.7.12 `report_unparsed_header(node, source, table=None) -> list[str]`
+#### 4.7.13 `report_unparsed_header(node, source, table=None) -> list[str]`
 
 シグネチャ：`report_unparsed_header(node: etree._Element, source: str, table: TypeTable | None = None) -> list[str]`
 
@@ -1568,17 +1608,17 @@ a:
 
 **呼び出し元**　`irml_parse_module`　**呼び出し先**　`unconsumed_spans`、`written_slices`、`_append_unparsed`
 
-#### 4.7.13 `class Instruction`
+#### 4.7.14 `class Instruction`
 
 **役割**　1 つの命令の分解結果（3.4 節）。
 
 **呼び出し元（生成する箇所）**　`parse_instruction`、`emit_constexpr`
 
-#### 4.7.14 `Instruction.__init__(self) -> None`
+#### 4.7.15 `Instruction.__init__(self) -> None`
 
 **役割**　すべての属性を空の値（空文字列、`None`、空のリスト）で初期化する（3.4 節の表）。
 
-#### 4.7.15 `parse_instruction(text: str) -> Instruction`
+#### 4.7.16 `parse_instruction(text: str) -> Instruction`
 
 **役割**　1 つの命令のテキスト（複数行のものは結合済み、コメントを除いたもの）を `Instruction` に分解する（仕様書 9 章）。
 
@@ -1598,7 +1638,7 @@ a:
 
 **呼び出し元**　`emit_function_body`　**呼び出し先**　`Instruction`、`metadata_tail`、`_mask_strings`
 
-#### 4.7.16 `optimization_flag_order(flags: list[str], opcode: str) -> list[str]`
+#### 4.7.17 `optimization_flag_order(flags: list[str], opcode: str) -> list[str]`
 
 **役割**　フラグのうち最適化の情報のものを、IR出力処理の出力順に並べて返す（仕様書 9.2 節）。
 
@@ -1606,7 +1646,7 @@ a:
 
 **呼び出し元**　`build_flag_nodes`　**呼び出し先**　なし
 
-#### 4.7.17 `build_flag_nodes(flags: list[str], opcode: str) -> list[etree._Element]`
+#### 4.7.18 `build_flag_nodes(flags: list[str], opcode: str) -> list[etree._Element]`
 
 **役割**　命令のフラグの要素の並びを、IR出力処理の出力順に作る（仕様書 9.2 節）。
 
@@ -1634,7 +1674,7 @@ a:
 
 **呼び出し元**　`emit_instruction`、`emit_constexpr`　**呼び出し先**　`optimization_flag_order`、`sanitize_tag`
 
-#### 4.7.18 `emit_instruction(body_el: etree._Element, ins: Instruction, table: TypeTable) -> etree._Element`
+#### 4.7.19 `emit_instruction(body_el: etree._Element, ins: Instruction, table: TypeTable) -> etree._Element`
 
 **役割**　`Instruction` を命令の要素にして `body_el`（`<body>`）に加え、検査まで行う（仕様書 9 章）。
 
@@ -1664,13 +1704,13 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_function_body`　**呼び出し先**　`sanitize_tag`、`_HANDLERS` の変換関数、`_emit_binary`、`_emit_cast`、`_emit_generic`、`el`、`report_unparsed`、`build_flag_nodes`、`emit_attrs`、`emit_metadata`
 
-#### 4.7.19 opcode ごとの変換関数の共通事項
+#### 4.7.20 opcode ごとの変換関数の共通事項
 
 以下の `_emit_*` 関数（`_emit_unwind` と `_emit_within` を除く）は、どれも `(node, ins, table)` を引数とし、`emit_instruction` が作った命令の要素 `node` に、`ins.rest` を読んで子要素を加える。戻り値は無い。フラグ、順序、`<attrs>`、`<metadata>` は呼び出し元の `emit_instruction` が加えるので、変換関数は加えない。定数式のときは `emit_constexpr` から呼ばれ、作った `<output>` は呼び出し元が取り除く。型の注記は無い（`node`、`ins`、`table` の型はそれぞれ `etree._Element`、`Instruction`、`TypeTable` である）。
 
 変換関数の多くは `split_top_level(ins.rest)` でオペランドに分け、`read_type` で型と値に分け、型を `describe_type` か `render_type`、値を `emit_value` で書く。オペランドが足りない場合、`parts[2]` などの参照で `IndexError` が起き、`emit_instruction` の手順 3 の扱いになる。オペランドが多すぎる場合は、読まなかった部分が残余の検査で `<unparsed>` になる。
 
-#### 4.7.20 `_emit_generic(node, ins, table) -> None`
+#### 4.7.21 `_emit_generic(node, ins, table) -> None`
 
 **役割**　`_HANDLERS` にも二項演算・キャストにも当たらない命令（`fence`、`freeze`、`resume`、未知の opcode）を変換する（仕様書 10.15 節）。
 
@@ -1678,7 +1718,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`split_top_level`、`emit_typed_value`
 
-#### 4.7.21 `_emit_binary(node, ins, table) -> None`
+#### 4.7.22 `_emit_binary(node, ins, table) -> None`
 
 **役割**　二項演算を `<output>` `<type>` `<input1>` `<input2>` にする（仕様書 10.1 節）。
 
@@ -1686,7 +1726,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`、`emit_constexpr`　**呼び出し先**　`el`、`read_type`、`describe_type`、`split_top_level`、`emit_value`
 
-#### 4.7.22 `_emit_cast(node, ins, table) -> None`
+#### 4.7.23 `_emit_cast(node, ins, table) -> None`
 
 **役割**　キャストを `<output>` `<type>` `<input>` `<to>` にする（仕様書 10.2 節）。
 
@@ -1694,7 +1734,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`、`emit_constexpr`　**呼び出し先**　`el`、`find_top_level_word`、`read_type`、`describe_type`、`emit_value`
 
-#### 4.7.23 `_emit_alloca(node, ins, table) -> None`
+#### 4.7.24 `_emit_alloca(node, ins, table) -> None`
 
 **役割**　`alloca` を変換する（仕様書 10.3 節）。
 
@@ -1702,7 +1742,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`split_top_level`、`read_type`、`render_type`
 
-#### 4.7.24 `_pointer_node(node, tag, text, table) -> etree._Element`
+#### 4.7.25 `_pointer_node(node, tag, text, table) -> etree._Element`
 
 **役割**　ポインタオペランド（`load` の `<input>`、`store` の `<output>`、`getelementptr` `atomicrmw` `cmpxchg` の `<input>`）を `<tag>[<addrspace>N</addrspace>]<ptr>値</ptr>` にして返す（仕様書 10.4 節「ポインタオペランドのアドレス空間」）。
 
@@ -1710,7 +1750,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`_emit_load`、`_emit_store`、`_emit_gep`、`_emit_atomicrmw`、`_emit_cmpxchg`　**呼び出し先**　`read_type`、`describe_type`、`el`、`strip_param_attributes`、`emit_value`、`emit_param_attrs`
 
-#### 4.7.25 `_emit_load(node, ins, table) -> None`
+#### 4.7.26 `_emit_load(node, ins, table) -> None`
 
 **役割**　`load` を `<output>`、型のコア型要素、`<input>`（ポインタ）にする（仕様書 10.4 節）。
 
@@ -1718,7 +1758,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`split_top_level`、`read_type`、`render_type`、`_pointer_node`
 
-#### 4.7.26 `_emit_store(node, ins, table) -> None`
+#### 4.7.27 `_emit_store(node, ins, table) -> None`
 
 **役割**　`store` を、値の型のコア型要素、`<input>`（書き込む値）、`<output>`（書き込み先のポインタ）にする（仕様書 10.5 節、9.1 節）。
 
@@ -1726,7 +1766,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`split_top_level`、`read_type`、`render_type`、`emit_value`、`_pointer_node`、`el`
 
-#### 4.7.27 `_emit_gep(node, ins, table) -> None`
+#### 4.7.28 `_emit_gep(node, ins, table) -> None`
 
 **役割**　`getelementptr` を `<output>`、型のコア型要素、`<input>`（ポインタ）、`<indices>` にする（仕様書 10.6 節）。定数式の `getelementptr` にも使う。
 
@@ -1734,7 +1774,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`、`emit_constexpr`　**呼び出し先**　`el`、`split_top_level`、`read_type`、`render_type`、`_pointer_node`、`emit_typed_value`
 
-#### 4.7.28 `_call_head_starts(t: str) -> bool`
+#### 4.7.29 `_call_head_starts(t: str) -> bool`
 
 **役割**　`t` が `[戻り値属性] [addrspace(N)] 型 呼び出し先...` の形で始まるかを返す。
 
@@ -1742,7 +1782,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`_split_callee`　**呼び出し先**　`strip_param_attributes`、`read_type`
 
-#### 4.7.29 `_split_callee(rest: str)`
+#### 4.7.30 `_split_callee(rest: str)`
 
 **役割**　呼び出し命令の opcode より後ろを、`(戻り値型, 関数型, 呼び出し先, 引数のテキスト, 残り, 戻り値属性, 修飾)` に分ける（仕様書 10.7 節）。戻り値の型の注記は無い。
 
@@ -1758,7 +1798,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`_emit_call`　**呼び出し先**　`top_level_paren_spans`、`read_calling_conv`、`printed_calling_conv`、`_call_head_starts`、`strip_param_attributes`、`read_type`、`match_bracket`
 
-#### 4.7.30 `emit_func_type(node: etree._Element, fn_type: str, table: TypeTable) -> etree._Element`
+#### 4.7.31 `emit_func_type(node: etree._Element, fn_type: str, table: TypeTable) -> etree._Element`
 
 **役割**　呼び出しの明示的な関数型 `(ptr, ...)` を `<func_type><args><arg><type>..</type></arg>...<vararg/></args></func_type>` にする（仕様書 10.7 節、7.10 節）。戻り値型は呼び出しの `<type>` にあるので含めない。
 
@@ -1766,7 +1806,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`_emit_call`　**呼び出し先**　`split_top_level`、`describe_type`
 
-#### 4.7.31 `emit_inline_asm(node: etree._Element, callee: str) -> bool`
+#### 4.7.32 `emit_inline_asm(node: etree._Element, callee: str) -> bool`
 
 **役割**　呼び出し先がインラインアセンブリなら、`<func_name>` の代わりに `<inline_asm>` を作って真を返す（仕様書 10.7 節）。
 
@@ -1774,7 +1814,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`_emit_call`　**呼び出し先**　`el`
 
-#### 4.7.32 `_emit_bundles(node: etree._Element, text: str, table: TypeTable) -> None`
+#### 4.7.33 `_emit_bundles(node: etree._Element, text: str, table: TypeTable) -> None`
 
 **役割**　operand bundle の並び（`[` `]` の中）を `<bundles><bundle><tag>..</tag><args>..</args></bundle>...</bundles>` にする（仕様書 10.7 節「operand bundle」）。
 
@@ -1782,7 +1822,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`_emit_call_tail`　**呼び出し先**　`split_top_level`、`el`、`emit_typed_value`
 
-#### 4.7.33 `_emit_call(node, ins, table) -> None`
+#### 4.7.34 `_emit_call(node, ins, table) -> None`
 
 **役割**　`call` `invoke` `callbr` を変換する（仕様書 10.7 節）。
 
@@ -1814,7 +1854,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`（`_HANDLERS` 経由）　**呼び出し先**　`el`、`_split_callee`、`describe_type`、`emit_param_attrs`、`emit_func_type`、`emit_inline_asm`、`emit_value`、`split_top_level`、`emit_typed_value`、`_emit_call_tail`、`_add_implied`
 
-#### 4.7.34 `_emit_call_tail(node, ins, tail: str, table) -> None`
+#### 4.7.35 `_emit_call_tail(node, ins, tail: str, table) -> None`
 
 **役割**　呼び出しの引数リストより後ろの部分を処理する。
 
@@ -1829,7 +1869,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`_emit_call`　**呼び出し先**　`inline_fn_attrs`、`match_bracket`、`_emit_bundles`、`el`、`split_top_level`
 
-#### 4.7.35 `_emit_ret(node, ins, table) -> None`
+#### 4.7.36 `_emit_ret(node, ins, table) -> None`
 
 **役割**　`ret` を変換する（仕様書 10.8 節）。
 
@@ -1837,15 +1877,15 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`read_type`、`describe_type`、`emit_value`
 
-#### 4.7.36 `_emit_br(node, ins, table) -> None`
+#### 4.7.37 `_emit_br(node, ins, table) -> None`
 
 **役割**　`br` を変換する（仕様書 10.8 節）。
 
-**処理内容**　部分が 1 つなら、最初の `label` を除いて `<dest>` にする。そうでなければ、条件の型を `<type>`、値を `<input>`、2 つ目と 3 つ目の部分から `label` を除いて `<iftrue>` と `<iffalse>` にする。3 つ目が無ければ `IndexError` になる（4.7.18 の例）。
+**処理内容**　部分が 1 つなら、最初の `label` を除いて `<dest>` にする。そうでなければ、条件の型を `<type>`、値を `<input>`、2 つ目と 3 つ目の部分から `label` を除いて `<iftrue>` と `<iffalse>` にする。3 つ目が無ければ `IndexError` になる（4.7.19 の例）。
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`split_top_level`、`el`、`read_type`、`describe_type`、`emit_value`
 
-#### 4.7.37 `_emit_switch(node, ins, table) -> None`
+#### 4.7.38 `_emit_switch(node, ins, table) -> None`
 
 **役割**　`switch` を変換する（仕様書 10.8 節）。
 
@@ -1855,7 +1895,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`_mask_strings`、`split_top_level`、`read_type`、`describe_type`、`emit_value`、`el`
 
-#### 4.7.38 `_emit_cmp(node, ins, table) -> None`
+#### 4.7.39 `_emit_cmp(node, ins, table) -> None`
 
 **役割**　`icmp` と `fcmp` を `<output>` `<cond>` `<type>` `<input1>` `<input2>` にする（仕様書 10.9 節）。定数式の比較にも使う。
 
@@ -1863,7 +1903,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`、`emit_constexpr`　**呼び出し先**　`el`、`read_type`、`describe_type`、`split_top_level`、`emit_value`
 
-#### 4.7.39 `_emit_phi(node, ins, table) -> None`
+#### 4.7.40 `_emit_phi(node, ins, table) -> None`
 
 **役割**　`phi` を `<output>` `<type>` `<incomings>` にする（仕様書 10.10 節）。
 
@@ -1871,7 +1911,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`read_type`、`describe_type`、`split_top_level`、`emit_value`
 
-#### 4.7.40 `_emit_select(node, ins, table) -> None`
+#### 4.7.41 `_emit_select(node, ins, table) -> None`
 
 **役割**　`select` を `<output>` `<type>`（条件の型）`<input>` `<iftrue>` `<iffalse>` にする（仕様書 10.11 節）。
 
@@ -1879,13 +1919,13 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`split_top_level`、`read_type`、`describe_type`、`emit_value`、`emit_typed_value`
 
-#### 4.7.41 `_emit_fneg(node, ins, table) -> None`
+#### 4.7.42 `_emit_fneg(node, ins, table) -> None`
 
 **役割**　単項の `fneg` を `<output>` `<type>` `<input>` にする（仕様書 10.1 節）。
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`read_type`、`describe_type`、`emit_value`
 
-#### 4.7.42 `_emit_aggregate(node, ins, table) -> None`
+#### 4.7.43 `_emit_aggregate(node, ins, table) -> None`
 
 **役割**　`extractvalue` `insertvalue` `extractelement` `insertelement` `shufflevector` を変換する（仕様書 10.12 節）。定数式の `extractelement` `insertelement` `shufflevector` にも使う。
 
@@ -1893,7 +1933,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`、`emit_constexpr`　**呼び出し先**　`el`、`split_top_level`、`read_type`、`describe_type`、`emit_value`、`emit_typed_value`
 
-#### 4.7.43 `_emit_atomicrmw(node, ins, table) -> None`
+#### 4.7.44 `_emit_atomicrmw(node, ins, table) -> None`
 
 **役割**　`atomicrmw` を `<output>` `<operation>` `<input>`（ポインタ）`<value>` `<align>` にする（仕様書 10.13 節）。
 
@@ -1901,7 +1941,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`read_type`、`split_top_level`、`_pointer_node`、`emit_typed_value`
 
-#### 4.7.44 `_emit_cmpxchg(node, ins, table) -> None`
+#### 4.7.45 `_emit_cmpxchg(node, ins, table) -> None`
 
 **役割**　`cmpxchg` を `<output>` `<input>`（ポインタ）`<cmp>` `<new>` `<align>` にする（仕様書 10.13 節）。
 
@@ -1909,7 +1949,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`split_top_level`、`_pointer_node`、`emit_typed_value`
 
-#### 4.7.45 `_emit_landingpad(node, ins, table) -> None`
+#### 4.7.46 `_emit_landingpad(node, ins, table) -> None`
 
 **役割**　`landingpad` を `<output>` `<type>` `<clauses>` にする（仕様書 10.14 節）。
 
@@ -1917,7 +1957,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`read_type`、`describe_type`、`_read_constant`、`emit_value`
 
-#### 4.7.46 `_emit_indirectbr(node, ins, table) -> None`
+#### 4.7.47 `_emit_indirectbr(node, ins, table) -> None`
 
 **役割**　`indirectbr` を `<type>` `<input>` `<dests>` にする（仕様書 10.8 節）。
 
@@ -1925,7 +1965,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`split_top_level`、`read_type`、`describe_type`、`emit_value`、`el`
 
-#### 4.7.47 `_emit_va_arg(node, ins, table) -> None`
+#### 4.7.48 `_emit_va_arg(node, ins, table) -> None`
 
 **役割**　`va_arg` を `<output>` `<type>` `<input>` `<result_type>` にする（仕様書 10.17 節）。
 
@@ -1933,19 +1973,19 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`split_top_level`、`read_type`、`describe_type`、`emit_value`
 
-#### 4.7.48 `_emit_unreachable(node, ins, table) -> None`
+#### 4.7.49 `_emit_unreachable(node, ins, table) -> None`
 
 **役割**　`unreachable` の変換関数。何もしない（`<metadata>` は `emit_instruction` が加える）。
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　なし
 
-#### 4.7.49 `_strip_label(text: str) -> str`
+#### 4.7.50 `_strip_label(text: str) -> str`
 
 **役割**　先頭の `label ` を除く（`label %bb` → `%bb`）。
 
 **呼び出し元**　`_emit_catchswitch`、`_emit_catchret`　**呼び出し先**　なし
 
-#### 4.7.50 `_emit_unwind(node, text: str) -> None`
+#### 4.7.51 `_emit_unwind(node, text: str) -> None`
 
 **役割**　`unwind label %bb` を `<unwind>%bb</unwind>`、`unwind to caller` を `<unwind><caller/></unwind>` にする（仕様書 10.14 節）。
 
@@ -1953,13 +1993,13 @@ br i1 %c, label %a
 
 **呼び出し元**　`_emit_catchswitch`、`_emit_cleanupret`　**呼び出し先**　`el`、`IRMLError`
 
-#### 4.7.51 `_emit_within(node, text: str) -> str`
+#### 4.7.52 `_emit_within(node, text: str) -> str`
 
 **役割**　`within 親 ...` の親を `<within>` にし、残りを返す（仕様書 10.14 節）。`within` で始まらなければ `text` をそのまま返す。親は `none` か `%名前`。`within` と `%名前` の間の空白は無くてもよい（`within%p`）が、`within none` には空白が要る。
 
 **呼び出し元**　`_emit_catchswitch`、`_emit_funclet_pad`　**呼び出し先**　`el`
 
-#### 4.7.52 `_emit_catchswitch(node, ins, table) -> None`
+#### 4.7.53 `_emit_catchswitch(node, ins, table) -> None`
 
 **役割**　`catchswitch within 親 [label %h, ...] unwind ...` を `<output>` `<within>` `<handlers>` `<unwind>` にする（仕様書 10.14 節）。
 
@@ -1967,7 +2007,7 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`_emit_within`、`match_bracket`、`split_top_level`、`_strip_label`、`_emit_unwind`
 
-#### 4.7.53 `_emit_funclet_pad(node, ins, table) -> None`
+#### 4.7.54 `_emit_funclet_pad(node, ins, table) -> None`
 
 **役割**　`catchpad` / `cleanuppad within 親 [引数...]` を `<output>` `<within>` `<args>` にする（仕様書 10.14 節）。
 
@@ -1975,13 +2015,13 @@ br i1 %c, label %a
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`_emit_within`、`match_bracket`、`split_top_level`、`emit_typed_value`
 
-#### 4.7.54 `_emit_catchret(node, ins, table) -> None`
+#### 4.7.55 `_emit_catchret(node, ins, table) -> None`
 
 **役割**　`catchret from %pad to label %bb` を `<from>` と `<dest>` にする（仕様書 10.14 節）。`from` と `%pad` の間の空白は無くてもよい。形が合わなければ何も作らず、残余の検査に任せる。
 
 **呼び出し元**　`emit_instruction`　**呼び出し先**　`el`、`_strip_label`
 
-#### 4.7.55 `_emit_cleanupret(node, ins, table) -> None`
+#### 4.7.56 `_emit_cleanupret(node, ins, table) -> None`
 
 **役割**　`cleanupret from %pad unwind ...` を `<from>` と `<unwind>` にする（仕様書 10.14 節）。`from` と `%pad` の間の空白は無くてもよい。形が合わなければ何も作らない。
 
@@ -2211,14 +2251,16 @@ define dso_local newcc_2030 noundef i32 @d() {
 
 1. 行の番号 `index` を `line_index` から得る（`None` なら −1）。`strip_comment` でコードとコメントに分ける
 2. コードが空でコメントがあれば、`carry` に溜める。古い形式の `; <label>:N` もただのコメントである
-3. `uselistorder` の行：`flush()` の後、`_CTX` をこの行の番号だけ（`line_index` が `None` なら空）にし、`define_el` の直下の `<uselistorders>`（無ければ作る）に `emit_uselistorder` で加え、コメントを置く
-4. ラベルの行（`LABEL_RE`）：`flush()` の後、`open_block` でブロックを開き、ラベルの行の末尾のコメントを `<label>` の直後に、前のコメントだけの行を `<block>` の直前に置く
+3. `uselistorder` の行：`flush()` の後、`state["uselistorder"]` を真にし、`_CTX` をこの行の番号だけ（`line_index` が `None` なら空）にし、`define_el` の直下の `<uselistorders>`（無ければ作る）に `emit_uselistorder` で加え、コメントを置く
+4. ラベルの行（`LABEL_RE`）：`flush()` の後、`open_block` でブロックを開き、ラベルの行の末尾のコメントを `<label>` の直後に、前のコメントだけの行を `<block>` の直前に置く。開いているブロックが終端命令で終わっていなければ（`state["body"]` があり `state["terminated"]` が偽）、`IRMLError`（`expected instruction opcode`）を送出する
 5. 溜めている命令があり、その括弧が閉じていない（`bracket_delta` の和が 0 でない）か、この行が新しい命令を始めない場合：継続行として溜める（行の番号は `pending_index` に加える）。この行の前のコメントだけの行は `pending_mid` に、末尾のコメントは `pending_comments` に加える。`switch` の表の行、`invoke` の `to label ...` の行、`landingpad` の句の行がこれに当たる
 6. それ以外：`flush()` の後、この行（と行の番号）を新しい命令として溜め始める。`carry` を `pending_before` にする
 
-最後に `flush()` を呼ぶ。ブロックが 1 つも無ければ名前の無い空のブロックを開く。`carry` に残ったコメントだけの行を返す。
+最後に `flush()` を呼ぶ。ブロックが 1 つも無ければ `IRMLError`（`function body requires at least one basic block`）を、最後のブロックが終端命令で終わっていなければ `IRMLError`（`expected instruction opcode`）を送出する。`carry` に残ったコメントだけの行を返す。
 
-**呼び出し元**　`irml_parse_module`　**呼び出し先**　`el`、`strip_comment`、`emit_uselistorder`、`place_comments`、`bracket_delta`、`emit_debug_record`、`parse_instruction`、`_yields_value`、`emit_instruction`、`lead_comments`
+**関数の構文の検査**（仕様書 8 章、14.5 節）　`state["uselistorder"]` は、関数内の `uselistorder` を読んだ後に真になる。真になった後に命令（`flush` の中）かラベルが来れば `IRMLError`（`expected uselistorder directive`）を送出する。これらは LLVM 18.1.3 の `LLParser::parseFunctionBody` と `parseBasicBlock` と同じ条件である。
+
+**呼び出し元**　`irml_parse_module`　**呼び出し先**　`el`、`strip_comment`、`emit_uselistorder`、`place_comments`、`bracket_delta`、`emit_debug_record`、`parse_instruction`、`_yields_value`、`emit_instruction`、`lead_comments`、`IRMLError`
 
 #### 4.8.20 `split_key_value(text: str) -> tuple[str | None, str]`
 
@@ -2339,15 +2381,15 @@ define dso_local newcc_2030 noundef i32 @d() {
 
 **役割**　1 つの物理的な行を、`(コード, コメントまたは None, 行末が文字列の中か)` に分ける。文字列が行をまたぐ場合に対応するため、行の始まりが文字列の中かを `in_string` で受け取る。
 
-**処理内容**　`"` で文字列の内外を切り替え、文字列の外の最初の `;` で分ける。`;` があれば行末は文字列の外である。
+**処理内容**　`"` が無い行は走査しない：`in_string` なら行全体が文字列の中なので `(line, None, True)`、そうでなければ最初の `;` で分けて返す。`"` がある行は、`"` で文字列の内外を切り替え、文字列の外の最初の `;` で分ける。`;` があれば行末は文字列の外である。
 
 **呼び出し元**　`logical_lines`（入れ子の `continues` を含む）　**呼び出し先**　なし
 
-#### 4.8.29 `_escape_in_strings(line: str) -> str`
+#### 4.8.29 `_escape_in_strings(line: str, in_str: bool = False) -> tuple[str, bool]`
 
-**役割**　1 つの物理的な行の、文字列リテラルの中の制御文字（`\x00`〜`\x1f` と `\x7f`）を `\XX` に置き換える（仕様書 14.6 節）。制御文字が無い行はそのまま返す。
+**役割**　1 つの物理的な行の、文字列リテラルの中の制御文字（`\x00`〜`\x1f` と `\x7f`）を `\XX` に置き換え（仕様書 14.6 節）、置き換えた行と、行の終わりで文字列の中にいるかを返す。
 
-**処理内容**　`"` で文字列の内外を切り替えながら 1 文字ずつ見る。コメントの中の `"` も切り替えに数える。前段の `escape_xml_invalid` が XML に書けない文字を既に置き換えているので、ここで実際に置き換わるのは主にタブ、`\x7f`、`\n` を伴わない単独の復帰（`\r`）である。
+**処理内容**　`"` が無く `in_str` も偽の行は、置き換える文字が無いのでそのまま返す。それ以外は `in_str`（前の行から続く文字列の中で始まるか）から始めて、`"` で文字列の内外を切り替えながら 1 文字ずつ見る。文字列の外の `;` から行末まではコメントなので、そのまま残す。`logical_lines` は、各行の戻り値の 2 つ目を次の行の `in_str` に渡すので、複数の行にまたがる文字列の 2 行目以降でも内外を正しく判定する（2 行目の文字列の後ろのタブを書き換えない）。前段の `escape_xml_invalid` が XML に書けない文字を既に置き換えているので、ここで実際に置き換わるのは主にタブ、`\x7f`、`\n` を伴わない単独の復帰（`\r`）である。
 
 **呼び出し元**　`logical_lines`　**呼び出し先**　なし
 
@@ -2361,6 +2403,8 @@ define dso_local newcc_2030 noundef i32 @d() {
 
 **役割**　文字列の外の、`pair` の 1 種類の括弧の開きと閉じの差を返す。
 
+**処理内容**　`pair` のどちらの括弧も無ければ走査せずに 0 を返す。あれば先頭から走査し、`"` は `skip_string` で飛ばす。
+
 **呼び出し元**　`logical_lines`（`{}`、`()`、`[]` について）　**呼び出し先**　`skip_string`
 
 #### 4.8.32 `_top_level_has(code: str, ch: str) -> bool`
@@ -2373,7 +2417,7 @@ define dso_local newcc_2030 noundef i32 @d() {
 
 **役割**　1 行に `%a = ... %b = ...` のように複数の命令が書かれているとき、2 つ目以降の `%x =` の前で分ける（仕様書 14.6 節）。
 
-**処理内容**　`ASSIGN_SPLIT_RE`（空白の後に `%名前 =` が続く位置）の一致のうち、行の先頭でなく、それより前の括弧が閉じていて（`_depth` が 0）、文字列の中でないものの位置で分ける。空の部分は除く。
+**処理内容**　`ASSIGN_SPLIT_RE`（`%名前` か `%番号` の後に `=` が続く位置。前の空白と `=` の前後の空白は無くてもよい：`%x%z=fsub`）の一致のうち、行の先頭でなく、それより前の括弧が閉じていて（`_depth` が 0）、文字列の中でないものの位置で分ける。空の部分は除く。`=` の後の空白を前提にしないのは、`LLLexer` が `=` を 1 つの字句として読み、名前は名前の文字の並びで終わるからである（仕様書 14.6 節）。
 
 **呼び出し元**　`_split_body_text`、`logical_lines`　**呼び出し先**　`_depth`、`_in_string`
 
@@ -2381,7 +2425,7 @@ define dso_local newcc_2030 noundef i32 @d() {
 
 **役割**　1 行に `%x =` の無い 2 つ目の命令がある場合（`store i32 %v, ptr %p, align 4 ret void`）、その opcode の前で分ける（仕様書 14.6 節）。
 
-**処理内容**　文字列の中を消した行で `_STMT_START_RE`（空白の後の opcode の語）を探し、次のいずれかに当たる一致は除く：行の先頭、直前が `=` で終わる、直前の語（`=` に続けて書かれた語も含む。`%x=tail call` の `tail`）が `atomicrmw` `volatile` `tail` `musttail` `notail`、括弧の中、`CONSTEXPR_OPCODES` の語の後に（語を挟んで）`(` が続くもの。残った位置で分け、2 つ目以降の部分に元の行の字下げを付ける。
+**処理内容**　文字列の中を消した行で `_STMT_START_RE`（名前の文字・`%` `@` `!` `#` `^` `"` の直後でない位置にあり、後ろに名前の文字が続かない opcode の語。空白の後に限らず `)` の直後なども含む：`call void @g()ret void`）を探し、次のいずれかに当たる一致は除く：行の先頭、直前が `=` で終わる、直前の語（`=` に続けて書かれた語も含む。`%x=tail call` の `tail`）が `atomicrmw` `volatile` `tail` `musttail` `notail`、括弧の中、`CONSTEXPR_OPCODES` の語の後に（語を挟んで）`(` が続くもの。残った位置で分け、2 つ目以降の部分に元の行の字下げを付ける。
 
 **呼び出し元**　`_split_body_text`、`logical_lines`　**呼び出し先**　`_mask_strings`、`_depth`
 
@@ -2389,7 +2433,7 @@ define dso_local newcc_2030 noundef i32 @d() {
 
 **役割**　モジュールレベルの 1 行に複数のグローバル変数の定義がある場合（`... align 1@"b" = internal global ptr @a`）、2 つ目以降の `@名前 =` の前で分ける。
 
-**処理内容**　文字列の中を消した行で `GLOBAL_DEF_SPLIT_RE` の一致を探し、行の先頭でなく、一致の終わりまでの括弧が閉じているものの位置で分ける。
+**処理内容**　文字列の中を消した行で `GLOBAL_DEF_SPLIT_RE`（`@名前` の後に `=` が続く位置。`=` の前後の空白は無くてもよい：`align 1@b=internal`）の一致を探し、行の先頭でなく、一致の終わりまでの括弧が閉じているものの位置で分ける。
 
 **呼び出し元**　`_split_metadata_defs`　**呼び出し先**　`_mask_strings`、`_depth`
 
@@ -2582,7 +2626,7 @@ docstring は根拠として、LLVM 18.1.3 の `LLParser::parseGlobal` が、リ
     - **関数の中**（`in_body`）：`{` か `(` が閉じていない、`,` で終わる、`[` が閉じていない（ただし `switch` の表は除く。表は `emit_function_body` が後でつなぐ）、次の行が `(` か `,` で始まる
     - **関数の外**：`define` の文で本体の `{` がまだ無い（`_body_brace` が `None`）、括弧が閉じていない（`_depth`）、`,` か `=` で終わる、`section` `partition` `code_model` `gc` `align` `prefix` `prologue` `personality` の語で終わる、`@名前 =` の文で `global` `constant` `alias` `ifunc` の語がまだ無い（語は `_KW_BEFORE`・`_KW_AFTER` で 1 つの字句であることを確かめるので、`@g=global i32 0` の `global` も語として見つかり、この条件ではつながない）、`declare` の文で括弧の外に `@` がまだ無い、次の行が `,` `[` `(` `<` `{` で始まる、次の行が `FN_ATTR_KEYWORDS` か `LEGACY_FN_ATTRS` の語か `#` と数字で始まる、`_global_needs_more` が真（`global` か `constant` の語の後に型が無いか、`external`・`extern_weak` でない定義で型だけがある）で、かつ次のコードの行（`_scan` でコードが空白だけの行、すなわち空行とコメントだけの行を飛ばした最初の行）があり、それが `STATEMENT_START_RE` に一致しない、文全体が名前だけ（`TOP_LEVEL_NAME_ONLY_RE` に `fullmatch`）。上から順に調べ、最初に当てはまったもので真を返す。ただし `define` の文では、本体の `{` の有無だけで結果が決まり、後の条件は調べない
 
-    名前だけの文の例は `@q` の次の行が `= global i32 3` の場合で、`@q = global i32 3` になる。`_global_needs_more` の条件で次の行がモジュールレベルの文を始める場合はつながない。たとえば `@dllimport.var = dllimport global i32`（初期化子も `external` のリンケージも無く、LLVM 18.1 では誤り）の後にコメントだけの行と `define private void @private() {` が続く入力（`llvm/test` の `Bitcode/linkage-types-3.2.ll`）では、グローバル変数は初期化子の無いまま 1 行で残り、`define` は通常どおり変換される。このグローバル変数は `<var><type>i32</type></var>` だけになり、`<unparsed>` は出ない。初期化子が無いことは、`--strict` のときに `_run` が `missing_initializers` で報告する（4.8.55）。つなぐ場合、間のコメントだけの行も 1 行ずつつながれ（コードは空）、そのコメントは手順 3 の扱いになる。`TOP_LEVEL_NAME_ONLY_RE` の名前の文字に `\` を含むので、`!llvm.named.register.r1\3A0` のような `\` を含むメタデータの名前も 1 つの名前として扱う。`@anInt = global i32 1` の次の行が `alias i32 @anAlias` のような、どの条件にも当たらない行は、つながずに別の行のままにする（`irml_parse_module` でモジュールレベルの `<unparsed>` になる）
+    名前だけの文の例は `@q` の次の行が `= global i32 3` の場合で、`@q = global i32 3` になる。`_global_needs_more` の条件で次の行がモジュールレベルの文を始める場合はつながない。たとえば `@dllimport.var = dllimport global i32`（初期化子も `external` のリンケージも無く、LLVM 18.1 では誤り）の後にコメントだけの行と `define private void @private() {` が続く入力（`llvm/test` の `Bitcode/linkage-types-3.2.ll`）では、グローバル変数は初期化子の無いまま 1 行で残り、`define` は通常どおり変換される。このグローバル変数は `<var><type>i32</type></var>` だけになり、`<unparsed>` は出ない。初期化子が無いことは、`irml_parse_module` の後処理で `missing_initializers` が見つけ、`IRMLError` になる（4.8.56、仕様書 11 章）。つなぐ場合、間のコメントだけの行も 1 行ずつつながれ（コードは空）、そのコメントは手順 3 の扱いになる。`TOP_LEVEL_NAME_ONLY_RE` の名前の文字に `\` を含むので、`!llvm.named.register.r1\3A0` のような `\` を含むメタデータの名前も 1 つの名前として扱う。`@anInt = global i32 1` の次の行が `alias i32 @anAlias` のような、どの条件にも当たらない行は、つながずに別の行のままにする（`irml_parse_module` でモジュールレベルの `<unparsed>` になる）
 3. つないだ場合、途中の行のコメントは `;コメント` の行として文の前に出力し、最後の行のコメントを文の末尾に付ける
 4. 文を分ける
     - 関数の外の `define` の文で、本体の `{` の後ろにコードがある：`_closing_brace` で `}` が見つかれば、ヘッダ、`_split_body_text` の結果、`}` に分ける（1 行の関数）。見つからなければ、ヘッダと `_split_body_text` の結果に分け、関数の中に入る
@@ -2606,46 +2650,58 @@ docstring は根拠として、LLVM 18.1.3 の `LLParser::parseGlobal` が、リ
 - **入れ子の関数 `section(name)`**：2.4 節
 - **状態の変数**：`pending_func_attrs`（`; Function Attrs:` の内容。次の `define` / `declare` の `<Function_Attrs>` の `description` になり、使うと `None` に戻る。仕様書 6.1 節）、`summary`（`<summary>` の行）、`carry`（まだ置いていないコメントだけの行の中身）、`carry_raw`（同じ行の `written`。サマリー用）、`last_was_summary`
 - **コメントだけの行**：`; ModuleID = '...'` と `; Function Attrs: ...` は要素の属性になり、`<comment>` にはならない。それ以外は `carry` と `carry_raw` に溜める
-- **ヘッダの行**：`HEADER_LINE_RE` に一致すれば、`source_filename` か `target_名前` を属性名として値を入れる（仕様書 4 章）。一致しない形（`=` の無い行など）は最後の分岐まで進んでモジュールレベルの `<unparsed>` になる（仕様書 14.1 節）
+- **ヘッダの行**：`HEADER_LINE_RE` に一致すれば、`source_filename` か `target_名前` を属性名として値を入れる（仕様書 4 章）。一致しない形（`=` の無い行など）は最後の分岐まで進んでモジュールレベルの `<unparsed>` になる（仕様書 14.1 節）。変数 `header_done` は、ヘッダの行でもコメントだけの行でもない最初の行を読んだときに真にする。真になった後に `HEADER_LINE_RE` に一致する行があれば、`IRMLError`（`expected top-level entity`）を送出する（仕様書 4 章、14.5 節。LLVM 18.1.3 の `LLParser::Run` は `parseTargetDefinitions` で先頭のこれらの行だけを読む）
 - **サマリーの行**：前のコメントだけの行（`carry_raw` の内容）と行の `written` を `summary` に加える。`carry` は捨てる（仕様書 13.5 節）
-- **`define`**：ヘッダが `{` で終わるまで次の行のコードを空白 1 つでつなぎ（`logical_lines` の後では通常すでにつながっている）、ヘッダの行の番号を `head_ctx` に集める。`}` だけの行までを本体として集め、本体の行の番号を `body_index` に集める。2.5 節の手順で処理する。`emit_signature` には `head.removeprefix("define").rstrip().removesuffix("{")` を渡す。`removesuffix` なので、末尾の `{` は 1 つだけ除かれる（`{{` で終われば 1 つ残る）。`emit_function_body` には `body_index` を渡す。`report_unparsed_header` の前に `_CTX[:] = head_ctx` とし、`head.rstrip().removesuffix("{")`（`define` を含む）を検査する。ヘッダの行のコメントは `<metadata>` の直後、`}` の行のコメントは `<define>` の最後に置く
+- **`define`**：ヘッダが `{` で終わるまで次の行のコードを空白 1 つでつなぎ（`logical_lines` の後では通常すでにつながっている）、ヘッダの行の番号を `head_ctx` に集める。`}` だけの行までを本体として集め、本体の行の番号を `body_index` に集める。`}` の行が無いままファイルの末尾に達すれば、`IRMLError`（`found end of file when expecting more instructions`）を送出する（仕様書 8 章、14.5 節）。2.5 節の手順で処理する。`emit_signature` には `head.removeprefix("define").rstrip().removesuffix("{")` を渡す。`removesuffix` なので、末尾の `{` は 1 つだけ除かれる（`{{` で終われば 1 つ残る）。`emit_function_body` には `body_index` を渡す。`report_unparsed_header` の前に `_CTX[:] = head_ctx` とし、`head.rstrip().removesuffix("{")`（`define` を含む）を検査する。ヘッダの行のコメントは `<metadata>` の直後、`}` の行のコメントは `<define>` の最後に置く
 - **`declare`**：`<declarations>` に `<declare>` を作り、`emit_signature`（`code.removeprefix("declare")` を渡す）、`<Function_Attrs>`、`report_unparsed`（行のコード全体）を行う
 - **番号付きメタデータ**：右辺の `!` より前の語（`distinct`。`distinct!{...}` のように空白が無くてもよい）を `storage` 属性に入れ（複数可）、`emit_metadata_value` を呼ぶ（仕様書 13.2 節）
 - **名前付きメタデータ**：`!{...}` なら `<nodes>` の中に要素ごとの `<node>`、それ以外は `<value>` にする（仕様書 13.1 節）
 - **どれにも当たらない行**：`<unparsed>` の `<line>` に `written`（コメントを含む）を入れる。前のコメントだけの行は `<unparsed>` の中の `<line>` の直前に `<comment>` として置かれる
 - **後処理**：2.9 節
 
-**呼び出し元**　`_run`　**呼び出し先**　`TypeTable`、`TypeTable.add`、`logical_lines`、`strip_comment`、`typed_pointer_spans`、`IRMLError`、`_unquote`、`header_comments`、`place_comments`、`el`、`report_unparsed`、`emit_type_definition`、`emit_signature`、`emit_function_body`、`report_unparsed_header`、`comment_element`、`attach_comments`、`emit_uselistorder`、`emit_attribute_group`、`split_top_level`、`emit_metadata_value`、`emit_global`
+**呼び出し元**　`_run`　**呼び出し先**　`missing_initializers`、`normalize_metadata_spacing`、`check_delimiters`、`TypeTable`、`TypeTable.add`、`logical_lines`、`strip_comment`、`typed_pointer_spans`、`IRMLError`、`_unquote`、`header_comments`、`place_comments`、`el`、`report_unparsed`、`emit_type_definition`、`emit_signature`、`emit_function_body`、`report_unparsed_header`、`comment_element`、`attach_comments`、`emit_uselistorder`、`emit_attribute_group`、`split_top_level`、`emit_metadata_value`、`emit_global`
 
-#### 4.8.52 `xml_to_string(root: etree._Element, pretty: bool = True) -> str`
+#### 4.8.52 `class IRMLInternalError(Exception)`
+
+**役割**　変換器が、仕様書で変換器が守ると定めた規則に反する XML を出力しそうになったことを表す例外である（今は仕様書 3.2 節の区切り文字の規則だけ）。`IRMLError` と違い、入力の誤りではなく変換器の誤りを表すため、`IRMLError` の派生クラスにしない。`main` が終了コード 2 にする（本書 1.3 節、仕様書 14.5 節）。中身は無い。
+
+**呼び出し元（送出する箇所）**　`check_delimiters`
+
+#### 4.8.53 `delimiter_allowed(e: etree._Element, text: str) -> bool`
+
+**役割**　子要素の無い要素 `e` の内容 `text` に、区切り文字があってよいかを返す（仕様書 3.2 節の表の 4 つの場合）。Schematron のパターン `delimiters`（`LLVM-IRML.sch`）と同じ条件である。
+
+**処理内容**　`content_kind(e, text)` が `None` でなければ真を返す。`content_kind` は、次のどれに当たるかを `"quoted"`、`"string"`、`"metadata"`、`"free"` で返し、どれにも当たらなければ `None` を返す。4 の判定は 3 より先に行う（`<unparsed>` の中の `!` で始まる内容は `"free"`）。
+
+1. 引用符で囲まれた文字列・名前：`"` がちょうど 2 つで、`text` が `"` で終わり、`"` で始まるか、`% @ $ ! c` の 1 文字の後に `"` が続く
+2. 引用符を除いて文字列を入れる要素：要素名が `UNQUOTED_STRING_TAGS`（`asm_string`、`constraints`、`module_asm`、`section`、`partition`、`gc`、`code_model`、`syncscope`）にある、親が `<string_attr>`、親が `<bundle>` の `<tag>`、親が `<target_ext>` の `<name>`
+3. メタデータの中身：`text` が `!` で始まる、`<metadata>` の `<data>` の `<value>`、祖先に `METADATA_ANCESTORS`（`metadata_def`、`named_metadata`、`summary`）か名前が `DI` で始まる要素がある
+4. 入力を書かれたとおりに残す要素：要素自身か祖先が `<unparsed>` か `<comment>`（`FREE_TAGS`）
+
+**呼び出し元**　`check_delimiters`　**呼び出し先**　`content_kind`
+
+#### 4.8.54 `check_delimiters(root: etree._Element) -> None`
+
+**役割**　木 `root` の、子要素の無い要素の内容に、仕様書 3.2 節の例外の外で区切り文字（空白・タブ・改行・復帰、`,`、`;`、`|`。`DELIMITERS`）が無いかを確かめる。`irml_parse_module` の最後に呼ばれる（2.9 節）。
+
+**処理内容**　`root.iter()` のうち、タグが文字列で（lxml のコメントなどを除く）子要素の無い要素について、内容が空白だけでなく、`DELIMITERS` の文字を含み、`delimiter_allowed` が偽であるものを集める。1 つでもあれば、最初のものの要素名・内容・XPath の位置と、ほかの件数を添えて `IRMLInternalError` を送出する。内容が空白だけの要素は対象にしない（仕様書 3.2 節）。木は変えない。
+
+```
+$ python3 llvmir2xml.py v.ll -o v.xml
+error: IRMLInternalError: 3.2: the content of an element holds a delimiter: <input2> '%x    %z=fsub <4 x float>%y' at /LLVM-IRML/define[1]/block/body/fadd/input2
+```
+
+**呼び出し元**　`irml_parse_module`　**呼び出し先**　`delimiter_allowed`、`IRMLInternalError`
+
+#### 4.8.55 `xml_to_string(root: etree._Element, pretty: bool = True) -> str`
 
 **役割**　木を XML の文字列にする。`etree.tostring` に `pretty_print=pretty`、`xml_declaration=True`、`encoding="UTF-8"` を渡し、バイト列を UTF-8 で文字列に戻して返す。XML 宣言は `<?xml version='1.0' encoding='UTF-8'?>` になる。
 
 **呼び出し元**　`_run`　**呼び出し先**　なし
 
-#### 4.8.53 `class _ArgumentParser(argparse.ArgumentParser)`
+#### 4.8.56 `missing_initializers(root: etree._Element) -> list[etree._Element]`
 
-**役割**　コマンドラインの誤りの終了コードを 3 にするための `argparse.ArgumentParser` の派生クラスである（本書 1.3 節、仕様書 14.5 節）。`argparse` は誤りを終了コード 2 で終えるが、この変換器では 2 は誤った IR を表すため、`error` だけを置き換える。
-
-**呼び出し元（生成する箇所）**　`main`
-
-#### 4.8.54 `_ArgumentParser.error(self, message: str)`
-
-**役割**　コマンドラインの誤り（必須の引数が無い、未知のオプションなど）を報告して終了する。`argparse` が `parse_args` の中から呼ぶ。
-
-**処理内容**　`print_usage(sys.stderr)` で使い方を、続けて `{self.prog}: error: {message}` を標準エラーに書き、`SystemExit(EXIT_OTHER_ERROR)` を送出する。戻らない。
-
-```
-$ python3 llvmir2xml.py
-usage: llvmir2xml.py [-h] [-o OUTPUT] [--compact] [--strict] input
-llvmir2xml.py: error: the following arguments are required: input
-```
-
-**呼び出し元**　`argparse` の `parse_args`（`main` から）　**呼び出し先**　なし
-
-#### 4.8.55 `missing_initializers(root: etree._Element) -> list[etree._Element]`
-
-**役割**　木 `root` の `<global>` のうち、初期化子が必要なのに無いものを返す（仕様書 11 章、14.4 節）。LLVM の LangRef はグローバル変数の定義に初期化子を求め、LLVM 18.1.3 の `LLParser::parseGlobal` は、リンケージが `external` か `extern_weak`（`GlobalValue::isValidDeclarationLinkage`）でない限り初期化子を読む（コードのコメントによる）。`logical_lines` が初期化子の無いまま残した定義（4.8.50 の `@dllimport.var = dllimport global i32` の例）などがこれに当たる。
+**役割**　木 `root` の `<global>` のうち、初期化子が必要なのに無いものを返す（仕様書 11 章、14.5 節）。`irml_parse_module` が後処理で呼び、1 つでもあれば `IRMLError` を送出する。LLVM の LangRef はグローバル変数の定義に初期化子を求め、LLVM 18.1.3 の `LLParser::parseGlobal` は、リンケージが `external` か `extern_weak`（`GlobalValue::isValidDeclarationLinkage`）でない限り初期化子を読む（コードのコメントによる）。`logical_lines` が初期化子の無いまま残した定義（4.8.50 の `@dllimport.var = dllimport global i32` の例）などがこれに当たる。
 
 **処理内容**　`root.xpath(MISSING_INITIALIZER_XPATH)` を返す。選ばれるのは、`/LLVM-IRML/globals/global` のうち、`<kind>` が `global` か `constant` で、子に `<external>` も `<extern_weak>` も無く、`<metadata>` と `<attrs>` の中のものを除いて子孫に `<value>` も `<value_info>` も無いものである。`alias` と `ifunc` は対象にならない。木は変えない。
 
@@ -2656,44 +2712,60 @@ llvmir2xml.py: error: the following arguments are required: input
 
 `@v` だけが返る。`@e` は宣言なので返らない。
 
-**呼び出し元**　`_run`　**呼び出し先**　なし
+**呼び出し元**　`irml_parse_module`　**呼び出し先**　なし
 
-#### 4.8.56 `main(argv: list[str] | None = None) -> int`
+#### 4.8.57 `main(argv: list[str] | None = None) -> int`
 
 **役割**　コマンドラインの入口（本書 1.2 節、1.3 節、仕様書 14.4 節、14.5 節）。引数を解析し、処理の本体を `_run` に任せ、例外を終了コードに変える。
 
-**処理内容**　`_ArgumentParser` に `input`、`-o`/`--output`、`--compact`、`--strict`（ヘルプは `<unparsed>` があるか初期化子の無いグローバル変数があれば 0 でない終了コードにする、という説明）を登録して `parse_args(argv)` で解析する（誤りなら `_ArgumentParser.error` が終了コード 3 で終える）。`_run(args)` を呼んでその戻り値を返す。`IRMLError` が送出されれば `error: 理由` を標準エラーに書いて `EXIT_INPUT_ERROR`（2）を返す。それ以外の `Exception` の派生クラスの例外（`FileNotFoundError`、`UnicodeDecodeError`、出力先に書けない場合の `OSError` の派生クラス、変換器の内部の誤りなど）なら `error: 例外の型名: 理由` を書いて `EXIT_OTHER_ERROR`（3）を返す。ファイルの最後の `if __name__ == "__main__": raise SystemExit(main())` から呼ばれる。
+**処理内容**　`argparse.ArgumentParser` に `input`、`-o`/`--output`、`--compact`、`--allow-unparse`（ヘルプは `<unparsed>` があっても XML を書いて終了コード 0 にする、という説明）を登録して `parse_args(argv)` で解析する（誤りなら `argparse` が終了コード 2 で終える）。`_run(args)` を呼んでその戻り値を返す。`IRMLError` が送出されれば `error: 理由` を標準エラーに書いて `EXIT_INPUT_ERROR`（1）を返す。それ以外の `Exception` の派生クラスの例外（`FileNotFoundError`、`UnicodeDecodeError`、出力先に書けない場合の `OSError` の派生クラス、変換器の内部の誤りなど）なら `error: 例外の型名: 理由` を書いて `EXIT_OTHER_ERROR`（2）を返す。ファイルの最後の `if __name__ == "__main__": raise SystemExit(main())` が、戻り値を終了コードにする。
 
-**呼び出し元**　なし（スクリプトとして実行したとき）　**呼び出し先**　`_ArgumentParser`、`_run`
+**呼び出し元**　なし（スクリプトとして実行したとき）　**呼び出し先**　`_run`
 
-#### 4.8.57 `_run(args) -> int`
+#### 4.8.58 `_run(args) -> int`
 
-**役割**　`main` のために、入力の読み込み、変換、書き出し、`--strict` の報告（`<unparsed>` と初期化子の無いグローバル変数）を行い、終了コードを返す。
+**役割**　`main` のために、入力の読み込み、変換、`<unparsed>` の報告、書き出しを行い、終了コードを返す。
 
-**処理内容**　`args.input` が `-` なら標準入力、それ以外はファイルを UTF-8 として読む。`irml_parse_module` で変換し、`xml_to_string` で文字列にして（`--compact` なら字下げ無し）、`-o` があればファイル、無ければ標準出力に書く。書き出した後、`root.findall(".//unparsed")` で `<unparsed>` を、`missing_initializers(root)` で初期化子の無いグローバル変数の定義を集める。`--strict` で、どちらかが 1 つ以上あれば次を標準エラーに書き、`EXIT_UNPARSED`（1）を返す（本書 1.2 節）。
+**処理内容**　`args.input` が `-` なら標準入力、それ以外はファイルを UTF-8 として読む。`irml_parse_module` で変換し、`root.findall(".//unparsed")` で `<unparsed>` を集める。1 つ以上あり、`--allow-unparse` が無ければ、XML を書き出さずに次を標準エラーに書き、`EXIT_UNPARSED`（3）を返す（本書 1.2 節）。
 
 1. `<unparsed>` ごとの報告：`<line>` を持つもの（モジュールレベル）は `<line>` ごとに、それ以外は親要素の名前と識別名を添えて書く
-2. `<unparsed>` があれば、件数 `N unparsed fragment(s)`（`<unparsed>` が無ければ書かない）
-3. 初期化子の無いグローバル変数ごとに `no initializer: <global> @名前`
-4. それが 1 つ以上あれば、件数 `M global variable(s) without an initializer`
+2. 件数 `N unparsed fragment(s)`
 
 ```llvm
-@v = dllimport global i32
-@e = external global i32
 @a = global i32 0 align 4
 ```
 
 ```
-$ python3 llvmir2xml.py m.ll --strict -o m.xml
+$ python3 llvmir2xml.py m.ll -o m.xml
 unparsed: <global> @a: align 4
 1 unparsed fragment(s)
-no initializer: <global> @v
-1 global variable(s) without an initializer
 ```
 
-それ以外（`--strict` が無いか、どちらも無い）は `EXIT_OK`（0）を返す。`--strict` が無ければ、初期化子の無いグローバル変数があっても何も書かず 0 を返す。この検査は XML を変えず、`<unparsed>` も加えない。例外は捕捉せず、`main` に任せる。変換が終わる前の例外では何も書き出さないので、終了コード 2 と 3 では XML は出力されない。
+それ以外（`<unparsed>` が無いか、`--allow-unparse` がある）は、`xml_to_string` で文字列にして（`--compact` なら字下げ無し）、`-o` があればファイル、無ければ標準出力に書き、`EXIT_OK`（0）を返す。例外は捕捉せず、`main` に任せる。変換が終わる前の例外では何も書き出さないので、終了コード 1 と 2 でも XML は出力されない。
 
-**呼び出し元**　`main`　**呼び出し先**　`irml_parse_module`、`xml_to_string`、`missing_initializers`
+**呼び出し元**　`main`　**呼び出し先**　`irml_parse_module`、`xml_to_string`
+
+### 4.9 normalization of metadata spacing
+
+文字列のまま入れるメタデータの中身の空白を、IR出力処理の形にそろえる関数である（仕様書 14.6 節）。
+
+#### 4.9.1 `content_kind(e: etree._Element, text: str) -> str | None`
+
+**役割**　子要素の無い要素 `e` の内容 `text` が、仕様書 3.2 節の例外のどれに当たるかを返す（4.8.53 を参照）。`delimiter_allowed` と `normalize_metadata_spacing` が使う。
+
+**呼び出し元**　`delimiter_allowed`、`normalize_metadata_spacing`　**呼び出し先**　なし
+
+#### 4.9.2 `canonical_metadata(text: str, md_brace: bool = False) -> str`、`normalize_metadata_spacing(root) -> None`
+
+**役割**　`canonical_metadata` は、文字列のまま入れるメタデータの中身 `text` の字句の間の空白を、IR出力処理の形にして返す（仕様書 14.6 節）。`normalize_metadata_spacing` は、木の中の、`content_kind` が `"metadata"` の要素の内容をこの形にする。
+
+**処理内容**（`canonical_metadata`）　`MD_TOKEN_RE` で文字列（接頭辞を含む）、語、1 文字の記号に分ける。分けた字句をつないだものが、文字列の外の空白を除いた `text`（`_without_spaces`）と一致しなければ、`text` をそのまま返す。字句の間には次の空白を入れる：`,` と `:` の前は無し・後は 1 つ、`|` と `=` の前後は 1 つ、メタデータのノードの `{`（`!` の直後の `{`、`md_brace` なら先頭の `{`）の内側は無し、構造体の `{` の内側は 1 つ（空の `{}` は無し）、`(` `[` `<` の後と `)` `]` `>` の前は無し、`(` の前は `!` で始まる語・`MD_GLUED_PAREN` の語・開き括弧の後なら無し、それ以外は 1 つ。
+
+**処理内容**（`normalize_metadata_spacing`）　`MD_SPACING_CHARS_RE`（空白、`,` `|` `:` `=` `(` `{` `[` `<` `;`）を含む内容だけを扱う。`<summary>` の `<line>` は、コメントの前のコードを `canonical_metadata` でそろえ、コメントがあれば ` ;` とコメントを続ける。行頭の空白は除き、コメントだけの行は `;` からにする。`<GenericDINode>` の `<operands>` は `md_brace=True` で扱う。
+
+この形が IR出力処理の形を変えないことは、tests の XML の 54,035 個と、`llvm/test` をそろえた `.ll` の XML の 3,195 個のメタデータの中身で確かめた。
+
+**呼び出し元**　`irml_parse_module`（後処理）　**呼び出し先**　`content_kind`、`strip_comment`
 
 ---
 
@@ -2734,7 +2806,7 @@ no initializer: <global> @v
 - 未知の opcode の命令（`%q = frob i32 1, i32 2`）は `_emit_generic` で変換され、opcode が要素名になるので `<unparsed>` は出ない。これは仕様書 10.15 節のとおりの動作である
 - `irml_parse_module`（と、そこから呼ぶ `logical_lines`）はモジュール変数 `_TABLE`、`_PHYSICAL`、`_LINES`、`_WRITTEN`、`_CTX`、`_NORMALIZED_COUNT` を書き換えるため、複数のスレッドから同時に呼ぶと、`attr_element` が別のモジュールの型定義を参照したり、`<line>` や `<unparsed>` に別の入力の行が入ったりするおそれがある
 - `define` のヘッダから末尾の `{` を除く処理（`irml_parse_module`）と、`parse_instruction`・`emit_global` で `#N` や文字列属性を除いた後に末尾のカンマを除く処理は、`removesuffix` によるので 1 文字だけを除く。`{{` や `,,` で終わる場合、残りの 1 文字はそのまま後の処理に渡る。たとえば `define void @f() {{` では `emit_signature` に `void @f() {` が渡るが、残った `{` は `_clean_span` が対応の取れない括弧として落とすので、`<unparsed>` は出ない
-- 初期化子の無いグローバル変数の定義（`@v = dllimport global i32` のように、`external`・`extern_weak` でないのに型で終わるもの）は、次のコードの行が文の始まりならつながれずにそのまま変換され、`<var>` に `<value>` が無いだけで `<unparsed>` は出ない。これは XML には現れず、`--strict` のときに `_run` が `missing_initializers` で報告して終了コード 1 にする（仕様書 11 章、14.4 節）。`--strict` が無ければ報告されない。`logical_lines` のこの箇所のコメントは「reported」と書くが、変換器の中で報告するのは `--strict` の場合だけである
+- 初期化子の無いグローバル変数の定義（`@v = dllimport global i32` のように、`external`・`extern_weak` でないのに型で終わるもの）は、次のコードの行が文の始まりならつながれずにそのまま変換され、`<var>` に `<value>` が無いだけで `<unparsed>` は出ない。残余の検査では見つからないため、`irml_parse_module` の後処理で `missing_initializers` が XML を見て見つけ、`IRMLError` にする（仕様書 11 章、14.5 節）
 - 正規表現の一部は関数の中で呼び出しのたびにコンパイルされる（`read_type` の `re.compile(LOCAL_RE)`、`parse_instruction` の順序の正規表現など）。`re` のキャッシュが効くため動作には影響しない
 
 **仕様書との対応**

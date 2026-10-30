@@ -1,0 +1,31 @@
+t05_policy_ttp.cpp:13:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   13 |     for (std::size_t i = 0; i < cap; ++i) nb[i] = buf[i];
+      |     ^
+t05_policy_ttp.cpp:13:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+t05_policy_ttp.cpp:33:110: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+   33 | template <typename T> struct SumReduce { static T init() { return T(0); } static T step(T a, T b) { return a + b; } };
+      |                                                                                                              ^
+t05_policy_ttp.cpp:46:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   46 |     for (std::size_t i = 0; i < n_; ++i) acc = Reduce<T>::step(acc, this->buf[i]);
+      |     ^
+t05_policy_ttp.cpp:13:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   13 |     for (std::size_t i = 0; i < cap; ++i) nb[i] = buf[i];
+      |     ^
+t05_policy_ttp.cpp:13:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+t05_policy_ttp.cpp:46:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   46 |     for (std::size_t i = 0; i < n_; ++i) acc = Reduce<T>::step(acc, this->buf[i]);
+      |     ^
+t05_policy_ttp.cpp:46:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+t05_policy_ttp.cpp:13:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   13 |     for (std::size_t i = 0; i < cap; ++i) nb[i] = buf[i];
+      |     ^
+t05_policy_ttp.cpp:13:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+t05_policy_ttp.cpp:33:110: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+   33 | template <typename T> struct SumReduce { static T init() { return T(0); } static T step(T a, T b) { return a + b; } };
+      |                                                                                                              ^
+t05_policy_ttp.cpp:64:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   64 |   for (std::size_t i = 0; i < n; ++i) acc.push(p[i]);
+      |   ^
+t05_policy_ttp.cpp:46:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   46 |     for (std::size_t i = 0; i < n_; ++i) acc = Reduce<T>::step(acc, this->buf[i]);
+      |     ^

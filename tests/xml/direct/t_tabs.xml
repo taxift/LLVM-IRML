@@ -1,0 +1,37 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <comment> Tabs between tokens (14.6 節): the same XML as with spaces.</comment>
+  <define>
+    <type>i32</type>
+    <func_name>@f</func_name>
+    <args>
+      <arg>
+        <type>i32</type>
+        <value>%a</value>
+      </arg>
+    </args>
+    <attrs/>
+    <metadata/>
+    <block>
+      <label>
+        <name>entry</name>
+      </label>
+      <body>
+        <add>
+          <output>%x</output>
+          <type>i32</type>
+          <input1>%a</input1>
+          <input2>1</input2>
+          <metadata/>
+        </add>
+        <ret>
+          <type>i32</type>
+          <input>%x</input>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+</LLVM-IRML>

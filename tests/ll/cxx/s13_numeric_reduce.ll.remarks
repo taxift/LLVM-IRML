@@ -1,0 +1,63 @@
+In file included from s13_numeric_reduce.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/numeric:163:
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/accumulate.h:28:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   28 |   for (; __first != __last; ++__first)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/accumulate.h:28:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s13_numeric_reduce.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/numeric:165:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__numeric/exclusive_scan.h:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__functional/operations.h:56:35: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+   56 |     return std::forward<_T1>(__t) + std::forward<_T2>(__u);
+      |                                   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__functional/operations.h:56:35: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+In file included from s13_numeric_reduce.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/numeric:172:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__numeric/pstl_reduce.h:16:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__numeric/pstl_transform_reduce.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backend.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backends/cpu_backend.h:66:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backends/cpu_backends/transform_reduce.h:16:
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/transform_reduce.h:30:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   30 |   for (; __first != __last; ++__first)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/transform_reduce.h:30:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s13_numeric_reduce.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/numeric:167:
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/inclusive_scan.h:29:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   29 |   for (; __first != __last; ++__first, (void)++__result) {
+      |   ^
+In file included from s13_numeric_reduce.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/numeric:165:
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/exclusive_scan.h:33:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   33 |     while (true) {
+      |     ^
+In file included from s13_numeric_reduce.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/numeric:164:
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/adjacent_difference.h:32:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   32 |     for (++__first, (void)++__result; __first != __last; ++__first, (void)++__result) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/adjacent_difference.h:32:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s13_numeric_reduce.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/numeric:168:
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/inner_product.h:28:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   28 |   for (; __first1 != __last1; ++__first1, (void)++__first2)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/inner_product.h:28:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s13_numeric_reduce.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/numeric:172:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__numeric/pstl_reduce.h:16:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__numeric/pstl_transform_reduce.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backend.h:12:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backends/cpu_backend.h:58:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backends/cpu_backends/any_of.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backends/cpu_backends/backend.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/pstl_backends/cpu_backends/thread.h:17:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/optional:1294:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/memory:937:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/ranges_uninitialized_algorithms.h:22:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   41 |     while (__first != __last) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]

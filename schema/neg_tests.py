@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Negative tests for LLVM-IRML.sch: each mutation of a valid document must
-make the named rule fail (and the original must pass)."""
+make the named rule fail (and the original must pass).
+
+usage: neg_tests.py FILE.xml
+Exit status 1 if a mutation was not detected; a mutation that cannot be
+made on FILE.xml (SKIP) is not a failure."""
 import copy, sys
 from lxml import etree, isoschematron
 
@@ -134,6 +138,7 @@ cases = [
     (m_comment_in_summary, "13.5: comments in the module summary are <line>s"),
 ]
 ok = 0
+any_fail = False
 for fn, expect in cases:
     d = copy.deepcopy(base)
     try:
@@ -144,5 +149,8 @@ for fn, expect in cases:
     msgs = messages(d)
     hit = any(expect in m for m in msgs)
     ok += hit
+    any_fail = any_fail or not hit
     print(("PASS" if hit else "FAIL"), fn.__name__, "|", expect if hit else msgs[:3])
 print(f"{ok}/{len(cases)} mutations detected")
+# Exit status 1 if a mutation was not detected (SKIP is not counted as a failure).
+sys.exit(1 if any_fail else 0)

@@ -1,0 +1,4 @@
+cpp_feat.cpp:40:54: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   40 | int ilist(std::initializer_list<int> l) { int s = 0; for (int x : l) s += x; return s; }
+      |                                                      ^
+cpp_feat.cpp:40:54: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]

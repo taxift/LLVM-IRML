@@ -55,7 +55,7 @@
   </define>
   <summary>
     <line>; S06 before summary</line>
-    <line>  ; S06b indented -- with dashes-</line>
+    <line>; S06b indented -- with dashes-</line>
     <line>^0 = module: (path: "s.o", hash: (0, 0, 0, 0, 0)) ; S07 trail summary -- dashes</line>
     <line>; S07b between entries</line>
     <line>^1 = gv: (name: "v", summaries: (variable: (module: ^0, flags: (linkage: external, visibility: default, notEligibleToImport: 0, live: 0, dsoLocal: 0, canAutoHide: 0), varFlags: (readonly: 0, writeonly: 0, constant: 0)))) ; guid = 5</line>

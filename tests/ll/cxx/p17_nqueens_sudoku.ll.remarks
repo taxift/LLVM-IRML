@@ -1,0 +1,27 @@
+p17_nqueens_sudoku.cpp:10:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   10 |     while (avail) {
+      |     ^
+p17_nqueens_sudoku.cpp:10:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+p17_nqueens_sudoku.cpp:32:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   32 |     for (int i = 0; i < 81; ++i)
+      |     ^
+p17_nqueens_sudoku.cpp:46:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   46 |     for (int i = 0; i < 81; ++i) {
+      |     ^
+p17_nqueens_sudoku.cpp:46:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+p17_nqueens_sudoku.cpp:61:5: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   61 |     for (int i = 0; i < 81; ++i) g[i] = puzzle[i] - '0';
+      |     ^
+p17_nqueens_sudoku.cpp:61:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+p17_nqueens_sudoku.cpp:51:32: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   51 |         if (v < 1 || v > 9 || !sudoku_ok(copy, i, v)) return false;
+      |                                ^
+p17_nqueens_sudoku.cpp:46:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   46 |     for (int i = 0; i < 81; ++i) {
+      |     ^
+p17_nqueens_sudoku.cpp:66:37: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   66 |         for (int c = 0; c < 9; ++c) std::printf("%d", g[r * 9 + c]);
+      |                                     ^
+p17_nqueens_sudoku.cpp:65:5: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   65 |     for (int r = 0; r < 9; ++r) {
+      |     ^

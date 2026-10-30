@@ -1,0 +1,20 @@
+s15_bitset_ops.cpp:10:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   10 |       for (int j = i * i; j < n; j += i) composite.set(static_cast<std::size_t>(j));
+      |       ^
+s15_bitset_ops.cpp:12:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   12 |   for (int i = 2; i < n; ++i) primes += !composite.test(static_cast<std::size_t>(i));
+      |   ^
+s15_bitset_ops.cpp:12:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s15_bitset_ops.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/bitset:716:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  716 |     for (size_t __i = 0; __i < __str.size(); ++__i)
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/bitset:722:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  722 |     for (; __i < __mp; ++__i) {
+      |     ^
+In file included from s15_bitset_ops.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/bitset:133:
+/usr/lib/llvm-18/bin/../include/c++/v1/__bit_reference:444:17: remark: loop not vectorized: cannot identify array bounds [-Rpass-analysis=loop-vectorize]
+  444 |       *__result.__seg_ &= ~__m;
+      |                 ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__bit_reference:444:17: remark: loop not vectorized: cannot identify array bounds [-Rpass-analysis=loop-vectorize]

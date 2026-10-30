@@ -1,0 +1,179 @@
+p16_json_tree.cpp:27:22: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+   27 |         if (c == '"' || c == '\\') { out.push_back('\\'); out.push_back(c); }
+      |                      ^
+In file included from p16_json_tree.cpp:3:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/map:2193:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/vector:325:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/formatter_bool.h:20:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/formatter_integral.h:21:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/formatter_output.h:22:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/parser_std_format_spec.h:39:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1254:12: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 1254 |     return append(__s);
+      |            ^
+p16_json_tree.cpp:26:5: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   26 |     for (char c : s) {
+      |     ^
+p16_json_tree.cpp:80:41: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   80 |         for (const Value &e : **a) s += sum_numbers(e);
+      |                                         ^
+p16_json_tree.cpp:80:9: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   80 |         for (const Value &e : **a) s += sum_numbers(e);
+      |         ^
+In file included from p16_json_tree.cpp:3:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/map:594:
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:200:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  200 |   while (!std::__tree_is_left_child(__x))
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:200:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:170:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  170 |   while (__x->__left_ != nullptr)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:170:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+p16_json_tree.cpp:87:17: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   87 |     Value doc = Object{
+      |                 ^
+p16_json_tree.cpp:87:17: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+p16_json_tree.cpp:87:17: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+p16_json_tree.cpp:87:17: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from p16_json_tree.cpp:3:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/map:590:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__node_handle:65:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/optional:1293:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/iterator:683:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__iterator/common_iterator.h:31:
+/usr/lib/llvm-18/bin/../include/c++/v1/variant:501:12: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+  501 |     return __at(__fmatrix, __vs.index()...)(std::forward<_Visitor>(__visitor), std::forward<_Vs>(__vs).__as_base()...);
+      |            ^
+/usr/lib/llvm-18/bin/../include/c++/v1/variant:773:1: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  773 | _LIBCPP_VARIANT_DESTRUCTOR(
+      | ^
+/usr/lib/llvm-18/bin/../include/c++/v1/variant:501:12: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+  501 |     return __at(__fmatrix, __vs.index()...)(std::forward<_Visitor>(__visitor), std::forward<_Vs>(__vs).__as_base()...);
+      |            ^
+/usr/lib/llvm-18/bin/../include/c++/v1/variant:773:1: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  773 | _LIBCPP_VARIANT_DESTRUCTOR(
+      | ^
+In file included from p16_json_tree.cpp:3:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/map:594:
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1801:34: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+ 1801 |   __node_base_pointer& __child = __find_equal(__p, __parent, __dummy, __k);
+      |                                  ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1767:25: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 1767 |   __new_node->__right_  = nullptr;
+      |                         ^
+In file included from p16_json_tree.cpp:3:
+/usr/lib/llvm-18/bin/../include/c++/v1/map:1211:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1211 |     for (const_iterator __e = cend(); __f != __l; ++__f)
+      |     ^
+In file included from p16_json_tree.cpp:3:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/map:590:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__node_handle:65:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/optional:1293:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/iterator:683:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__iterator/common_iterator.h:31:
+/usr/lib/llvm-18/bin/../include/c++/v1/variant:501:12: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+  501 |     return __at(__fmatrix, __vs.index()...)(std::forward<_Visitor>(__visitor), std::forward<_Vs>(__vs).__as_base()...);
+      |            ^
+/usr/lib/llvm-18/bin/../include/c++/v1/variant:773:1: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  773 | _LIBCPP_VARIANT_DESTRUCTOR(
+      | ^
+In file included from p16_json_tree.cpp:3:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/map:2193:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/vector:325:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/formatter_bool.h:20:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/formatter_integral.h:21:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/formatter_output.h:22:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/parser_std_format_spec.h:39:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1254:12: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 1254 |     return append(__s);
+      |            ^
+p16_json_tree.cpp:48:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   48 |         for (size_t i = 0; i < a->size(); ++i) {
+      |         ^
+In file included from p16_json_tree.cpp:3:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/map:594:
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:200:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  200 |   while (!std::__tree_is_left_child(__x))
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:200:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:170:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  170 |   while (__x->__left_ != nullptr)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:170:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from p16_json_tree.cpp:3:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/map:590:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__node_handle:65:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/optional:1293:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/iterator:683:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__iterator/common_iterator.h:31:
+/usr/lib/llvm-18/bin/../include/c++/v1/variant:501:12: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+  501 |     return __at(__fmatrix, __vs.index()...)(std::forward<_Visitor>(__visitor), std::forward<_Vs>(__vs).__as_base()...);
+      |            ^
+/usr/lib/llvm-18/bin/../include/c++/v1/variant:773:1: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  773 | _LIBCPP_VARIANT_DESTRUCTOR(
+      | ^
+/usr/lib/llvm-18/bin/../include/c++/v1/variant:501:12: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+  501 |     return __at(__fmatrix, __vs.index()...)(std::forward<_Visitor>(__visitor), std::forward<_Vs>(__vs).__as_base()...);
+      |            ^
+/usr/lib/llvm-18/bin/../include/c++/v1/variant:773:1: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  773 | _LIBCPP_VARIANT_DESTRUCTOR(
+      | ^
+In file included from p16_json_tree.cpp:3:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/map:594:
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:170:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  170 |   while (__x->__left_ != nullptr)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:170:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:200:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  200 |   while (!std::__tree_is_left_child(__x))
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:200:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1695:18: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1695 |       } else if (value_comp()(__nd->__value_, __v)) {
+      |                  ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1722:101: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__tree:0:0
+ 1722 | typename __tree<_Tp, _Compare, _Allocator>::__node_base_pointer& __tree<_Tp, _Compare, _Allocator>::__find_equal(
+      |                                                                                                     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1722:101: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 1722 | typename __tree<_Tp, _Compare, _Allocator>::__node_base_pointer& __tree<_Tp, _Compare, _Allocator>::__find_equal(
+      |                                                                                                     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1722:101: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__tree:0:0
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1686:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1686 |     while (true) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:179:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  179 |   while (__x->__right_ != nullptr)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:179:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1722:101: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__tree:0:0
+ 1722 | typename __tree<_Tp, _Compare, _Allocator>::__node_base_pointer& __tree<_Tp, _Compare, _Allocator>::__find_equal(
+      |                                                                                                     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1722:101: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 1722 | typename __tree<_Tp, _Compare, _Allocator>::__node_base_pointer& __tree<_Tp, _Compare, _Allocator>::__find_equal(
+      |                                                                                                     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1722:101: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__tree:0:0
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:213:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  213 |   while (std::__tree_is_left_child(__xx))
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1695:18: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1695 |       } else if (value_comp()(__nd->__value_, __v)) {
+      |                  ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1722:101: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__tree:0:0
+ 1722 | typename __tree<_Tp, _Compare, _Allocator>::__node_base_pointer& __tree<_Tp, _Compare, _Allocator>::__find_equal(
+      |                                                                                                     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1722:101: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 1722 | typename __tree<_Tp, _Compare, _Allocator>::__node_base_pointer& __tree<_Tp, _Compare, _Allocator>::__find_equal(
+      |                                                                                                     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1722:101: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__tree:0:0
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:1686:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1686 |     while (true) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:286:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  286 |   while (__x != __root && !__x->__parent_unsafe()->__is_black_) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__tree:286:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]

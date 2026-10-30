@@ -51,6 +51,18 @@ PRIMITIVE_TYPE_RE = re.compile(
 LOCAL_RE = r'(?:%[-a-zA-Z0-9_.$]+|%"[^"]*")'
 GLOBAL_RE = r'(?:@[-a-zA-Z0-9_.$]+|@"[^"]*")'
 META_RE = r'(?:![-a-zA-Z0-9_.$]+|!"[^"]*")'
+# The same three, compiled once for the places that match them most often.
+LOCAL_PAT = re.compile(LOCAL_RE)
+GLOBAL_DEF_RE = re.compile(rf"\s*({GLOBAL_RE})\s*=")
+IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+LOWER_WORD_RE = re.compile(r"([a-z_][a-z_0-9]*)")
+TARGET_TYPE_RE = re.compile(r"target\s*\(")
+EMPTY_ARRAY_RE = re.compile(r"\[\s*\]")
+EMPTY_STRUCT_RE = re.compile(r"<?\{\s*\}>?")
+SPLAT_RE = re.compile(r"splat\s*\((.*)\)$", re.S)
+CONSTEXPR_OP_RE = re.compile(r"([a-z]+)(?![-A-Za-z0-9_.$])")
+MD_STORAGE_WORD_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*(?=!)")
+MD_NODE_START_RE = re.compile(r"!([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 
 CALL_PREFIXES = {"tail", "musttail", "notail"}
 
@@ -155,6 +167,11 @@ def skip_string(s: str, i: int) -> int:
 
 def strip_comment(line: str) -> tuple[str, str]:
     """Split a line into (code, comment) honouring string literals."""
+    if ";" not in line:
+        return line, ""
+    if '"' not in line:
+        i = line.index(";")
+        return line[:i], line[i + 1:]
     i = 0
     while i < len(line):
         c = line[i]
@@ -300,11 +317,11 @@ def read_type(s: str, i: int = 0) -> tuple[str | None, int]:
     if c in "{[<":
         i = match_bracket(s, i)
     elif c == "%":
-        m = re.compile(LOCAL_RE).match(s, i)
+        m = LOCAL_PAT.match(s, i)
         if not m:
             return None, start
         i = m.end()
-    elif re.match(r"target\s*\(", s[i:]):
+    elif TARGET_TYPE_RE.match(s, i):
         # Target extension type: `target("name", <types>, <ints>)`
         i = match_bracket(s, s.index("(", i))
     else:
@@ -369,7 +386,7 @@ def strip_param_attributes(text: str) -> tuple[list[tuple[str, object]], str]:
             attrs.append((STRING_ATTR, (m.group(1), m.group(2))))
             text = text[m.end():].lstrip()
             continue
-        m = re.match(r"^([a-z_][a-z_0-9]*)", text)
+        m = LOWER_WORD_RE.match(text)
         if not m or m.group(1) not in PARAM_ATTR_KEYWORDS:
             break
         word = m.group(1)
@@ -504,7 +521,7 @@ TAG_SAFE_RE = re.compile(r"[^A-Za-z0-9_.\-]")
 
 def sanitize_tag(name: str) -> str:
     tag = TAG_SAFE_RE.sub("_", name.strip())
-    if not tag or not re.match(r"[A-Za-z_]", tag[0]):
+    if not tag or not (tag[0].isascii() and (tag[0].isalpha() or tag[0] == "_")):
         tag = "_" + tag
     return tag
 
@@ -823,7 +840,7 @@ def is_aggregate_type(text: str | None) -> bool:
     t = (text or "").strip()
     return bool(ARRAY_ONLY_RE.match(t) or VECTOR_RE.match(t)
                 or struct_fields(t) is not None
-                or re.fullmatch(LOCAL_RE, t))
+                or LOCAL_PAT.fullmatch(t))
 
 
 def describe_type(parent: etree._Element, type_text: str | None,
@@ -1006,9 +1023,9 @@ def empty_aggregate(value: str) -> str:
     (an array of no elements) is printed `undef`, `{}` and `<{}>` (a struct
     of no members) `zeroinitializer`; the XML is that of the printed form."""
     v = value.strip()
-    if re.fullmatch(r"\[\s*\]", v):
+    if EMPTY_ARRAY_RE.fullmatch(v):
         return "undef"
-    if re.fullmatch(r"<?\{\s*\}>?", v):
+    if EMPTY_STRUCT_RE.fullmatch(v):
         return "zeroinitializer"
     return value
 
@@ -1106,7 +1123,7 @@ IMPLIED_ATTR = "irml-implied"
 def _constexpr_parts(text: str) -> tuple[str, list[str], str] | None:
     """`op [words] ( inner )` -> (op, words, inner), or None."""
     t = text.strip()
-    m = re.match(r"^([a-z]+)(?![-A-Za-z0-9_.$])", t)
+    m = CONSTEXPR_OP_RE.match(t)
     if not m or m.group(1) not in CONSTEXPR_OPS:
         return None
     k = t.find("(", m.end())
@@ -1213,7 +1230,7 @@ def emit_special_constant(node: etree._Element, v: str,
         el(holder, "func_name" if m.group(1) == "dso_local_equivalent"
            else "name", m.group(2))
         return True
-    m = re.match(r"^splat\s*\((.*)\)$", v, re.S)
+    m = SPLAT_RE.match(v)
     if m:
         inner = m.group(1).strip()
         itype, ipos = read_type(inner)
@@ -1601,11 +1618,49 @@ def _clean_span(text: str) -> tuple[int, int]:
     return (lo, hi) if meaningful else (lo, lo)
 
 
+def _fully_covered(pieces: list[str], source: str,
+                   table: "TypeTable | None", implied: "list[str] | None") -> bool:
+    """Whether the slow check below can find nothing left over: every
+    meaningful token of `source` (coverage_tokens minus STRUCTURAL_TOKENS)
+    is accounted for by a token of the emitted pieces, of `implied`, or by
+    a named type of `table`.  A token in quotes is also covered by the same
+    token without them, and the reverse, as in the slow check.  Only
+    sufficient: when it says False, the slow check decides.  This is the
+    fast path for the common case (a statement fully converted), which
+    skips the character-by-character consumption."""
+    available: dict[str, int] = {}
+    for piece in pieces:
+        for token in coverage_tokens(piece):
+            available[token] = available.get(token, 0) + 1
+    for piece in implied or []:
+        for token in coverage_tokens(piece):
+            available[token] = available.get(token, 0) + 1
+    names = table.defs if table is not None else {}
+    for token in coverage_tokens(source):
+        if token in STRUCTURAL_TOKENS or token in names:
+            continue
+        # The slow check consumes a piece at the start of a token, so it
+        # takes `DIExpression` out of `!DIExpression` (the `!` and `#`
+        # prefixes are not name characters to it; `%` `@` `^` `$` are).
+        unquoted = token.removeprefix('"').removesuffix('"')
+        unprefixed = token.removeprefix("!").removeprefix("#")
+        for candidate in (token, f'"{token}"', unquoted, unprefixed):
+            if available.get(candidate, 0) > 0:
+                available[candidate] -= 1
+                break
+        else:
+            return False
+    return True
+
+
 def unconsumed_spans(node: etree._Element, source: str,
                      table: "TypeTable | None" = None,
                      implied: "list[str] | None" = None) -> list[tuple[int, int]]:
     """The bounds of the contiguous slices of `source` that no emitted
     value accounts for (14.3 節), trimmed by `_clean_span`."""
+    pieces = _emitted_pieces(node)
+    if _fully_covered(pieces, source, table, implied):
+        return []
     consumed = [False] * len(source)
     starts: dict = {}
 
@@ -1633,7 +1688,7 @@ def unconsumed_spans(node: etree._Element, source: str,
     tags = {e.tag for e in node.iter() if isinstance(e.tag, str)}
     texts = {(e.text or "").strip() for e in node.iter()
              if isinstance(e.tag, str)}
-    for piece in sorted(_emitted_pieces(node), key=len, reverse=True):
+    for piece in sorted(pieces, key=len, reverse=True):
         if piece in tags and piece not in texts:
             _consume(source, consumed, piece, in_string, starts)
             continue
@@ -1666,6 +1721,8 @@ def unconsumed_spans(node: etree._Element, source: str,
 
 def _mask_strings(code: str) -> str:
     """`code` with the inside of every string literal replaced by spaces."""
+    if '"' not in code:
+        return code
     out, i = [], 0
     while i < len(code):
         if code[i] == '"':
@@ -1688,6 +1745,8 @@ def typed_pointer_spans(source: str) -> list[tuple[int, int]]:
     only the opaque `ptr` (LangRef "Pointer Type"), so this converter rejects
     them (14.5 節).  A `*` occurs in LLVM 18.1 IR only there, outside string
     literals and comments."""
+    if "*" not in source:
+        return []
     code, _ = strip_comment(source)
     masked = _mask_strings(code)
     if "*" not in masked:
@@ -1905,7 +1964,7 @@ def parse_instruction(text: str) -> Instruction:
 
     # The opcode is a word; LLVM 18.1 also reads it when no space follows,
     # as in `fmul<4 x float> ...` or `ret{ i32 } ...` (14.6 節).
-    m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", body)
+    m = IDENT_RE.match(body)
     if m and m.end() < len(body) and not body[m.end()].isspace() \
             and body[m.end()] not in "<{[(,\"":
         m = None
@@ -3443,7 +3502,7 @@ def emit_function_body(define_el: etree._Element, body_lines: list[str],
     lines (`_LINES`), so that `<unparsed>` keeps the text as written
     (`written_slices`).
     """
-    state: dict = {"body": None, "terminated": False}
+    state: dict = {"body": None, "terminated": False, "uselistorder": False}
     # LLVM numbers unnamed values in order: unnamed arguments first, then
     # the entry block if it has no label, then unnamed instructions and
     # blocks.  A block that starts right after a terminator without a label
@@ -3505,6 +3564,10 @@ def emit_function_body(define_el: etree._Element, body_lines: list[str],
         pending_comments, pending_before, pending_mid = [], [], []
         if not code:
             return
+        if state["uselistorder"]:
+            # LLParser::parseFunctionBody (18.1.3) reads the blocks, then
+            # only uselistorder directives up to `}` (14.5 節).
+            raise IRMLError("expected uselistorder directive: " + code)
         if state["body"] is None:
             # An unlabeled entry block still takes a number.
             counter["next"] += 1
@@ -3550,6 +3613,7 @@ def emit_function_body(define_el: etree._Element, body_lines: list[str],
             # Printed after all blocks; never a continuation of an
             # instruction.  Collected in <uselistorders> under <define>.
             flush()
+            state["uselistorder"] = True
             _CTX[:] = [index] if line_index is not None else []
             holder = define_el.find("uselistorders")
             if holder is None:
@@ -3562,6 +3626,14 @@ def emit_function_body(define_el: etree._Element, body_lines: list[str],
         m = LABEL_RE.match(code)
         if m:
             flush()
+            if state["uselistorder"]:
+                raise IRMLError("expected uselistorder directive: " + code)
+            if state["body"] is not None and not state["terminated"]:
+                # LLParser::parseBasicBlock (18.1.3) reads instructions up
+                # to a terminator; LangRef: every basic block ends with a
+                # terminator instruction (14.5 節).
+                raise IRMLError("expected instruction opcode (a block without "
+                                "a terminator before label " + m.group(1) + ")")
             open_block(m.group(1), comment)
             # A comment on the label line (`; preds = ...` included) is kept
             # as a <comment> right after <label> (3.1 節).
@@ -3592,7 +3664,12 @@ def emit_function_body(define_el: etree._Element, body_lines: list[str],
 
     flush()
     if state["body"] is None:
-        open_block(None, "")
+        # LLParser::parseFunctionBody (18.1.3): "function body requires at
+        # least one basic block" (14.5 節).
+        raise IRMLError("function body requires at least one basic block")
+    if not state["terminated"]:
+        raise IRMLError("expected instruction opcode (the last block has no "
+                        "terminator)")
     return carry
 
 
@@ -3659,7 +3736,7 @@ def emit_metadata_value(node: etree._Element, value: str,
                 emit_mdtuple_elem(mdtuple, entry, table or TypeTable())
         return
 
-    m = re.match(r"^!([A-Za-z_][A-Za-z0-9_]*)\s*\(", value)
+    m = MD_NODE_START_RE.match(value)
     if m:
         end = match_bracket(value, value.index("(", m.start(1)))
         inner = value[value.index("(", m.start(1)) + 1:end - 1]
@@ -3753,7 +3830,7 @@ def emit_global(parent: etree._Element, line: str,
                 table: TypeTable) -> list[str]:
     implied: list[str] = []
     node = etree.SubElement(parent, "global")
-    m = re.match(rf"\s*({GLOBAL_RE})\s*=", line)
+    m = GLOBAL_DEF_RE.match(line)
     if m:
         name, rhs = m.group(1), line[m.end():]
     else:
@@ -4001,6 +4078,11 @@ def escape_xml_invalid(text: str) -> str:
 def _scan(line: str, in_string: bool) -> tuple[str, str | None, bool]:
     """Split one physical line into (code, comment or None) and report whether
     it ends inside a string literal (a string may span lines)."""
+    if '"' not in line:
+        if in_string:
+            return line, None, True
+        i = line.find(";")
+        return (line, None, False) if i < 0 else (line[:i], line[i + 1:], False)
     i = 0
     while i < len(line):
         c = line[i]
@@ -4015,21 +4097,27 @@ def _scan(line: str, in_string: bool) -> tuple[str, str | None, bool]:
     return line, None, in_string
 
 
-def _escape_in_strings(line: str) -> str:
+def _escape_in_strings(line: str, in_str: bool = False) -> "tuple[str, bool]":
     """Inside string literals, write a control character (a tab, say) as
-    LLVM 18.1 prints it: `\\XX` (printEscapedString)."""
-    if not re.search(r"[\x00-\x1f\x7f]", line):
-        return line
-    out, in_str = [], False
-    for c in line:
+    LLVM 18.1 prints it: `\\XX` (printEscapedString).  `in_str` is whether
+    the line begins inside a string that began on an earlier line; a `;`
+    outside strings begins a comment, which is kept as it is.  Returns the
+    line and whether it ends inside a string."""
+    if '"' not in line and not in_str:
+        return line, False
+    out = []
+    for i, c in enumerate(line):
         if c == '"':
             in_str = not in_str
             out.append(c)
+        elif not in_str and c == ";":
+            out.append(line[i:])
+            break
         elif in_str and (ord(c) < 0x20 or ord(c) == 0x7F):
             out.append("\\%02X" % ord(c))
         else:
             out.append(c)
-    return "".join(out)
+    return "".join(out), in_str
 
 
 def _depth(code: str) -> int:
@@ -4048,6 +4136,8 @@ def _depth(code: str) -> int:
 
 
 def _brace_depth(code: str, pair: str = "{}") -> int:
+    if pair[0] not in code and pair[1] not in code:
+        return 0
     depth, i = 0, 0
     while i < len(code):
         c = code[i]
@@ -4079,7 +4169,11 @@ def _top_level_has(code: str, ch: str) -> bool:
     return False
 
 
-ASSIGN_SPLIT_RE = re.compile(rf"\s+(?=(?:{LOCAL_RE}|%\d+)\s*=\s)")
+# Where a top-level local assignment starts.  White space is optional on
+# both sides of `=` and before the name (`%y = fadd ... %x%z=fsub ...`):
+# LLLexer.cpp ends a name at the first character that is not a name
+# character, and `%` begins a new token (14.6 節).
+ASSIGN_SPLIT_RE = re.compile(rf"\s*(?=(?:{LOCAL_RE}|%\d+)\s*=)")
 CODE_AND_LABEL_RE = re.compile(
     r'^(.*\S)\s+([-a-zA-Z0-9_.$]+|"[^"]*"):\s*$', re.S)
 LABEL_AND_CODE_RE = re.compile(
@@ -4088,7 +4182,8 @@ LABEL_AND_CODE_RE = re.compile(
 
 def _split_assignments(code: str) -> list[str]:
     """Split `%a = ...   %b = ...` (two instructions on one line) at each
-    top-level local assignment after the first."""
+    top-level local assignment after the first, with or without white space
+    around `=` (`%a=... %b=...`)."""
     cuts = []
     for m in ASSIGN_SPLIT_RE.finditer(code):
         if m.start() > 0 and _depth(code[:m.start()]) == 0 and \
@@ -4112,10 +4207,14 @@ CONSTEXPR_OPCODES = {"getelementptr", "trunc", "zext", "sext", "fptrunc",
                      "srem", "fadd", "fsub", "fmul", "fdiv", "frem", "fneg",
                      "select", "extractelement", "insertelement",
                      "shufflevector", "extractvalue", "insertvalue"}
+# An opcode word that may begin an instruction: after white space or a
+# punctuation character that ends the previous instruction (`... @g()ret
+# void`; LLLexer.cpp ends a token at `)`), and not followed by a name
+# character.
 _STMT_START_RE = re.compile(
-    r'(?<=\s)(?:(?:tail|musttail|notail)\s+call|'
+    r'(?<![-\w.$%@!#^"])(?:(?:tail|musttail|notail)\s+call|'
     + "|".join(sorted(KNOWN_OPCODES - CALL_PREFIXES, key=len, reverse=True))
-    + r')(?=\s)')
+    + r')(?![-\w.$])')
 
 
 def _split_unassigned(code: str) -> list[str]:
@@ -4158,12 +4257,13 @@ def _split_unassigned(code: str) -> list[str]:
 METADATA_DEF_SPLIT_RE = re.compile(r'(?<=\S)\s*(?=![-a-zA-Z0-9_.$]+\s*=\s*\S)')
 
 
-GLOBAL_DEF_SPLIT_RE = re.compile(rf'(?<=\S)\s*(?={GLOBAL_RE}\s*=\s)')
+GLOBAL_DEF_SPLIT_RE = re.compile(rf'(?<=\S)\s*(?={GLOBAL_RE}\s*=)')
 
 
 def _split_global_defs(code: str) -> list[str]:
-    """Split a module-level line at each top-level `@name =` after the first
-    (`... align 1@"b" = internal global ptr @a`)."""
+    """Split a module-level line at each top-level `@name =` after the first,
+    with or without white space around `=` (`... align 1@"b" = internal
+    global ptr @a`, `... align 1@b=internal global ptr @a`)."""
     masked = _mask_strings(code)
     cuts = [(m.start(), m.end()) for m in GLOBAL_DEF_SPLIT_RE.finditer(masked)
             if masked[:m.start()].strip() and _depth(masked[:m.end()]) == 0]
@@ -4590,7 +4690,10 @@ def logical_lines(text: str) -> list[str]:
     physical = re.split(r"\r?\n", src)
     if physical and physical[-1] == "":
         physical.pop()
-    phys = [_escape_in_strings(x) for x in physical]
+    phys, in_str = [], False
+    for x in physical:
+        y, in_str = _escape_in_strings(x, in_str)
+        phys.append(y)
     out: list[str] = []
     _PHYSICAL.clear()
     in_body = False
@@ -4666,8 +4769,8 @@ def logical_lines(text: str) -> list[str]:
             # A global whose initializer (or type) is on the next line
             # (`@g = global i32` / `0, align 4`), unless the next line starts
             # a statement of its own (then the global is left as it is,
-            # without an initializer and without a report: values are not
-            # checked; `@v = dllimport global i32` / `define ...`).
+            # without an initializer, which irml_parse_module reports as
+            # wrong IR, 11 章; `@v = dllimport global i32` / `define ...`).
             if _global_needs_more(a):
                 # The next line with code, past comment-only lines.
                 j = i
@@ -4819,6 +4922,7 @@ def irml_parse_module(text: str) -> etree._Element:
         return etree.SubElement(root, name)
 
     pending_func_attrs: str | None = None
+    header_done = False          # a top-level entity has been read (4 章)
     summary: list = []
     # IR comments not mapped elsewhere (`; ModuleID` and `; Function Attrs:`
     # are) are kept as <comment> elements (3.1 節) before the first child
@@ -4863,8 +4967,15 @@ def irml_parse_module(text: str) -> etree._Element:
 
         # Header lines (4 章): `source_filename = "..."` and
         # `target <name> = "..."`.  A line of another form falls through and
-        # is kept as a module-level <unparsed> line (14.1 節).
+        # is kept as a module-level <unparsed> line (14.1 節).  These lines
+        # are read only at the start of the module: LLParser::Run (18.1.3)
+        # reads them with parseTargetDefinitions before the other top-level
+        # entities, and parseTopLevelEntities reports a later one as
+        # "expected top-level entity"; such a line is wrong IR (14.5 節).
         m = HEADER_LINE_RE.match(code.strip())
+        if m and header_done:
+            raise IRMLError(f"expected top-level entity (a header line after "
+                            f"the other statements): {code}")
         if m:
             attr = "source_filename" if m.group(1) else "target_" + m.group(2)
             header.set(attr, _unquote(m.group(3)))
@@ -4872,6 +4983,7 @@ def irml_parse_module(text: str) -> etree._Element:
                            header_comments(attr, trailing))
             carry = []
             continue
+        header_done = True
 
         if SUMMARY_ENTRY_RE.match(code):
             # A module summary entry (^N = ...): not part of the IR module
@@ -4930,6 +5042,7 @@ def irml_parse_module(text: str) -> etree._Element:
             body: list[str] = []
             body_index: list[int] = []
             close_comments: list[str] = []
+            closed = False
             while i < len(lines):
                 line = lines[i]
                 ccode, ccomment = strip_comment(line)
@@ -4937,10 +5050,16 @@ def irml_parse_module(text: str) -> etree._Element:
                     if len(ccode) < len(line):
                         close_comments.append(ccomment)
                     i += 1
+                    closed = True
                     break
                 body.append(line)
                 body_index.append(i)
                 i += 1
+            if not closed:
+                # LLParser::parseFunctionBody (18.1.3): "found end of file
+                # when expecting more instructions" (14.5 節).
+                raise IRMLError("found end of file when expecting more "
+                                "instructions: " + head)
             define = etree.SubElement(root, "define")
             emit_signature(define, head.removeprefix("define").rstrip().removesuffix("{"),
                            table)
@@ -5024,7 +5143,7 @@ def irml_parse_module(text: str) -> etree._Element:
             # Temporary }.  Absence of the attribute means uniqued.
             storage: list[str] = []
             while True:
-                m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*(?=!)", value)
+                m = MD_STORAGE_WORD_RE.match(value)
                 if not m:
                     break
                 storage.append(m.group(1))
@@ -5071,7 +5190,221 @@ def irml_parse_module(text: str) -> etree._Element:
     for element in root.iter():
         if isinstance(element.tag, str) and IMPLIED_ATTR in element.attrib:
             del element.attrib[IMPLIED_ATTR]
+    missing = missing_initializers(root)
+    if missing:
+        names = ", ".join(n.findtext("name") or "" for n in missing)
+        raise IRMLError(f"global variable without an initializer: {names}")
+    normalize_metadata_spacing(root)
+    check_delimiters(root)
     return root
+
+
+class IRMLInternalError(Exception):
+    """The converter was about to output XML that breaks a rule of the
+    spec that it must keep (3.2 節); reported with exit code 2 (14.5 節)."""
+
+
+# White space, `,`, `;` and `|` separate tokens in IR and appear in the
+# content of an element only in the exceptions of 3.2 節 (the same rule as
+# the pattern "delimiters" of LLVM-IRML.sch).
+DELIMITERS = frozenset(" \t\n\r,;|")
+
+
+UNQUOTED_STRING_TAGS = frozenset({"asm_string", "constraints", "module_asm",
+                                  "section", "partition", "gc", "code_model",
+                                  "syncscope"})
+
+
+METADATA_ANCESTORS = frozenset({"metadata_def", "named_metadata", "summary"})
+
+
+FREE_TAGS = frozenset({"unparsed", "comment"})
+
+
+def delimiter_allowed(e: etree._Element, text: str) -> bool:
+    """Whether `text`, the content of the element `e` with no child
+    element, may hold a delimiter (the exceptions of 3.2 節)."""
+    return content_kind(e, text) is not None
+
+
+def content_kind(e: etree._Element, text: str) -> "str | None":
+    """Which exception of 3.2 節 the content `text` of the element `e`
+    (with no child element) falls in: "quoted" (a quoted string or name),
+    "string" (an element holding a string without its quotes),
+    "metadata" (metadata contents), "free" (<unparsed>, <comment>), or
+    None."""
+    # A quoted string or name, with a `% @ $ ! c` prefix or none.
+    if text.count('"') == 2 and text.endswith('"') and (
+            text.startswith('"') or (text[1:2] == '"' and text[0] in "%@$!c")):
+        return "quoted"
+    parent = e.getparent()
+    ptag = parent.tag if parent is not None else None
+    # An element holding a string without its quotes.
+    if e.tag in UNQUOTED_STRING_TAGS or ptag == "string_attr" or \
+            (e.tag == "tag" and ptag == "bundle") or \
+            (e.tag == "name" and ptag == "target_ext"):
+        return "string"
+    # Metadata contents (checked after <unparsed> and <comment>).
+    metadata = text.startswith("!") or (
+        e.tag == "value" and ptag == "data" and
+        parent.getparent() is not None and parent.getparent().tag == "metadata")
+    if e.tag in FREE_TAGS or any(a.tag in FREE_TAGS for a in e.iterancestors()):
+        return "free"
+    if metadata:
+        return "metadata"
+    for a in e.iterancestors():
+        if a.tag in METADATA_ANCESTORS or a.tag.startswith("DI"):
+            return "metadata"
+    return None
+
+
+# A string (with its prefix), a word (names, numbers, keywords), or one
+# punctuation character.  `...` and `-1`, `1.0e+10`, `^0`, `#0` are words.
+MD_TOKEN_RE = re.compile(r'[!c%@$]?"[^"]*"|[-A-Za-z0-9_.$#^!%@+]+|[{}()\[\]<>,:=*|]')
+
+
+# Words after which `(` is written without a space (the rest, such as the
+# opcodes of constant expressions and function types, take a space).
+MD_GLUED_PAREN = {"addrspace", "blockaddress", "dso_local_equivalent", "no_cfi",
+               "comdat", "align", "alignstack", "vscale_range", "allocsize"}
+
+
+def canonical_metadata(text: str, md_brace: bool = False) -> str:
+    """`text`, metadata contents kept as text, with the spacing between its
+    tokens that the IR printer writes (14.6 節): `, ` and `: ` between
+    items, ` | ` between flags, no space inside `()`, `[]`, `<>` and the
+    `{}` of a metadata node (`!{...}`, and the whole `{...}` when
+    `md_brace`, as in `operands:` of `!GenericDINode`), a space inside the
+    `{}` of a structure, and one space between other tokens.  Strings are
+    kept as they are.  LLLexer.cpp skips white space between tokens, so
+    this does not change the meaning.  Text that is not made of these
+    tokens is returned as it is."""
+    toks = MD_TOKEN_RE.findall(text)
+    if "".join(toks) != _without_spaces(text):
+        return text            # something not tokenized: leave as written
+    out = []
+    stack = []                 # kinds of the open brackets: "md", "st", "(", "[", "<"
+    prev = None
+    for i, t in enumerate(toks):
+        if prev is None:
+            sep = ""
+        elif t == ",":
+            sep = ""
+        elif prev == ",":
+            sep = " "
+        elif t == ":":
+            sep = ""
+        elif prev == ":":
+            sep = " "
+        elif t in ("|", "=") or prev in ("|", "="):
+            sep = " "
+        elif prev == "{":
+            sep = "" if (stack and stack[-1] == "md") or t == "}" else " "
+        elif t == "}":
+            sep = "" if stack and stack[-1] == "md" else " "
+        elif t == "{":
+            sep = "" if prev in ("!", "<", "(", "[") else " "
+        elif t == "(":
+            sep = "" if (prev.startswith("!") or prev in MD_GLUED_PAREN or prev in ("(", "[", "<")) else " "
+        elif t in (")", "]", ">"):
+            sep = ""
+        elif prev in ("(", "[", "<"):
+            sep = ""
+        else:
+            sep = " "
+        out.append(sep + t)
+        if t == "{":
+            stack.append("md" if prev == "!" or (md_brace and prev is None) else "st")
+        elif t in ("(", "[", "<"):
+            stack.append(t)
+        elif t in ("}", ")", "]", ">") and stack:
+            stack.pop()
+        prev = t
+    return "".join(out)
+
+
+MD_STRING_RE = re.compile(r'[!c%@$]?"[^"]*"')
+
+
+def _without_spaces(text):
+    """`text` with the white space outside strings removed."""
+    parts = MD_STRING_RE.split(text)
+    strs = MD_STRING_RE.findall(text)
+    out = []
+    for i, p in enumerate(parts):
+        out.append(re.sub(r"\s+", "", p))
+        if i < len(strs):
+            out.append(strs[i])
+    return "".join(out)
+
+
+MD_SPACING_CHARS_RE = re.compile(r'[\s,|:=({\[<;]')
+
+
+def normalize_metadata_spacing(root: etree._Element) -> None:
+    """Give the metadata contents kept as text (3.2 節) the IR printer's
+    spacing (canonical_metadata).  In a <line> of <summary>, only the code
+    before a comment is changed."""
+    for e in root.iter():
+        if not isinstance(e.tag, str) or len(e) or not e.text:
+            continue
+        text = e.text
+        if not MD_SPACING_CHARS_RE.search(text) or content_kind(e, text) != "metadata":
+            continue
+        if e.tag == "line" and any(a.tag == "summary" for a in e.iterancestors()):
+            # A line of <summary> (13.5 節): the code gets the IR printer's
+            # spacing, the comment is kept, and the white space before the
+            # line, which does not change the meaning, is removed.
+            code, comment = strip_comment(text)
+            has_comment = text.removeprefix(code).startswith(";")
+            if not code.strip():
+                new = ";" + comment if has_comment else text.strip()
+            else:
+                new = canonical_metadata(code.strip())
+                if has_comment:
+                    new += " ;" + comment
+        else:
+            parent = e.getparent()
+            new = canonical_metadata(text, md_brace=(
+                e.tag == "operands" and parent is not None and parent.tag == "GenericDINode"))
+        if new != text:
+            e.text = new
+
+
+def check_delimiters(root: etree._Element) -> None:
+    """Raise IRMLInternalError if the content of an element holds a
+    delimiter outside the exceptions of 3.2 節."""
+    bad = []
+    for e in root.iter():
+        if not isinstance(e.tag, str) or len(e):
+            continue
+        text = e.text or ""
+        if not text.strip() or DELIMITERS.isdisjoint(text):
+            continue
+        if not delimiter_allowed(e, text):
+            bad.append(f"<{e.tag}> {text!r} at {root.getroottree().getpath(e)}")
+    if bad:
+        more = f" (and {len(bad) - 1} more)" if len(bad) > 1 else ""
+        raise IRMLInternalError(
+            f"3.2: the content of an element holds a delimiter: {bad[0]}{more}")
+
+
+def check_delimiters(root: etree._Element) -> None:
+    """Raise IRMLInternalError if the content of an element holds a
+    delimiter outside the exceptions of 3.2 節."""
+    bad = []
+    for e in root.iter():
+        if not isinstance(e.tag, str) or len(e):
+            continue
+        text = e.text or ""
+        if not text.strip() or DELIMITERS.isdisjoint(text):
+            continue
+        if not delimiter_allowed(e, text):
+            bad.append(f"<{e.tag}> {text!r} at {root.getroottree().getpath(e)}")
+    if bad:
+        more = f" (and {len(bad) - 1} more)" if len(bad) > 1 else ""
+        raise IRMLInternalError(
+            f"3.2: the content of an element holds a delimiter: {bad[0]}{more}")
 
 
 def xml_to_string(root: etree._Element, pretty: bool = True) -> str:
@@ -5081,28 +5414,23 @@ def xml_to_string(root: etree._Element, pretty: bool = True) -> str:
     ).decode("utf-8")
 
 
-# Exit codes (14.5 節): 0 converted; 1 with --strict, <unparsed> was
-# emitted or a global variable has no initializer (14.4 節); 2 the input is wrong IR (IRMLError); 3 any other error: the
-# command line is wrong, the input cannot be read (no file, not UTF-8), the
-# output cannot be written, or the converter itself failed.
-EXIT_OK, EXIT_UNPARSED, EXIT_INPUT_ERROR, EXIT_OTHER_ERROR = 0, 1, 2, 3
-
-
-class _ArgumentParser(argparse.ArgumentParser):
-    """argparse exits with 2 on a wrong command line; 2 means wrong IR here,
-    so a wrong command line exits with 3."""
-
-    def error(self, message: str):
-        self.print_usage(sys.stderr)
-        print(f"{self.prog}: error: {message}", file=sys.stderr)
-        raise SystemExit(EXIT_OTHER_ERROR)
+# Exit codes (14.5 節): 0 converted; 1 the input is wrong IR (IRMLError:
+# XML is not written); 2 any other error: the command line is wrong, the
+# input cannot be read (no file, not UTF-8), the output cannot be written,
+# or the converter itself failed (IRMLInternalError, 3.2 節, included);
+# 3 an <unparsed> was emitted: the XML is not written and the fragments are
+# listed, unless --allow-unparse is given (then the XML is written and the
+# exit code is 0; 14.4 節).  argparse itself exits with 2 on a wrong
+# command line.
+EXIT_OK, EXIT_INPUT_ERROR, EXIT_OTHER_ERROR, EXIT_UNPARSED = 0, 1, 2, 3
 
 
 # A global variable with no initializer whose linkage is not `external` or
-# `extern_weak` (14.4 節).  LLParser::parseGlobal (18.1.3) reads an
-# initializer unless the linkage is one of those two
-# (GlobalValue::isValidDeclarationLinkage); the <value> and <value_info>
-# inside <metadata> and <attrs> are not initializers.
+# `extern_weak` is wrong IR (11 章, 14.5 節): LLParser::parseGlobal (18.1.3)
+# reads an initializer unless the linkage is one of those two
+# (GlobalValue::isValidDeclarationLinkage), and LangRef requires every
+# global variable definition to be initialized.  The <value> and
+# <value_info> inside <metadata> and <attrs> are not initializers.
 MISSING_INITIALIZER_XPATH = (
     "/LLVM-IRML/globals/global[kind = 'global' or kind = 'constant']"
     "[not(external) and not(extern_weak)]"
@@ -5112,28 +5440,29 @@ MISSING_INITIALIZER_XPATH = (
 
 def missing_initializers(root: etree._Element) -> list[etree._Element]:
     """The <global> elements of `root` that need an initializer and have
-    none (14.4 節)."""
+    none (11 章)."""
     return root.xpath(MISSING_INITIALIZER_XPATH)
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = _ArgumentParser(
+    ap = argparse.ArgumentParser(
         description="Convert textual LLVM IR (.ll) to LLVM-IRML XML."
     )
     ap.add_argument("input", help="path to a .ll file, or - for stdin")
     ap.add_argument("-o", "--output", help="output path (default: stdout)")
     ap.add_argument("--compact", action="store_true",
                     help="disable pretty printing")
-    ap.add_argument("--strict", action="store_true",
-                    help="exit non-zero if any <unparsed> was emitted or a "
-                         "global variable has no initializer")
+    ap.add_argument("--allow-unparse", action="store_true",
+                    help="write the XML and exit with 0 even if it holds an "
+                         "<unparsed> (by default the XML is not written: the "
+                         "<unparsed> are listed and the exit code is 3)")
     args = ap.parse_args(argv)
     try:
         return _run(args)
     except IRMLError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_INPUT_ERROR
-    except Exception as exc:   # noqa: BLE001 -- reported as exit code 3
+    except Exception as exc:   # noqa: BLE001 -- reported as exit code 2
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_OTHER_ERROR
 
@@ -5147,16 +5476,9 @@ def _run(args) -> int:
             text = fh.read()
 
     root = irml_parse_module(text)
-    xml = xml_to_string(root, pretty=not args.compact)
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as fh:
-            fh.write(xml)
-    else:
-        sys.stdout.write(xml)
-
     leftovers = root.findall(".//unparsed")
-    missing = missing_initializers(root)
-    if (leftovers or missing) and args.strict:
+    if leftovers and not args.allow_unparse:
+        # The XML is not written (14.4 節).
         count = 0
         for node in leftovers:
             parent = node.getparent()
@@ -5173,15 +5495,14 @@ def _run(args) -> int:
             print(f"unparsed: <{parent.tag}> {where}: {node.text or ''}",
                   file=sys.stderr)
             count += 1
-        if leftovers:
-            print(f"{count} unparsed fragment(s)", file=sys.stderr)
-        for node in missing:
-            print(f"no initializer: <global> {node.findtext('name') or ''}",
-                  file=sys.stderr)
-        if missing:
-            print(f"{len(missing)} global variable(s) without an initializer",
-                  file=sys.stderr)
+        print(f"{count} unparsed fragment(s)", file=sys.stderr)
         return EXIT_UNPARSED
+    xml = xml_to_string(root, pretty=not args.compact)
+    if args.output:
+        with open(args.output, "w", encoding="utf-8") as fh:
+            fh.write(xml)
+    else:
+        sys.stdout.write(xml)
     return EXIT_OK
 
 

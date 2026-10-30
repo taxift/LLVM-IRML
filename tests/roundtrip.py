@@ -86,11 +86,11 @@ def check(path):
     orig = open(path).read()
     with tempfile.TemporaryDirectory() as td:
         x = os.path.join(td, "a.xml"); b = os.path.join(td, "b.ll")
-        p = subprocess.run([sys.executable, FWD, path, "-o", x], capture_output=True, text=True)
-        if p.returncode not in (0, 1):
+        p = subprocess.run([sys.executable, FWD, "--allow-unparse", path, "-o", x], capture_output=True, text=True)
+        if p.returncode != 0:
             return path, "fwd-error", p.stderr[-300:]
         p = subprocess.run([sys.executable, REV, x, "-o", b], capture_output=True, text=True)
-        if p.returncode in (2, 3) or not os.path.exists(b):
+        if p.returncode in (1, 2) or not os.path.exists(b):
             return path, "rev-error", p.stderr[-300:]
         back = open(b).read()
     A, ea = norm(orig)

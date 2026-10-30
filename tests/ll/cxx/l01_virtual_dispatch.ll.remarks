@@ -1,0 +1,6 @@
+l01_virtual_dispatch.cpp:32:23: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   32 |     sum += shapes[i]->area();
+      |                       ^
+l01_virtual_dispatch.cpp:31:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   31 |   for (int i = 0; i < n; ++i)
+      |   ^

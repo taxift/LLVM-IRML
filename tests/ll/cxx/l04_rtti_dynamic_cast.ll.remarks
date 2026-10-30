@@ -1,0 +1,7 @@
+l04_rtti_dynamic_cast.cpp:13:9: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+   13 |     if (dynamic_cast<Dog *>(a[i])) ++c;
+      |         ^
+l04_rtti_dynamic_cast.cpp:13:9: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+l04_rtti_dynamic_cast.cpp:12:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   12 |   for (int i = 0; i < n; ++i)
+      |   ^

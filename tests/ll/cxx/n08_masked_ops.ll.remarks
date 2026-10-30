@@ -1,0 +1,24 @@
+n08_masked_ops.cpp:6:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    6 |   for (int i = 0; i < n; ++i)
+      |   ^
+n08_masked_ops.cpp:6:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n08_masked_ops.cpp:13:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   13 |   for (int i = 0; i < n; ++i)
+      |   ^
+n08_masked_ops.cpp:13:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n08_masked_ops.cpp:20:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   20 |   for (int i = 0; i < n; ++i)
+      |   ^
+n08_masked_ops.cpp:20:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n08_masked_ops.cpp:28:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   28 |   for (int i = 0; i < n; ++i)
+      |   ^
+n08_masked_ops.cpp:28:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n08_masked_ops.cpp:34:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   34 |   for (int i = 0; i < n; ++i) {
+      |   ^
+n08_masked_ops.cpp:34:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+n08_masked_ops.cpp:44:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   44 |   for (int i = 0; i < n; ++i) c += a[i] > t;
+      |   ^
+n08_masked_ops.cpp:44:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]

@@ -1,0 +1,12 @@
+v05_interleave.cpp:3:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    3 |   for (int i = 0; i < n; ++i) o[i] = p[i].x * p[i].x + p[i].y * p[i].y + p[i].z * p[i].z;
+      |   ^
+v05_interleave.cpp:3:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+v05_interleave.cpp:6:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    6 |   for (int i = 0; i < n; ++i) { re[i] = c[2 * i]; im[i] = c[2 * i + 1]; }
+      |   ^
+v05_interleave.cpp:6:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+v05_interleave.cpp:9:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    9 |   for (int i = 0; i < n; ++i) o[i] = a[4 * i] + a[4 * i + 3];
+      |   ^
+v05_interleave.cpp:9:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]

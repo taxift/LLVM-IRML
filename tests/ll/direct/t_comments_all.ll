@@ -19,6 +19,7 @@ $cd = comdat any ; C09 trail comdat
 @g = global i32 0, comdat($cd) ; C14 trail global -- dashes ; semi "q" end-
 @h = global ptr @g ; C15 trail h
 
+; C37 before define (an ordinary comment, with the Function Attrs line)
 ; Function Attrs: noinline
 define i32 @f(i32 %x) #0 { ; C16 trail define header
 entry:                 ; C17 trail label
@@ -40,6 +41,7 @@ d:                     ; preds = %entry, %entry
 ; C29 before declare
 declare void @ext() ; C30 trail declare
 
+; C38 before define (an ordinary comment, no Function Attrs line)
 define void @k() {
   %p = load ptr, ptr @h
   store i32 1, ptr @g
@@ -49,8 +51,11 @@ define void @k() {
 ; C31 before module uselistorder
 uselistorder ptr @g, { 1, 0 } ; C32 trail module uselistorder
 
+; C39 before attributes
 attributes #0 = { noinline } ; C33 trail attributes
 
+; C40 before named md
 !llvm.ident = !{!0} ; C34 trail named md
+; C41 before md
 !0 = !{!"x"} ; C35 trail md
 ; C36 at end

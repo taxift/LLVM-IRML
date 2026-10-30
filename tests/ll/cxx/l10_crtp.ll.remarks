@@ -1,0 +1,4 @@
+l10_crtp.cpp:34:33: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+   34 |   for (int i = 0; i < n; ++i) t += arr[i].scaled(k);
+      |                                 ^
+l10_crtp.cpp:34:33: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]

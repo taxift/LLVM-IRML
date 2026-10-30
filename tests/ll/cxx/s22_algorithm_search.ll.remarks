@@ -1,0 +1,84 @@
+In file included from s22_algorithm_search.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1790:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/binary_search.h:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/lower_bound.h:35:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   35 |   while (__len != 0) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/lower_bound.h:35:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/lower_bound.h:35:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/lower_bound.h:35:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s22_algorithm_search.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1801:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/equal_range.h:17:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/upper_bound.h:37:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   37 |   while (__len != 0) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/upper_bound.h:37:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s22_algorithm_search.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1787:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/adjacent_find.h:34:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   34 |   while (++__i != __last) {
+      |   ^
+In file included from s22_algorithm_search.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1957:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/ranges_unique.h:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/unique.h:39:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   39 |     for (++__i; ++__i != __last;)
+      |     ^
+In file included from s22_algorithm_search.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1810:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/for_each.h:16:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__ranges/movable_box.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/optional:1293:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/iterator:716:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/wrap_iter.h:53:5: remark: loop not vectorized: cannot identify array bounds [-Rpass-analysis=loop-vectorize]
+   53 |     ++__i_;
+      |     ^
+In file included from s22_algorithm_search.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1822:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:18:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:87:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   87 |   do {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:87:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+s22_algorithm_search.cpp:23:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:0:0
+   23 | void alg_rotate(std::vector<int> &v, std::size_t k) {
+      |      ^
+s22_algorithm_search.cpp:23:6: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   23 | void alg_rotate(std::vector<int> &v, std::size_t k) {
+      |      ^
+s22_algorithm_search.cpp:23:6: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:0:0
+In file included from s22_algorithm_search.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1822:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:18:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:113:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  113 |     do {
+      |     ^
+In file included from s22_algorithm_search.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1822:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/inplace_merge.h:18:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:15:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/swap_ranges.h:30:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   30 |   while (__first1 != __last1 && __first2 != __last2) {
+      |   ^
+In file included from s22_algorithm_search.cpp:2:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/numeric:169:
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/iota.h:24:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   24 |   for (; __first != __last; ++__first, (void)++__value)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/iota.h:24:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s22_algorithm_search.cpp:2:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/numeric:166:
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/gcd_lcm.h:55:10: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   55 |   return __n == 0 ? __m : std::__gcd<_Tp>(__n, __m % __n);
+      |          ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/gcd_lcm.h:55:10: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/gcd_lcm.h:55:10: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__numeric/gcd_lcm.h:55:10: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s22_algorithm_search.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/algorithm:1840:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/minmax.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/minmax_element.h:57:9: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   57 |     if (++__first == __last) {
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/minmax_element.h:57:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]

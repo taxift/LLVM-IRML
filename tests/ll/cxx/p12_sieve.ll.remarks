@@ -1,0 +1,41 @@
+p12_sieve.cpp:13:13: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   13 |             for (uint32_t m = p * p; m <= limit; m += p) is_prime[m] = 0;
+      |             ^
+p12_sieve.cpp:13:13: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from p12_sieve.cpp:4:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/vector:316:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/rotate.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   41 |     while (__first != __last) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+p12_sieve.cpp:27:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   27 |     for (size_t i = 0; i < n; ++i) c += flags[i];
+      |     ^
+p12_sieve.cpp:27:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+p12_sieve.cpp:38:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   38 |         for (uint64_t m = start; m < hi; m += p) seg[m - lo] = 0;
+      |         ^
+p12_sieve.cpp:40:18: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   40 |     if (lo <= 1) for (uint64_t v = lo; v < 2 && v < hi; ++v) seg[v - lo] = 0;
+      |                  ^
+p12_sieve.cpp:40:18: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+p12_sieve.cpp:27:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   27 |     for (size_t i = 0; i < n; ++i) c += flags[i];
+      |     ^
+p12_sieve.cpp:27:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+p12_sieve.cpp:46:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   46 |     for (size_t i = 1; i < ps.size(); ++i) c += (ps[i] - ps[i - 1] == 2);
+      |     ^
+p12_sieve.cpp:46:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+p12_sieve.cpp:13:13: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   13 |             for (uint32_t m = p * p; m <= limit; m += p) is_prime[m] = 0;
+      |             ^
+p12_sieve.cpp:27:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   27 |     for (size_t i = 0; i < n; ++i) c += flags[i];
+      |     ^
+p12_sieve.cpp:27:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+p12_sieve.cpp:46:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   46 |     for (size_t i = 1; i < ps.size(); ++i) c += (ps[i] - ps[i - 1] == 2);
+      |     ^
+p12_sieve.cpp:46:5: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]

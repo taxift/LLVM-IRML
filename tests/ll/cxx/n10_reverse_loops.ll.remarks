@@ -1,0 +1,23 @@
+n10_reverse_loops.cpp:7:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    7 |   for (int i = 0; i < n; ++i) d[i] = s[n - 1 - i];
+      |   ^
+n10_reverse_loops.cpp:7:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n10_reverse_loops.cpp:12:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   12 |   for (int i = n - 1; i >= 0; --i) d[i] = s[i] * k;
+      |   ^
+n10_reverse_loops.cpp:12:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n10_reverse_loops.cpp:17:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   17 |   for (size_t i = n; i-- > 0;) s += a[i];
+      |   ^
+n10_reverse_loops.cpp:17:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+n10_reverse_loops.cpp:23:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   23 |   for (int i = n - 1; i > 0; --i) a[i] = a[i - 1] + 1;
+      |   ^
+n10_reverse_loops.cpp:23:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n10_reverse_loops.cpp:28:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   28 |   for (unsigned i = n; i != 0; --i) d[i - 1] = s[n - i] ^ k;
+      |   ^
+n10_reverse_loops.cpp:28:3: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+n10_reverse_loops.cpp:34:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   34 |   for (int i = n - 1; i >= 0; --i) r = r * x + c[i];
+      |   ^

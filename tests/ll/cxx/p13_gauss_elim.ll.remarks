@@ -1,0 +1,48 @@
+p13_gauss_elim.cpp:30:13: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   30 |             for (int j = k; j < n; ++j) ri[j] -= f * rk[j];
+      |             ^
+p13_gauss_elim.cpp:30:13: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+p13_gauss_elim.cpp:23:13: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   23 |             for (int j = 0; j < n; ++j) std::swap(m(k, j), m(piv, j));
+      |             ^
+p13_gauss_elim.cpp:23:13: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+p13_gauss_elim.cpp:19:9: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   19 |         for (int i = k + 1; i < n; ++i)
+      |         ^
+p13_gauss_elim.cpp:37:43: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+   37 |         for (int j = i + 1; j < n; ++j) s -= m(i, j) * x[j];
+      |                                           ^
+In file included from p13_gauss_elim.cpp:4:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/vector:310:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/fill_n.h:27:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   27 |   for (; __n > 0; ++__first, (void)--__n)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/fill_n.h:27:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from p13_gauss_elim.cpp:4:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:1072:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+ 1072 |   for (pointer __pos = __tx.__pos_; __pos != __new_end; __tx.__pos_ = ++__pos) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:1072:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:1072:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:1072:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+p13_gauss_elim.cpp:52:13: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   52 |             for (int j = k + 1; j < n; ++j) ri[j] -= l * rk[j];
+      |             ^
+p13_gauss_elim.cpp:52:13: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+p13_gauss_elim.cpp:58:38: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+   58 |     for (int i = 0; i < lu.n; ++i) d *= lu(i, i);
+      |                                      ^
+p13_gauss_elim.cpp:66:41: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+   66 |         for (int j = 0; j < m.n; ++j) r += m(i, j) * x[j];
+      |                                         ^
+p13_gauss_elim.cpp:77:9: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   77 |         for (int j = 0; j < n; ++j) m(i, j) = 1.0 / (1.0 + i + j) + (i == j ? n : 0.0);
+      |         ^
+p13_gauss_elim.cpp:77:9: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+p13_gauss_elim.cpp:67:11: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+   67 |         s += r * r;
+      |           ^
+p13_gauss_elim.cpp:52:13: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   52 |             for (int j = k + 1; j < n; ++j) ri[j] -= l * rk[j];
+      |             ^
+p13_gauss_elim.cpp:52:13: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]

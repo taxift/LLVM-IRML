@@ -1,0 +1,8 @@
+v01_saxpy.cpp:3:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    3 |   for (std::size_t i = 0; i < n; ++i) y[i] = a * x[i] + y[i];
+      |   ^
+v01_saxpy.cpp:3:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+v01_saxpy.cpp:6:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+    6 |   for (int i = 0; i < n; ++i) y[i] += a * x[i];
+      |   ^
+v01_saxpy.cpp:6:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]

@@ -1,0 +1,7 @@
+t09_ctad_guides.cpp:58:26: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
+   58 |   for (double x : s) acc += x;
+      |                          ^
+t09_ctad_guides.cpp:64:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   64 |   for (std::size_t i = 0; i < n; ++i) out[i] = sc(in[i]);
+      |   ^
+t09_ctad_guides.cpp:64:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]

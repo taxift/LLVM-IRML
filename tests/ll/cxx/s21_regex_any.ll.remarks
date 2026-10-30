@@ -1,0 +1,923 @@
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:2336:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+ 2336 |     for (; __first != __last; ++__first, (void)++__p)
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/string:2336:5: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+s21_regex_any.cpp:33:35: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   33 |   for (const auto &a : vals) s += any_numeric(a);
+      |                                   ^
+s21_regex_any.cpp:33:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   33 |   for (const auto &a : vals) s += any_numeric(a);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3614:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 3614 |       __push_empty();
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3610:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 3610 |   while (__first != __last && *__first == '|') {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3610:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3624:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 3624 |   while (true) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3624:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3624:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3624:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2878:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2878 |   while (true) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2878:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2808:31: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+ 2808 | basic_regex<_CharT, _Traits>::__parse_extended_reg_exp(_ForwardIterator __first, _ForwardIterator __last) {
+      |                               ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2808:31: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2808 | basic_regex<_CharT, _Traits>::__parse_extended_reg_exp(_ForwardIterator __first, _ForwardIterator __last) {
+      |                               ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2808:31: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2831:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 2831 |   do {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2808:31: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+ 2808 | basic_regex<_CharT, _Traits>::__parse_extended_reg_exp(_ForwardIterator __first, _ForwardIterator __last) {
+      |                               ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2808:31: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2808 | basic_regex<_CharT, _Traits>::__parse_extended_reg_exp(_ForwardIterator __first, _ForwardIterator __last) {
+      |                               ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2808:31: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2831:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 2831 |   do {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4016:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 4016 |       __parse_basic_reg_exp(__first, __t1);
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4014:38: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 4014 |     __owns_one_state<_CharT>* __sb = __end_;
+      |                                      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4012:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 4012 |   while (__first != __last) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4043:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 4043 |       __parse_extended_reg_exp(__first, __t1);
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4041:38: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 4041 |     __owns_one_state<_CharT>* __sb = __end_;
+      |                                      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4039:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 4039 |   while (__first != __last) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3641:9: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 3641 |     if (__temp != __first)
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3624:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 3624 |   while (true) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3624:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3190:48: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+ 3190 | _ForwardIterator basic_regex<_CharT, _Traits>::__parse_ERE_dupl_symbol(
+      |                                                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3190:48: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 3190 | _ForwardIterator basic_regex<_CharT, _Traits>::__parse_ERE_dupl_symbol(
+      |                                                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3190:48: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3591:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 3591 |       for (++__first; __first != __last && (__val = __traits_.value(*__first, 10)) != -1; ++__first) {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3190:48: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+ 3190 | _ForwardIterator basic_regex<_CharT, _Traits>::__parse_ERE_dupl_symbol(
+      |                                                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3190:48: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 3190 | _ForwardIterator basic_regex<_CharT, _Traits>::__parse_ERE_dupl_symbol(
+      |                                                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3190:48: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3591:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 3591 |       for (++__first; __first != __last && (__val = __traits_.value(*__first, 10)) != -1; ++__first) {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4870:22: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+ 4870 |         __s.__node_->__exec(__s);
+      |                      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4864:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 4864 |     do {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4864:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:493:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+  493 |       }
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:489:11: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  489 |       if (__vec_.__begin_ != nullptr) {
+      |           ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:25:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocator.h:173:24: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  173 |     ::new ((void*)__p) _Up(std::forward<_Args>(__args)...);
+      |                        ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:1072:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 1072 |   for (pointer __pos = __tx.__pos_; __pos != __new_end; __tx.__pos_ = ++__pos) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:25:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocator.h:173:24: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  173 |     ::new ((void*)__p) _Up(std::forward<_Args>(__args)...);
+      |                        ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:1072:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 1072 |   for (pointer __pos = __tx.__pos_; __pos != __new_end; __tx.__pos_ = ++__pos) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:493:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+  493 |       }
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:489:11: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  489 |       if (__vec_.__begin_ != nullptr) {
+      |           ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:1311:8: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 1311 | struct __state {
+      |        ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  610 |   while (__first1 != __last1) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:493:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+  493 |       }
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:489:11: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  489 |       if (__vec_.__begin_ != nullptr) {
+      |           ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:25:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocator.h:173:24: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  173 |     ::new ((void*)__p) _Up(std::forward<_Args>(__args)...);
+      |                        ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:1072:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 1072 |   for (pointer __pos = __tx.__pos_; __pos != __new_end; __tx.__pos_ = ++__pos) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:25:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocator.h:173:24: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  173 |     ::new ((void*)__p) _Up(std::forward<_Args>(__args)...);
+      |                        ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:212:
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:263:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  263 |   for (; __tx.__pos_ != __tx.__end_; ++__tx.__pos_) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:25:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocator.h:173:24: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  173 |     ::new ((void*)__p) _Up(std::forward<_Args>(__args)...);
+      |                        ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  610 |   while (__first1 != __last1) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:25:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocator.h:173:24: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  173 |     ::new ((void*)__p) _Up(std::forward<_Args>(__args)...);
+      |                        ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  610 |   while (__first1 != __last1) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3797:7: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 3797 |       for (++__first; __first != __last && '0' <= *__first && *__first <= '9'; ++__first) {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3797:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3281:31: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 3281 | basic_regex<_CharT, _Traits>::__parse_bracket_expression(_ForwardIterator __first, _ForwardIterator __last) {
+      |                               ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3281:31: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+/usr/lib/llvm-18/bin/../include/c++/v1/__locale:577:73: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  577 |   _LIBCPP_HIDE_FROM_ABI char_type tolower(char_type __c) const { return do_tolower(__c); }
+      |                                                                         ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:1725:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1725 |       for (ptrdiff_t __i = 0; __i < __len; ++__i) {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:1767:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1767 |       for (ptrdiff_t __i = 0; __i < __len; ++__i) {
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   41 |     while (__first != __last) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1105:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1105 |       __alloc_traits::deallocate(__alloc(), __get_long_pointer(), __get_long_cap());
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1104:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1104 |     if (__is_long())
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1105:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1105 |       __alloc_traits::deallocate(__alloc(), __get_long_pointer(), __get_long_cap());
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1104:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1104 |     if (__is_long())
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1105:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1105 |       __alloc_traits::deallocate(__alloc(), __get_long_pointer(), __get_long_cap());
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1104:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1104 |     if (__is_long())
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1105:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1105 |       __alloc_traits::deallocate(__alloc(), __get_long_pointer(), __get_long_cap());
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1104:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1104 |     if (__is_long())
+      |         ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2162:11: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 2162 |           for (size_t __i = 0; __i < __digraphs_.size(); ++__i) {
+      |           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2171:19: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 2171 |               if (__ranges_[__i].first <= __s2 && __s2 <= __ranges_[__i].second) {
+      |                   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2170:13: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2170 |             for (size_t __i = 0; __i < __ranges_.size(); ++__i) {
+      |             ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2170:13: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2180:19: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 2180 |               if (__s2 == __equivalences_[__i]) {
+      |                   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2179:13: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2179 |             for (size_t __i = 0; __i < __equivalences_.size(); ++__i) {
+      |             ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2179:13: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:3712:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 3712 |   for (; __lhs_sz != 0; --__lhs_sz, ++__lp, ++__rp)
+      |   ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2179:13: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 2179 |             for (size_t __i = 0; __i < __equivalences_.size(); ++__i) {
+      |             ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2204:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 2204 |     for (size_t __i = 0; __i < __chars_.size(); ++__i) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2228:13: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 2228 |         if (__ranges_[__i].first <= __s2 && __s2 <= __ranges_[__i].second) {
+      |             ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2227:7: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2227 |       for (size_t __i = 0; __i < __ranges_.size(); ++__i) {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2227:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:3712:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 3712 |   for (; __lhs_sz != 0; --__lhs_sz, ++__lp, ++__rp)
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:793:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/search.h:96:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   96 |     while (true) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/search.h:96:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/search.h:96:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/search.h:96:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2105:9: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2105 |         for (size_t __i = 0; __i < __b.size(); ++__i)
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2105:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2107:9: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2107 |         for (size_t __i = 0; __i < __e.size(); ++__i)
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2107:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2110:9: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2110 |         for (size_t __i = 0; __i < __b.size(); ++__i)
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2110:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2112:9: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2112 |         for (size_t __i = 0; __i < __e.size(); ++__i)
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2112:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+  610 |   while (__first1 != __last1) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: vectorized loop (vectorization width: 16, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:925:9: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  925 |       : __r_([](basic_string &__s) -> decltype(__s.__r_)&& { if(!__s.__is_long()) __s.__annotate_delete(); return std::move(__s.__r_); }(__str)) {
+      |         ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  610 |   while (__first1 != __last1) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1105:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1105 |       __alloc_traits::deallocate(__alloc(), __get_long_pointer(), __get_long_cap());
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1104:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1104 |     if (__is_long())
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1105:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1105 |       __alloc_traits::deallocate(__alloc(), __get_long_pointer(), __get_long_cap());
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1104:9: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 1104 |     if (__is_long())
+      |         ^
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1104:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   41 |     while (__first != __last) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: vectorized loop (vectorization width: 32, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:925:9: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  925 |       : __r_([](basic_string &__s) -> decltype(__s.__r_)&& { if(!__s.__is_long()) __s.__annotate_delete(); return std::move(__s.__r_); }(__str)) {
+      |         ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  610 |   while (__first1 != __last1) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1105:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 1105 |       __alloc_traits::deallocate(__alloc(), __get_long_pointer(), __get_long_cap());
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/string:1104:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 1104 |     if (__is_long())
+      |         ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2878:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2878 |   while (true) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:2878:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3139:48: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+ 3139 | _ForwardIterator basic_regex<_CharT, _Traits>::__parse_RE_dupl_symbol(
+      |                                                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3139:48: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 3139 | _ForwardIterator basic_regex<_CharT, _Traits>::__parse_RE_dupl_symbol(
+      |                                                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3139:48: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3591:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 3591 |       for (++__first; __first != __last && (__val = __traits_.value(*__first, 10)) != -1; ++__first) {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3139:48: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+ 3139 | _ForwardIterator basic_regex<_CharT, _Traits>::__parse_RE_dupl_symbol(
+      |                                                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3139:48: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 3139 | _ForwardIterator basic_regex<_CharT, _Traits>::__parse_RE_dupl_symbol(
+      |                                                ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3139:48: note: could not determine the original source location for /usr/lib/llvm-18/bin/../include/c++/v1/regex:0:0
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:3591:7: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 3591 |       for (++__first; __first != __last && (__val = __traits_.value(*__first, 10)) != -1; ++__first) {
+      |       ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:5118:11: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+ 5118 |       if (__match_at_start(__first, __last, __m, __flags, false)) {
+      |           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:5117:22: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 5117 |       __m.__matches_.assign(__m.size(), __m.__unmatched_);
+      |                      ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:5116:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 5116 |     for (++__first; __first != __last; ++__first) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:595:56: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+  595 |     return static_cast<size_type>(this->__end_ - this->__begin_);
+      |                                                        ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4670:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+ 4670 |     for (size_type __i = 0; __i < __matches_.size(); ++__i) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2493 |   while (__map_.size() > 2) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:493:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+  493 |       }
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2490:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2490 |   for (iterator __i = begin(), __e = end(); __i != __e; ++__i)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2490:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2493 |   while (__map_.size() > 2) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:569:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  569 |     for (; __i != __e; ++__i)
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:493:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+  493 |       }
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:489:11: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  489 |       if (__vec_.__begin_ != nullptr) {
+      |           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:493:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+  493 |       }
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:489:11: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  489 |       if (__vec_.__begin_ != nullptr) {
+      |           ^
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:493:7: remark: loop not vectorized: control flow cannot be substituted for a select [-Rpass-analysis=loop-vectorize]
+  493 |       }
+      |       ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2490:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2490 |   for (iterator __i = begin(), __e = end(); __i != __e; ++__i)
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2490:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 2493 |   while (__map_.size() > 2) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:2493:3: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:792:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/find.h:23:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__string/constexpr_c_functions.h:14:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/construct_at.h:23:
+/usr/lib/llvm-18/bin/../include/c++/v1/new:280:3: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  280 |   __builtin_operator_delete(__args...);
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+/usr/lib/llvm-18/bin/../include/c++/v1/deque:569:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+  569 |     for (; __i != __e; ++__i)
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:212:
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+  305 |   for (; __tx.__pos_ != __tx.__end_; ++__tx.__pos_, (void)++__first) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:305:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:25:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocator.h:173:24: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  173 |     ::new ((void*)__p) _Up(std::forward<_Args>(__args)...);
+      |                        ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:549:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  549 |   while (__first1 != __last1) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:25:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocator.h:173:24: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  173 |     ::new ((void*)__p) _Up(std::forward<_Args>(__args)...);
+      |                        ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:549:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  549 |   while (__first1 != __last1) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4204:57: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 4204 |   _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR sub_match() : matched() {}
+      |                                                         ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:1056:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 1056 |   for (pointer __pos = __tx.__pos_; __pos != __new_end; __tx.__pos_ = ++__pos) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:4204:57: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+ 4204 |   _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR sub_match() : matched() {}
+      |                                                         ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:808:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:212:
+/usr/lib/llvm-18/bin/../include/c++/v1/__split_buffer:248:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  248 |   for (; __tx.__pos_ != __tx.__end_; ++__tx.__pos_) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:25:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/allocator.h:173:24: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  173 |     ::new ((void*)__p) _Up(std::forward<_Args>(__args)...);
+      |                        ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:610:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+  610 |   while (__first1 != __last1) {
+      |   ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:797:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/back_insert_iterator.h:57:16: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+   57 |     container->push_back(__value);
+      |                ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:797:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/back_insert_iterator.h:57:16: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+   57 |     container->push_back(__value);
+      |                ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:5724:28: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+ 5724 |       __output_iter = __i->format(__output_iter, __fmt, __fmt + __len, __flags);
+      |                            ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:5721:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+ 5721 |     for (size_t __len = char_traits<_CharT>::length(__fmt); __i != __eof; ++__i) {
+      |     ^
+/usr/lib/llvm-18/bin/../include/c++/v1/regex:5721:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:797:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/back_insert_iterator.h:57:16: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+   57 |     container->push_back(__value);
+      |                ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:797:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/back_insert_iterator.h:57:16: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+   57 |     container->push_back(__value);
+      |                ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:797:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/back_insert_iterator.h:57:16: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   57 |     container->push_back(__value);
+      |                ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:797:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/back_insert_iterator.h:57:16: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   57 |     container->push_back(__value);
+      |                ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:797:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/back_insert_iterator.h:57:16: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   57 |     container->push_back(__value);
+      |                ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:797:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/back_insert_iterator.h:57:16: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   57 |     container->push_back(__value);
+      |                ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:797:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/back_insert_iterator.h:57:16: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   57 |     container->push_back(__value);
+      |                ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:797:
+/usr/lib/llvm-18/bin/../include/c++/v1/__iterator/back_insert_iterator.h:57:16: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   57 |     container->push_back(__value);
+      |                ^
+In file included from s21_regex_any.cpp:1:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/regex:800:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__locale:15:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:13:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/copy.h:39:5: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   39 |     while (__first != __last) {
+      |     ^

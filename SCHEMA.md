@@ -23,7 +23,7 @@ $ python3 schema/validate.py schema/LLVM-IRML.xsd out.xml
 1/1 valid
 ```
 
-IR のコメントの `<comment>` 要素を取り除いてから検査する（仕様書 18 章）。変換器の出力をそのまま `xmllint --schema` で検査すると、`<comment>` がある場合は失敗する。
+IR のコメントの `<comment>` 要素を取り除いてから検査する（仕様書 18 章）。妥当でないファイルがあれば終了コード 1 を返す。変換器の出力をそのまま `xmllint --schema` で検査すると、`<comment>` がある場合は失敗する。
 
 ## 3. Schematron（`check_sch.py`）
 
@@ -42,7 +42,7 @@ $ python3 schema/neg_tests.py out.xml
 28/28 mutations detected
 ```
 
-誤りの無い文書を 1 つ渡すと、それを 28 通りに書き換え、それぞれ該当する規則が誤りを報告するか確かめる。渡す文書には、分岐や大域変数などを含むものを使う。たとえば `tests/xml/clang/c_basic-fc6cbf1df7.xml`（`c_basic.c` を `-O2 -fprofile-generate` でコンパイルした `.ll` を変換したもの）では 28 個すべてを試せる。含まない要素を書き換える項目は SKIP と表示され、その分、検出数は 28 より少なくなる。
+誤りの無い文書を 1 つ渡すと、それを 28 通りに書き換え、それぞれ該当する規則が誤りを報告するか確かめる。渡す文書には、分岐や大域変数などを含むものを使う。たとえば `tests/xml/clang/c_basic_O2_fprofile-generate.xml`（`c_basic.c` を `-O2 -fprofile-generate` でコンパイルした `.ll` を変換したもの）では 28 個すべてを試せる。含まない要素を書き換える項目は SKIP と表示され、その分、検出数は 28 より少なくなる。検出されなかった項目（FAIL）があれば終了コード 1 を返す。SKIP は FAIL として扱わない。
 
 ## 5. XSD の生成（`gen_xsd.py`）
 
@@ -55,7 +55,7 @@ written
 
 ## 6. 実行時間の目安
 
-テスト用の XML 1,875 個（`tests/xml/clang/` と `tests/xml/direct/`）を検査した時間である。[TESTS.md](TESTS.md) 6 章の作業環境で測った。
+テスト用の XML 1,875 個（`tests/xml/clang/` と `tests/xml/direct/`。`tests/xml/cxx/` を加える前）を検査した時間である。[TESTS.md](TESTS.md) 6 章の作業環境で測った。
 
 | 検査 | 時間 |
 |---|---|

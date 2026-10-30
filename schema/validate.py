@@ -1,3 +1,8 @@
+"""Validate LLVM-IRML XML files against LLVM-IRML.xsd.
+
+usage: validate.py LLVM-IRML.xsd file.xml ...
+Exit status 1 if a file is not valid.
+"""
 import sys, glob
 from lxml import etree
 from collections import Counter
@@ -16,3 +21,4 @@ for f in files:
 print(f"{len(files)-bad}/{len(files)} valid")
 for k, n in errs.most_common(25):
     print(n, k, "|", ex[k])
+sys.exit(1 if bad else 0)

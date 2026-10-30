@@ -1,0 +1,25 @@
+n06_prefix_recurrences.cpp:5:36: remark: loop not vectorized: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+Backward loop carried data dependence. Memory location is the same as accessed at n06_prefix_recurrences.cpp:5:39 [-Rpass-analysis=loop-vectorize]
+    5 |   for (int i = 1; i < n; ++i) a[i] += a[i - 1];
+      |                                    ^
+n06_prefix_recurrences.cpp:11:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   11 |   for (int i = 0; i < n; ++i) { acc += in[i]; out[i] = acc; }
+      |   ^
+n06_prefix_recurrences.cpp:17:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   17 |   for (int i = 0; i < n; ++i) { prev = a * prev + x[i]; y[i] = prev; }
+      |   ^
+n06_prefix_recurrences.cpp:22:3: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   22 |   for (int i = 2; i < n; ++i) a[i] = a[i - 2] * 3 + 1;
+      |   ^
+n06_prefix_recurrences.cpp:22:3: remark: vectorized loop (vectorization width: 2, interleaved count: 1) [-Rpass=loop-vectorize]
+n06_prefix_recurrences.cpp:27:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   27 |   for (int i = 0; i < n - 1; ++i) a[i] = a[i + 1] + 7;
+      |   ^
+n06_prefix_recurrences.cpp:27:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]
+n06_prefix_recurrences.cpp:31:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   31 |   for (int i = 0; i < n; ++i) { seed = seed * 1664525u + 1013904223u; out[i] = seed; }
+      |   ^
+n06_prefix_recurrences.cpp:39:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   39 |   for (int i = 0; i < n; ++i) { b[i] = a[i] - prev; prev = a[i]; }
+      |   ^
+n06_prefix_recurrences.cpp:39:3: remark: vectorized loop (vectorization width: 8, interleaved count: 1) [-Rpass=loop-vectorize]

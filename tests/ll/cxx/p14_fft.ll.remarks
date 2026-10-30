@@ -1,0 +1,107 @@
+p14_fft.cpp:10:6: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   10 | void bit_reverse(std::vector<cd> &a) {
+      |      ^
+p14_fft.cpp:10:6: note: could not determine the original source location for p14_fft.cpp:0:0
+p14_fft.cpp:14:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   14 |         for (; j & bit; bit >>= 1) j ^= bit;
+      |         ^
+p14_fft.cpp:20:6: note: could not determine the original source location for p14_fft.cpp:0:0
+   20 | void fft(std::vector<cd> &a, bool invert) {
+      |      ^
+p14_fft.cpp:20:6: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   20 | void fft(std::vector<cd> &a, bool invert) {
+      |      ^
+p14_fft.cpp:20:6: note: could not determine the original source location for p14_fft.cpp:0:0
+p14_fft.cpp:14:9: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   14 |         for (; j & bit; bit >>= 1) j ^= bit;
+      |         ^
+p14_fft.cpp:29:13: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   29 |             for (size_t j = 0; j < len / 2; ++j) {
+      |             ^
+In file included from p14_fft.cpp:4:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/complex:240:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/sstream:278:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/istream:170:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/ostream:189:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/format:195:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__format/container_adaptor.h:24:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/queue:272:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/deque:2602:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/functional:526:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__functional/boyer_moore_searcher.h:27:
+/usr/lib/llvm-18/bin/../include/c++/v1/vector:1394:10: remark: loop not vectorized: cannot identify array bounds [-Rpass-analysis=loop-vectorize]
+ 1394 |   return this->__begin_[__n];
+      |          ^
+p14_fft.cpp:38:9: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   38 |         for (cd &x : a) x /= (double)n;
+      |         ^
+p14_fft.cpp:38:9: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+p14_fft.cpp:41:24: note: could not determine the original source location for p14_fft.cpp:0:0
+   41 | std::vector<long long> convolve(const std::vector<int> &x, const std::vector<int> &y) {
+      |                        ^
+p14_fft.cpp:41:24: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   41 | std::vector<long long> convolve(const std::vector<int> &x, const std::vector<int> &y) {
+      |                        ^
+p14_fft.cpp:41:24: note: could not determine the original source location for p14_fft.cpp:0:0
+p14_fft.cpp:43:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   43 |     while (n < x.size() + y.size()) n <<= 1;
+      |     ^
+In file included from p14_fft.cpp:4:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/complex:240:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/sstream:278:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/istream:170:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/ostream:179:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:549:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+  549 |   while (__first1 != __last1) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:549:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:549:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:549:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from p14_fft.cpp:4:
+/usr/lib/llvm-18/bin/../include/c++/v1/complex:475:19: remark: loop not vectorized: loop contains a switch statement [-Rpass-analysis=loop-vectorize]
+  475 |     *this = *this * complex(__c.real(), __c.imag());
+      |                   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/complex:475:19: remark: loop not vectorized: instruction return type cannot be vectorized [-Rpass-analysis=loop-vectorize]
+p14_fft.cpp:49:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   49 |     for (size_t i = 0; i < n; ++i) fa[i] *= fb[i];
+      |     ^
+p14_fft.cpp:52:50: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   52 |     for (size_t i = 0; i < r.size(); ++i) r[i] = std::llround(fa[i].real());
+      |                                                  ^
+In file included from p14_fft.cpp:4:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/complex:240:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/sstream:278:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/istream:170:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/ostream:179:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:549:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+  549 |   while (__first1 != __last1) {
+      |   ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:549:3: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+p14_fft.cpp:61:5: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
+   61 |     for (size_t k = 1; k < a.size() / 2; ++k) {
+      |     ^
+p14_fft.cpp:71:27: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   71 |     for (long long v : c) std::printf("%lld ", v);
+      |                           ^
+p14_fft.cpp:71:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
+   71 |     for (long long v : c) std::printf("%lld ", v);
+      |     ^
+p14_fft.cpp:75:5: remark: the cost-model indicates that interleaving is not beneficial and is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
+   75 |     for (size_t i = 0; i < N; ++i)
+      |     ^
+p14_fft.cpp:75:5: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
+In file included from p14_fft.cpp:4:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/complex:240:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/sstream:278:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/istream:170:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/ostream:179:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/shared_ptr.h:32:
+In file included from /usr/lib/llvm-18/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:14:
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:42:17: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   42 |       *__result = _IterOps<_AlgPolicy>::__iter_move(__first);
+      |                 ^
+/usr/lib/llvm-18/bin/../include/c++/v1/__algorithm/move.h:41:5: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   41 |     while (__first != __last) {
+      |     ^

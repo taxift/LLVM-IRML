@@ -56,6 +56,7 @@
       <comment> C15 trail h</comment>
     </global>
   </globals>
+  <comment> C37 before define (an ordinary comment, with the Function Attrs line)</comment>
   <define>
     <type>i32</type>
     <func_name>@f</func_name>
@@ -162,6 +163,7 @@
       <comment> C30 trail declare</comment>
     </declare>
   </declarations>
+  <comment> C38 before define (an ordinary comment, no Function Attrs line)</comment>
   <define>
     <type>void</type>
     <func_name>@k</func_name>
@@ -212,6 +214,7 @@
     </uselistorder>
   </uselistorders>
   <attribute_groups>
+    <comment> C39 before attributes</comment>
     <attribute_group>
       <id>#0</id>
       <noinline/>
@@ -219,6 +222,7 @@
     </attribute_group>
   </attribute_groups>
   <metadata_defs>
+    <comment> C40 before named md</comment>
     <named_metadata>
       <name>!llvm.ident</name>
       <nodes>
@@ -226,6 +230,7 @@
       </nodes>
       <comment> C34 trail named md</comment>
     </named_metadata>
+    <comment> C41 before md</comment>
     <metadata_def>
       <name>!0</name>
       <mdtuple>

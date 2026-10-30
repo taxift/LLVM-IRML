@@ -1,6 +1,6 @@
 # LLVM-IRML 変換器
 
-LLVM 18.1 のテキスト形式 IR（`.ll`）を、XML の中間言語 LLVM-IRML に変換する変換器である。仕様は `LLVM-IRML-spec.md` に定める。
+LLVM 18.1 のテキスト形式 IR（`.ll`）を、XML形式の中間言語 LLVM-IRML に変換する変換器である。仕様は `LLVM-IRML-spec.md` に定める。
 
 - スキーマと Schematron による検査：[SCHEMA.md](SCHEMA.md)
 - テスト：[TESTS.md](TESTS.md)
@@ -38,9 +38,18 @@ LLVM-IRML/
     check_sch.py
     neg_tests.py
     irml_strip.py
+  .github/
+    workflows/
+      tests.yml
   tests/
     runconv.py
     roundtrip.py
+    ci_check.py
+    conv_times.py
+    conv-times.csv
+    expected/
+      tests.json
+      llvm_test.json.gz
     llvmtest/
       run_suite.py
       mknorm.py
@@ -49,14 +58,18 @@ LLVM-IRML/
       spacing.py
     gen_tests/
       gen.py
-      src/
-      src2/
+      gen_cxx.py
+      src_variants/
+      src_features/
+      src_c++/
     ll/
       clang/
       direct/
+      cxx/
     xml/
       clang/
       direct/
+      cxx/
 ```
 
 `tests/` と `schema/` のスクリプトは、1 つ上のフォルダにある変換器（`llvmir2xml.py`、`xml2llvmir.py`）を使う。変換器を別の場所に置く場合は、環境変数 `IRML_HOME` にそのフォルダを指定する。
@@ -74,9 +87,9 @@ $ python3 llvmir2xml.py input.ll -o out.xml
 | `input` | 入力の `.ll`。`-` で標準入力 |
 | `-o`、`--output` | 出力先。省略すると標準出力 |
 | `--compact` | 字下げをせずに出力する |
-| `--strict` | `<unparsed>` が出力された場合か、初期化子の無いグローバル変数があった場合に、終了コード 1 を返し、箇所の一覧を標準エラーに書く（仕様書 14.4 節） |
+| `--allow-unparse` | `<unparsed>` があっても報告せず、`<unparsed>` を含む XML を出力して終了コード 0 を返す。付けなければ、`<unparsed>` があれば XML を出力せず、箇所の一覧を標準エラーに書いて終了コード 3 を返す（仕様書 14.4 節） |
 
-終了コードは、正常が 0、`--strict` で `<unparsed>` か初期化子の無いグローバル変数があった場合が 1、誤った入力でエラーになった場合が 2、それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、変換器の内部の誤り）が 3 である（仕様書 14.5 節）。
+終了コードは、正常が 0、誤った入力でエラーになった場合が 1、それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、変換器の内部の誤り）が 2、`<unparsed>` があった場合（`--allow-unparse` が無いとき。XML は出力しない）が 3 である（仕様書 14.5 節）。
 
 ## 4. XML から `.ll` へ（`xml2llvmir.py`）
 
@@ -89,7 +102,7 @@ $ python3 xml2llvmir.py out.xml -o back.ll
 | `input` | 入力の XML |
 | `-o`、`--output` | 出力先。省略すると標準出力 |
 
-終了コードは、正常が 0、要素レベルの `<unparsed>` を戻せなかった場合が 1、XML が整形式でないか、逆変換器が理解できない XML の場合が 2、それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、逆変換器の内部の誤り）が 3 である。
+終了コードは、正常が 0、XML が整形式でないか、逆変換器が理解できない XML の場合が 1、それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、逆変換器の内部の誤り）が 2、要素レベルの `<unparsed>` を戻せなかった場合が 3 である。
 
 逆変換は仕様の対象外で、往復テストのための道具である。
 
@@ -123,7 +136,7 @@ $ python3 xml2llvmir.py out.xml -o back.ll
 | `irml_strip.py` | 文書から `<comment>` を取り除く補助モジュール。下の 3 つから使う |
 | `validate.py` | `<comment>` を除いてから XSD で検査する |
 | `check_sch.py` | Schematron の 2 つのフェーズで検査する |
-| `neg_tests.py` | 正しい文書をわざと 27 通りに壊し、Schematron が誤りを検出するか確かめる |
+| `neg_tests.py` | 正しい文書をわざと 28 通りに壊し、Schematron が誤りを検出するか確かめる |
 
 使い方は [SCHEMA.md](SCHEMA.md) に記す。
 
@@ -131,13 +144,24 @@ $ python3 xml2llvmir.py out.xml -o back.ll
 
 | ファイル | 内容 |
 |---|---|
-| `runconv.py` | `ll/clang/`・`ll/direct/` の `.ll` を XML に変換し、`xml/` に書き出す |
+| `runconv.py` | `ll/clang/`・`ll/direct/`・`ll/cxx/` の `.ll` を XML に変換し、`xml/` に書き出す |
 | `roundtrip.py` | 変換・逆変換して、`llvm-as`／`llvm-dis` に通した結果が元と一致するか比べる |
-| `llvmtest/run_suite.py`、`llvmtest/mknorm.py`、`llvmtest/summarize.py`、`llvmtest/check_schema.py`、`llvmtest/spacing.py` | LLVM 18.1.3 のテスト（`llvm/test`）の `.ll` での確認。元の `.ll` と、`llvm-as`／`llvm-dis` で IR出力処理の形にそろえた `.ll` で、変換・往復・XML の検査を行う（[TESTS.md](TESTS.md) 5 章） |
-| `gen_tests/gen.py` | `src/`・`src2/` などのソースを、さまざまなオプションとターゲットで Clang 18.1.3 に通し、`ll/clang/` に `.ll` を書き出す |
-| `gen_tests/src/`、`gen_tests/src2/` | `gen.py` が使う C / C++ / Objective-C / OpenCL などのソース |
+| `ci_check.py` | すべてのテストを実行し、結果が `expected/` に記録した正しい結果と一致するか確かめる。すべて一致したときだけ PASS（終了コード 0）になり、FAIL のときは、どのテストのどのファイルが違ったかを表示する（[TESTS.md](TESTS.md) 7 章） |
+| `expected/tests.json`、`expected/llvm_test.json.gz` | `ci_check.py` が比べる正しい結果 |
+| `conv_times.py`、`conv-times.csv` | `ll/` の `.ll` を 1 つずつ変換器に通して時間を測り、ソースの行数・`.ll` の行数とともに CSV に書く（[TESTS.md](TESTS.md) 6 章）。`conv-times.csv` は作業環境で測った結果 |
+| `llvmtest/run_suite.py`、`llvmtest/mknorm.py`、`llvmtest/summarize.py`、`llvmtest/check_schema.py`、`llvmtest/spacing.py` | LLVM 18.1.3 のテスト（`llvm/test`）の `.ll` での確認。`llvm-as` が受け付ける `.ll` を `llvm-as`／`llvm-dis` で IR出力処理の形にそろえ、変換・往復・XML の検査を行う（[TESTS.md](TESTS.md) 5 章） |
+| `gen_tests/gen.py` | `src_variants/`・`src_features/` などのソースを、さまざまなオプションとターゲットで Clang 18.1.3 に通し、`ll/clang/` に `.ll` を書き出す。`.ll` の名前は、ソースの名前とオプションから付ける（`c_basic_O2_fprofile-generate.ll` など） |
+| `gen_tests/gen_cxx.py` | `src_c++/`・`src_variants/`・`src_features/` の C++ のソースを、1 つの決まったコマンド（`-O3 -march=skylake-avx512 -stdlib=libc++` など）で Clang 18.1.3 に通し、`ll/cxx/` に `.ll` を書き出す |
+| `gen_tests/src_variants/` | `gen.py` が多くのオプションとターゲットの組み合わせでコンパイルする、C / C++ / Objective-C / OpenCL などの基本のソース（11 個） |
+| `gen_tests/src_features/` | `gen.py` が特定の機能を試すために使う小さなソース（4 個） |
+| `gen_tests/src_c++/` | `gen_cxx.py` が使う C++ のソース（109 個）。ベクトル化、標準ライブラリ、言語の機能、テンプレート、小さなプログラムを試す |
 | `ll/clang/` | Clang の出力の `.ll` 1,791 個と、それぞれを作ったコマンドの `.cmd` ファイル。作業環境で `gen.py` が作ったもの |
-| `ll/direct/` | 機能ごとのテスト入力の `.ll` 91 個。Clang の出力ではなく、1 つのファイルで 1 つの機能を試すように直接書いたもの。コメント（`t_comments*.ll`）、header の誤った行（`t_header_bad.ll`）、サマリー（`t_summary.ll`）などがある |
-| `xml/clang/`、`xml/direct/` | `ll/clang/`・`ll/direct/` の `.ll` を `runconv.py` で変換した XML（1,791 個と 87 個）。変換の例として参照できる。`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll` はエラーで止まる入力のため、XML は無い |
+| `ll/cxx/` | C++ のソースからの `.ll` 114 個と、それぞれを作ったコマンドの `.cmd` ファイル、ベクトル化の報告の `.remarks` ファイル。作業環境で `gen_cxx.py` が作ったもの |
+| `ll/direct/` | 機能ごとのテスト入力の `.ll` 93 個。Clang の出力ではなく、1 つのファイルで 1 つの機能を試すように直接書いたもの。コメント（`t_comments*.ll`）、header の誤った行（`t_header_bad.ll`）、サマリー（`t_summary.ll`）などがある |
+| `xml/clang/`、`xml/direct/`、`xml/cxx/` | `ll/clang/`・`ll/direct/`・`ll/cxx/` の `.ll` を `runconv.py` で変換した XML（1,791 個、88 個、114 個）。変換の例として参照できる。`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll`、`t_no_initializer.ll` はエラーで止まる入力のため、XML は無い |
 
 `conv_results.json`、`rt_results.json`、`gen_tests/gen_failures.txt` は、スクリプトを実行すると作られる。`xml/` は `runconv.py` を実行すると作り直される。`roundtrip.py` には今は使っていない関数 `regroup` が残っているが、動作には影響しない。使い方は [TESTS.md](TESTS.md) に記す。
+
+### 5.5 GitHub Actions（`.github/workflows/tests.yml`）
+
+どのブランチでも、コミットを push するたびに `tests/ci_check.py` を `ubuntu-24.04` で実行する。`tests/` のファイルでのテストと、LLVM 18.1.3 の `llvm/test` でのテストの 2 つのジョブがある（[TESTS.md](TESTS.md) 7.3 節）。

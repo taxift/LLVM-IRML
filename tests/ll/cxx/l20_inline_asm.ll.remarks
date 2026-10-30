@@ -1,0 +1,6 @@
+l20_inline_asm.cpp:30:31: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   30 |   for (int i = 0; i < n; ++i) asm volatile("pause");
+      |                               ^
+l20_inline_asm.cpp:30:3: remark: loop not vectorized: instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
+   30 |   for (int i = 0; i < n; ++i) asm volatile("pause");
+      |   ^
