@@ -1948,6 +1948,7 @@
   "ll/direct/t_glued.ll": 0,
   "ll/direct/t_glued_kw.ll": 0,
   "ll/direct/t_glued_tokens.ll": 0,
+  "ll/direct/t_group_legacy_attrs.ll": 3,
   "ll/direct/t_gtrail.ll": 3,
   "ll/direct/t_header_bad.ll": 3,
   "ll/direct/t_header_constexpr.ll": 0,
@@ -1964,6 +1965,7 @@
   "ll/direct/t_multiline2.ll": 0,
   "ll/direct/t_multiline_global.ll": 0,
   "ll/direct/t_musttail.ll": 0,
+  "ll/direct/t_named_md_value.ll": 1,
   "ll/direct/t_names.ll": 0,
   "ll/direct/t_nested_const.ll": 0,
   "ll/direct/t_no_initializer.ll": 1,
@@ -2002,7 +2004,7 @@
  },
  "neg_tests": {
   "file": "xml/clang/c_basic_O2_fprofile-generate.xml",
-  "summary": "28/28 mutations detected"
+  "summary": "31/31 mutations detected"
  },
  "roundtrip": {
   "ll/clang/blocks_O0_fblocks.ll": "same",
@@ -3953,6 +3955,7 @@
   "ll/direct/t_glued.ll": "same",
   "ll/direct/t_glued_kw.ll": "same",
   "ll/direct/t_glued_tokens.ll": "same",
+  "ll/direct/t_group_legacy_attrs.ll": "differ",
   "ll/direct/t_gtrail.ll": "orig-invalid",
   "ll/direct/t_header_bad.ll": "orig-invalid",
   "ll/direct/t_header_constexpr.ll": "same",
@@ -3969,6 +3972,7 @@
   "ll/direct/t_multiline2.ll": "same",
   "ll/direct/t_multiline_global.ll": "same",
   "ll/direct/t_musttail.ll": "same",
+  "ll/direct/t_named_md_value.ll": "fwd-error",
   "ll/direct/t_names.ll": "same",
   "ll/direct/t_nested_const.ll": "same",
   "ll/direct/t_no_initializer.ll": "fwd-error",
@@ -4011,7 +4015,7 @@
    "others": {
     "exit": 0,
     "first": [
-     "1993/1993 files without errors"
+     "1994/1994 files without errors"
     ],
     "messages": [
      "1 warning: chapter 14: part of the input was not mapped: \"a\" = \"b\"",
@@ -4031,6 +4035,7 @@
      "1 warning: chapter 14: part of the input was not mapped: noreturn \"x\"",
      "1 warning: chapter 14: part of the input was not mapped: nounwind \"a\"=\"b\"",
      "1 warning: chapter 14: part of the input was not mapped: nounwind \"k\"=\"v\"",
+     "1 warning: chapter 14: part of the input was not mapped: readnone readonly writeonly argmemonly inaccessiblememonly inaccessiblemem_or_argmemonly",
      "1 warning: chapter 14: part of the input was not mapped: source_filename ; no value target triple ; no value target datalayout = e-m:e source_filename",
      "1 warning: section 9.3, chapter 13: attribute group #1 is not defined by an <attribute_group> (LLVM ignores it).",
      "2 warning: chapter 14: part of the input was not mapped: align 4",

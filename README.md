@@ -90,9 +90,9 @@ $ python3 llvmir2xml.py input.ll -o out.xml
 | `input` | 入力の `.ll`。`-` で標準入力 |
 | `-o`、`--output` | 出力先。省略すると標準出力 |
 | `--compact` | 字下げをせずに出力する |
-| `--allow-unparse` | `<unparsed>` があっても報告せず、`<unparsed>` を含む XML を出力して終了コード 0 を返す。付けなければ、`<unparsed>` があれば XML を出力せず、箇所の一覧を標準エラーに書いて終了コード 3 を返す（仕様書 14.4 節） |
+| `--allow-unparse` | `<unparsed>` があっても報告せず、`<unparsed>` を含む XML を出力して終了コード 0 を返す。付けなければ、`<unparsed>` があれば XML を出力せず、箇所の一覧を標準エラーに書いて終了コード 3 を返す（仕様書 14.4 節、[IMPL-llvmir2xml.md](IMPL-llvmir2xml.md) 1.2 節） |
 
-終了コードは、正常が 0、誤った入力でエラーになった場合が 1、それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、変換器の内部の誤り）が 2、`<unparsed>` があった場合（`--allow-unparse` が無いとき。XML は出力しない）が 3 である（仕様書 14.5 節）。
+終了コードは、正常が 0、誤った入力でエラーになった場合が 1、それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、変換器の内部の誤り）が 2、`<unparsed>` があった場合（`--allow-unparse` が無いとき。XML は出力しない）が 3 である（[IMPL-llvmir2xml.md](IMPL-llvmir2xml.md) 1.3 節。どの入力を誤りとするかは仕様書 14.5 節）。
 
 ## 4. XML から `.ll` へ（`xml2llvmir.py`）
 
@@ -126,20 +126,20 @@ $ python3 xml2llvmir.py out.xml -o back.ll
 
 | ファイル | 内容 |
 |---|---|
-| `llvmir2xml.py` | `.ll` を LLVM-IRML の XML に変換する変換器（lxml を使用）。使い方は 3 章 |
+| `llvmir2xml.py` | `.ll` を LLVM-IRML に変換する変換器（lxml を使用）。使い方は 3 章 |
 | `xml2llvmir.py` | XML を `.ll` に戻す逆変換。仕様の対象外で、往復テストのための道具。使い方は 4 章 |
 
 ### 5.3 スキーマと検査（`schema/`）
 
 | ファイル | 内容 |
 |---|---|
-| `LLVM-IRML.xsd` | XML Schema 1.0。`<comment>` を取り除いた文書の構造を定める |
-| `gen_xsd.py` | 変換器の語彙（opcode、属性名など）から `LLVM-IRML.xsd` を生成する |
+| `LLVM-IRML.xsd` | XML Schema 1.0。`<comment>` を取り除いた XML の構造を定める |
+| `gen_xsd.py` | 変換器のキーワードの定数（opcode、属性名など）から `LLVM-IRML.xsd` を生成する |
 | `LLVM-IRML.sch` | ISO Schematron の規則。フェーズ `structure`（構造の規則）とフェーズ `comments`（`<comment>` の規則）の 2 つがある |
-| `irml_strip.py` | 文書から `<comment>` を取り除く補助モジュール。下の 3 つから使う |
+| `irml_strip.py` | XML から `<comment>` を取り除く補助モジュール。下の 3 つから使う |
 | `validate.py` | `<comment>` を除いてから XSD で検査する |
 | `check_sch.py` | Schematron の 2 つのフェーズで検査する |
-| `neg_tests.py` | 正しい文書をわざと 28 通りに壊し、Schematron が誤りを検出するか確かめる |
+| `neg_tests.py` | 正しい XML ファイルをわざと 31 通りに壊し、Schematron が誤りを検出するか確かめる |
 
 使い方は [SCHEMA.md](SCHEMA.md) に記す。
 
@@ -162,8 +162,8 @@ $ python3 xml2llvmir.py out.xml -o back.ll
 | `gen_tests/src_c++/` | `gen_cxx.py` が使う C++ のソース（109 個）。ベクトル化、標準ライブラリ、言語の機能、テンプレート、小さなプログラムを試す |
 | `ll/clang/` | Clang の出力の `.ll` 1,791 個と、それぞれを作ったコマンドの `.cmd` ファイル。作業環境で `gen.py` が作ったもの |
 | `ll/cxx/` | C++ のソースからの `.ll` 114 個と、それぞれを作ったコマンドの `.cmd` ファイル、ベクトル化の報告の `.remarks` ファイル。作業環境で `gen_cxx.py` が作ったもの |
-| `ll/direct/` | 機能ごとのテスト入力の `.ll` 94 個。Clang の出力ではなく、1 つのファイルで 1 つの機能を試すように直接書いたもの。コメント（`t_comments*.ll`）、header の誤った行（`t_header_bad.ll`）、サマリー（`t_summary.ll`）などがある |
-| `xml/clang/`、`xml/direct/`、`xml/cxx/` | `ll/clang/`・`ll/direct/`・`ll/cxx/` の `.ll` を `runconv.py` で変換した XML（1,791 個、88 個、114 個）。変換の例として参照できる。`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll`、`t_no_initializer.ll`、`t_delimiter.ll` はエラーで止まる入力のため、XML は無い |
+| `ll/direct/` | 機能ごとのテスト入力の `.ll` 96 個。Clang の出力ではなく、1 つのファイルで 1 つの機能を試すように直接書いたもの。コメント（`t_comments*.ll`）、header の誤った行（`t_header_bad.ll`）、サマリー（`t_summary.ll`）などがある |
+| `xml/clang/`、`xml/direct/`、`xml/cxx/` | `ll/clang/`・`ll/direct/`・`ll/cxx/` の `.ll` を `runconv.py` で変換した XML（1,791 個、89 個、114 個）。変換の例として参照できる。`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll`、`t_no_initializer.ll`、`t_delimiter.ll` はエラーで止まる入力のため、XML は無い |
 
 `conv_results.json`、`rt_results.json`、`gen_tests/gen_failures.txt` は、スクリプトを実行すると作られる。`xml/` は `runconv.py` を実行すると作り直される。`roundtrip.py` には今は使っていない関数 `regroup` が残っているが、動作には影響しない。使い方は [TESTS.md](TESTS.md) に記す。
 

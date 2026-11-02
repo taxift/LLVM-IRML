@@ -107,6 +107,18 @@ def m_no_initializer(d):
     g = first(d, "/LLVM-IRML/globals/global[kind='global' or kind='constant']"
                  "[not(external) and not(extern_weak)][var/value]")
     v = g.find("var/value"); v.getparent().remove(v)
+def m_undefined_shape(d):
+    # An undefined instruction (10.15) may hold only <output>, <input>/<inputN>,
+    # <align> and <metadata>: a load renamed to an unknown opcode keeps <var>.
+    first(d, "//body/load").tag = "frob"
+def m_two_definitions(d):
+    # <metadata_def> holds exactly one definition element (13.2); the schema
+    # admits any element there (a specialized node has any identifier).
+    etree.SubElement(first(d, "//metadata_def"), "mdtuple")
+def m_named_no_nodes(d):
+    # The value of named metadata is always !{...} (13.1).
+    n = first(d, "//named_metadata"); n.remove(n.find("nodes"))
+
 cases = [
     (m_no_metadata, "9.4: every instruction has one <metadata>"),
     (m_fattrs_not_last, "6.1: <Function_Attrs> is the last child"),
@@ -114,11 +126,11 @@ cases = [
     (m_flag_on_fadd, "9.2: nuw/nsw appear only on"),
     (m_adjacent_sections, "chapter 3: consecutive items of one kind form one section"),
     (m_undefined_md, "9.4: metadata !99999 is not defined"),
-    (m_undefined_struct, "5.1: %struct.nope is not defined"),
+    (m_undefined_struct, "5.5: %struct.nope is not defined"),
     (m_storage, "13.2: the only storage keyword"),
     (m_constexpr_output, "9.5: a constant expression"),
     (m_attrs_on_load, "9.3: only call, invoke and callbr have <attrs>"),
-    (m_dup_global, "Global names are unique"),
+    (m_dup_global, "18.1: global names are unique"),
     (m_alias_no_aliasee, "chapter 11: an alias has <aliasee>"),
     (m_no_initializer, "chapter 11: a global variable whose linkage is neither external nor extern_weak has an initializer"),
     (m_empty_flag, "9.2: <flag> is output only when an optimization flag is written"),
@@ -136,6 +148,9 @@ cases = [
     (m_comment_line, "3.1: line is only on the comments of the header lines"),
     (m_delimiter, "3.2: the content of <func_name> holds a delimiter"),
     (m_comment_in_summary, "13.5: comments in the module summary are <line>s"),
+    (m_undefined_shape, "10.15: an undefined instruction <frob> has only"),
+    (m_two_definitions, "has one <name> and one definition element"),
+    (m_named_no_nodes, "13.1: <named_metadata>"),
 ]
 ok = 0
 any_fail = False

@@ -81,12 +81,14 @@ SPACING_STEP = 34          # llvm-spacing uses every 34th normalized file
 NEG_FILE = "xml/clang/c_basic_O2_fprofile-generate.xml"
 # exit-codes: (converter, arguments, expected exit code, what the case is).
 # "MISSING" is a path that does not exist.  The converters' exit codes are
-# the spec's section 14.5 (llvmir2xml.py) and IMPL-xml2llvmir.md section 1.3
-# (xml2llvmir.py).
+# IMPL-llvmir2xml.md section 1.3 (llvmir2xml.py) and IMPL-xml2llvmir.md
+# section 1.3 (xml2llvmir.py); the spec (14.4, 14.5) only says when no XML
+# is written.
 EXIT_CASES = [
     ("llvmir2xml.py", ["ll/direct/t_comments_all.ll"], 0, "converted"),
     ("llvmir2xml.py", ["ll/direct/t_typed_ptr.ll"], 1, "wrong input IR"),
     ("llvmir2xml.py", ["ll/direct/t_no_initializer.ll"], 1, "wrong input IR"),
+    ("llvmir2xml.py", ["ll/direct/t_named_md_value.ll"], 1, "wrong input IR"),
     ("llvmir2xml.py", ["ll/direct/t_delimiter.ll"], 2, "delimiter in an element (section 3.2)"),
     ("llvmir2xml.py", ["ll/direct/t_delimiter.ll", "--allow-unparse"], 2,
      "delimiter in an element, even with --allow-unparse"),

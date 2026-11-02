@@ -85,7 +85,7 @@
     - [14.1 モジュールレベル](#141-モジュールレベル)
     - [14.2 要素レベル](#142-要素レベル)
     - [14.3 判定方法](#143-判定方法)
-    - [14.4 `<unparsed>` の報告と `--allow-unparse`](#144-unparsed-の報告と---allow-unparse)
+    - [14.4 `<unparsed>` の報告](#144-unparsed-の報告)
     - [14.5 エラーによる中止](#145-エラーによる中止)
     - [14.6 LLVM 18.1 の IR出力処理が出力しない書き方](#146-llvm-181-の-ir出力処理が出力しない書き方)
 - [15. 要素名の生成規則](#15-要素名の生成規則)
@@ -110,7 +110,7 @@ LLVM-IRML は、LLVM のテキスト形式 IR を XML形式で表現するため
 
 本仕様は **LLVM 18.1**（2024 年 3 月にリリースされた 18.1.x 系列［公式資料で確認済み：LLVM Discourse の LLVM 18.1.0 リリース告知］）が出力するテキスト形式 IR を対象とする。本文で LLVM の構文と言うときは、特に断りのない限り LLVM 18.1 の構文を指す。また、LLVM 18.1 について述べるときは、仕様にあたる文書（LangRef など）と実装（ソース）を書き分ける。仕様は「LLVM 18.1.3 の LangRef」のように文書名で、実装は「LLVM 18.1 の IRパーサ」（`.ll` を読む処理。`llvm/lib/AsmParser/LLLexer.cpp` と `LLParser.cpp`）、「LLVM 18.1 の IR出力処理」（`.ll` を書く処理。`llvm/lib/IR/AsmWriter.cpp`）のように処理の名前で書く。Clang については、Clang であることを明記する。
 
-本仕様が変換を保証するのは、LLVM 18.1 の IR出力処理が出力する形の IR である。すなわち、`llvm-as` と `llvm-dis` に通した `.ll`、および Clang 18.1 が `-S -emit-llvm` で出力する `.ll` である。この形の入力は、すべての要素に変換され、`<unparsed>` を出さず、逆変換した IR が元と同じ意味になる（14 章、18 章）。IR出力処理が出力しない書き方（複数の行に分かれた文、字句の間の空白の違いなど）も、できる限り変換する（14.6 節）。変換できない部分は `<unparsed>` として残すか、誤った入力としてエラーにする（14.1 節、14.2 節、14.5 節）。`<unparsed>` が 1 箇所でもあれば、変換器は既定では XML を出力せず、箇所の一覧を報告して終了コード 3 で止まる。`--allow-unparse` を付けたときだけ、`<unparsed>` を含む XML を出力する（14.4 節）。ここで言う「IR出力処理が出力する形」とは構文の形のことであり、LLVM 18.1 より後の版の命令や語が、この構文の形からはみ出さずに現れる `.ll` も含む。そうした命令や語は、既存の要素に当てはめた形に変換されるか、少なくとも `<unparsed>` として残る。既存の要素のテキストに入り込む形になった場合は、区切り文字の検査（3.2 節）が行われ、違反があれば XML を出さずに終了コード 2 で止まる。
+本仕様が変換を保証するのは、LLVM 18.1 の IR出力処理が出力する形の IR である。すなわち、`llvm-as` と `llvm-dis` に通した `.ll`、および Clang 18.1 が `-S -emit-llvm` で出力する `.ll` である。この形の入力は、すべての要素に変換され、`<unparsed>` を出さず、逆変換した IR が元と同じ意味になる（14 章、18 章）。IR出力処理が出力しない書き方（複数の行に分かれた文、字句の間の空白の違いなど）も、できる限り変換する（14.6 節）。変換できない部分は `<unparsed>` として残すか、誤った入力としてエラーにする（14.1 節、14.2 節、14.5 節）。`<unparsed>` が 1 箇所でもあれば、変換器は既定では XML を出力せず、箇所の一覧を報告して止まる。`<unparsed>` を含む XML を出力するよう指定したときだけ、それを出力する（14.4 節）。ここで言う「IR出力処理が出力する形」とは構文の形のことであり、LLVM 18.1 より後の版の命令や語が、この構文の形からはみ出さずに現れる `.ll` も含む。そうした命令や語は、既存の要素に当てはめた形に変換されるか、少なくとも `<unparsed>` として残る。既存の要素のテキストに入り込む形になった場合は、区切り文字の検査（3.2 節）が行われ、違反があれば XML を出さずに止まる（14.5 節）。
 
 ただし、LLVM 18.1 より後の版で導入された構文のうちいくつかは、新しい版で出力された IR が入力された場合に備えて、**準備として**定義している。これらは LLVM 18.1 が出力する IR には現れないため、LLVM 18.1 の IR を変換する限り出力には影響しない。準備としての定義は次のとおりである。
 
@@ -454,7 +454,7 @@ entry:                 ; a label note
 | メタデータの中身：`<metadata_def>` `<named_metadata>` の中、`DI` で始まる要素の中、`<metadata>` の `<data>` の `<value>`、`!` で始まる内容（`metadata !{i32 0, i32 1}` などのオペランド、9.5 節）、`<summary>` の中 | `<flags>DIFlagTypePassByValue \| DIFlagNonTrivial</flags>` | 13 章 |
 | 入力を書かれたとおりに残す要素：`<comment>`、`<unparsed>` | | 3.1 節、14 章 |
 
-これ以外の要素の内容に区切り文字があれば、構文の誤りとする。変換器はこのような内容を出力しない。変換の結果がこのような内容を含むことになった場合は、変換器の誤りとして、XML を出力せずに終了コード 2 で中止する（14.5 節）。Schematron（18.1 節）はこれを誤りとして報告する。ただし、内容が空白だけの要素は対象としない（`<comment>` を取り除いた後の `<header>` など）。
+これ以外の要素の内容に区切り文字があれば、構文の誤りとする。変換器はこのような内容を出力しない。変換の結果がこのような内容を含むことになった場合は、変換器の誤りとして、XML を出力せずに中止する（14.5 節）。Schematron（18.1 節）はこれを誤りとして報告する。ただし、内容が空白だけの要素は対象としない（`<comment>` を取り除いた後の `<header>` など）。
 
 ---
 
@@ -2709,6 +2709,135 @@ IR 上の記述順は「引数リスト → `#N` → bundle → `to label ...`�
 
 `<output>` `<type>` `<input>` に続き、残りのオペランドを順に置く。型を伴うオペランドは `<operand1>` `<operand2>` … として `<type>` `<value>` を持ち、型を伴わない定数添字は `<index>` としてテキスト内容のみを持つ。
 
+`<type>` は最初のオペランド（集約値・ベクトル）の型で、7 章のコア型要素を持つ。`<input>` はそのオペランドの値である。
+
+```xml
+<!-- %a = extractvalue { i32, float } %s, 1 -->
+<extractvalue>
+  <output>%a</output>
+  <type>
+    <structure>
+      <var>
+        <type>i32</type>
+      </var>
+      <var>
+        <type>float</type>
+      </var>
+    </structure>
+  </type>
+  <input>%s</input>
+  <index>1</index>
+  <metadata/>
+</extractvalue>
+```
+
+```xml
+<!-- %b = insertvalue { i32, float } %s, i32 7, 0 -->
+<insertvalue>
+  <output>%b</output>
+  <type>
+    <structure>
+      <var>
+        <type>i32</type>
+      </var>
+      <var>
+        <type>float</type>
+      </var>
+    </structure>
+  </type>
+  <input>%s</input>
+  <operand1>
+    <type>i32</type>
+    <value>7</value>
+  </operand1>
+  <index>0</index>
+  <metadata/>
+</insertvalue>
+```
+
+`extractelement` と `insertelement` の添字は型を伴うので `<operand>` になる（`<index>` にはならない）。
+
+```xml
+<!-- %d = insertelement <4 x i32> %v, i32 9, i64 2 -->
+<insertelement>
+  <output>%d</output>
+  <type>
+    <vector>
+      <len>4</len>
+      <type>i32</type>
+    </vector>
+  </type>
+  <input>%v</input>
+  <operand1>
+    <type>i32</type>
+    <value>9</value>
+  </operand1>
+  <operand2>
+    <type>i64</type>
+    <value>2</value>
+  </operand2>
+  <metadata/>
+</insertelement>
+```
+
+`shufflevector` のマスクは定数ベクトルなので、`<operand2>` の `<value>` の中は 9.5 節の値の記述（7.6 節の `<value_info>`）になる。
+
+```xml
+<!-- %e = shufflevector <4 x i32> %v, <4 x i32> %w, <4 x i32> <i32 0, i32 4, i32 1, i32 5> -->
+<shufflevector>
+  <output>%e</output>
+  <type>
+    <vector>
+      <len>4</len>
+      <type>i32</type>
+    </vector>
+  </type>
+  <input>%v</input>
+  <operand1>
+    <type>
+      <vector>
+        <len>4</len>
+        <type>i32</type>
+      </vector>
+    </type>
+    <value>%w</value>
+  </operand1>
+  <operand2>
+    <type>
+      <vector>
+        <len>4</len>
+        <type>i32</type>
+      </vector>
+    </type>
+    <value>
+      <vector>
+        <len>4</len>
+        <type>i32</type>
+        <value_info>
+          <var>
+            <type>i32</type>
+            <value>0</value>
+          </var>
+          <var>
+            <type>i32</type>
+            <value>4</value>
+          </var>
+          <var>
+            <type>i32</type>
+            <value>1</value>
+          </var>
+          <var>
+            <type>i32</type>
+            <value>5</value>
+          </var>
+        </value_info>
+      </vector>
+    </value>
+  </operand2>
+  <metadata/>
+</shufflevector>
+```
+
 ### 10.13 アトミック操作
 
 ```xml
@@ -2885,6 +3014,32 @@ LLVM 18.1.3 の IR出力処理は、`syncscope("...")`、順序のキーワー�
 ### 10.15 未定義の命令
 
 上記のいずれにも該当しない opcode は、opcode を要素名とし、`<output>` の後にオペランドを `<input1>` `<input2>` …（1 つの場合は `<input>`）として並べる。各オペランドは `<type>` と `<value>` を持つ。`align N` は `<align>` として取り出す。
+
+```xml
+<!-- %q = frob i32 %i, i32 2 -->
+<frob>
+  <output>%q</output>
+  <input1>
+    <type>i32</type>
+    <value>%i</value>
+  </input1>
+  <input2>
+    <type>i32</type>
+    <value>2</value>
+  </input2>
+  <metadata/>
+</frob>
+
+<!-- %r = frob2 i32 %i -->
+<frob2>
+  <output>%r</output>
+  <input>
+    <type>i32</type>
+    <value>%i</value>
+  </input>
+  <metadata/>
+</frob2>
+```
 
 ### 10.16 デバッグレコード
 
@@ -3568,7 +3723,7 @@ LLVM 18.1 の IR出力処理はグローバル変数の定義を 1 行で出力�
 
 ### 13.1 `<named_metadata>`
 
-`!llvm.module.flags` のように名前を持つメタデータである。値は必ず `!{ ... }` の形である［18.1 ソース確認済み：`parseNamedMetadata`］。中身は他のメタデータノードへの参照 `!N` の並びであるが、LLVM 18.1 の IRパーサは `!DIExpression(...)` の直接記述も受け付ける［18.1 ソース確認済み］。`<nodes>` の中に、トップレベルのカンマで区切った各要素を `<node>` として並べる。
+`!llvm.module.flags` のように名前を持つメタデータである。値は必ず `!{ ... }` の形である［18.1 ソース確認済み：`parseNamedMetadata`］。それ以外の値（`!llvm.foo = !"bar"` など）は、誤った入力として変換を中止する（14.5 節）。中身は他のメタデータノードへの参照 `!N` の並びであるが、LLVM 18.1 の IRパーサは `!DIExpression(...)` の直接記述も受け付ける［18.1 ソース確認済み］。`<nodes>` の中に、トップレベルのカンマで区切った各要素を `<node>` として並べる。
 
 ```xml
 <!-- !llvm.module.flags = !{!0, !1} -->
@@ -3736,7 +3891,7 @@ comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を 
 
 **この要素がどこにも出力されないことが、入力を取りこぼしなく変換できたことの確認になる。** 逆に言えば、`<unparsed>` が出た箇所は変換器の未対応箇所である。
 
-`<unparsed>` を含む XML が出力されるのは、`--allow-unparse` を付けたときだけである。付けなければ、`<unparsed>` が 1 箇所でもあれば変換器は XML を出力せず、箇所の一覧を報告して終了コード 3 で止まる（14.4 節）。
+`<unparsed>` を含む XML が出力されるのは、それを出力するよう変換器に指定したときだけである。指定しなければ、`<unparsed>` が 1 箇所でもあれば変換器は XML を出力せず、箇所の一覧を報告して止まる（14.4 節）。
 
 ### 14.1 モジュールレベル
 
@@ -3792,7 +3947,7 @@ comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を 
 
 この例の `"a"="1"` と `"b"="2"` は関数に直接書いた文字列属性であり（6.3 節）、間にある `#0` は `<attrs>` に反映されるので、`<unparsed>` は 2 つになる。`llvm-as` 18.1.3 はこの形を受け付けるが、LLVM 18.1 の IR出力処理は属性を属性グループにまとめて出力する［Clang 18.1.3 で確認済み］。
 
-`<unparsed>` を持ち得るのは、命令・`<define>`・`<declare>`・`<global>`・`<ident_struct>`・`<attribute_group>`・`<metadata_def>`・`<named_metadata>` である。位置は常に最後の子要素群だが、`<define>` と `<declare>` では `<Function_Attrs>` を末尾に保つため、その直前になる。
+`<unparsed>` を持ち得るのは、命令（10.15 節の未定義の命令を含む）・デバッグレコード（10.16 節）・`<define>`・`<declare>`・`<global>`・`<ident_struct>`・`<ident_packed_struct>`・`<attribute_group>`・`<metadata_def>`・`<named_metadata>`・`<uselistorder>`・`<uselistorder_bb>` である。`<module_asm>` と `<comdat>` は、定めた形（13.3 節、13.4 節）に合わない行が 14.1 節のモジュールレベルの `<unparsed>` になるため、要素レベルの `<unparsed>` を持たない。位置は常に最後の子要素群だが、`<define>` と `<declare>` では `<Function_Attrs>` を末尾に保つため、その直前になる。
 
 検査の単位は構文要素である。複数行にまたがる命令は結合した 1 つの命令として検査し、`<define>` はヘッダだけを検査する（本体の命令はそれぞれ個別に検査される）。コメントは検査の対象外である。
 
@@ -3817,22 +3972,11 @@ comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を 
 
 この判定は欠落の検出であり、変換結果の正しさの保証ではない。入力の各部分が出力のどこかに対応していることを確かめるだけなので、値が誤った要素に入っていても検出されない。
 
-### 14.4 `<unparsed>` の報告と `--allow-unparse`
+### 14.4 `<unparsed>` の報告
 
-`<unparsed>` が 1 箇所でもある場合、変換器は既定では XML を出力せず、箇所の一覧を標準エラーに書いて終了コード 3 を返す（14.5 節）。モジュールレベルの `<line>` は 1 行ずつ報告する。
+`<unparsed>` が 1 箇所でもある場合、変換器は既定では XML を出力せず、箇所の一覧を報告して止まる。モジュールレベルの `<line>` は 1 行ずつ報告する。`<unparsed>` を含む XML を出力するよう指定したときは、報告せずに `<unparsed>` を含む XML を出力する。指定の方法と報告の形式は、実装の文書（`IMPL-llvmir2xml.md`）に記す。
 
-```
-$ python3 llvmir2xml.py input.ll -o out.xml
-unparsed: line: source_filename "a.c"
-unparsed: <define> @d: newcc_2030
-2 unparsed fragment(s)
-```
-
-この例の `input.ll` は、14.1 節の例の行と、未知の呼び出し規約 `newcc_2030` を持つ `define dso_local newcc_2030 noundef i32 @d()`（6.3 節）からなる。
-
-`--allow-unparse` を付けると、`<unparsed>` があっても報告せず、`<unparsed>` を含む XML を出力して終了コード 0 を返す。
-
-`--allow-unparse` を付けずに実行すれば、手元の `.ll` に対する回帰テストとして使える。
+既定の動作で実行すれば、手元の `.ll` に対する回帰テストとして使える。
 
 ### 14.5 エラーによる中止
 
@@ -3848,22 +3992,9 @@ unparsed: <define> @d: newcc_2030
 - ほかの文より後にある `source_filename`・`target` の行（4 章）
 - 終端命令で終わらないブロック、ブロックの無い関数、関数内の `uselistorder` の後の命令・ラベル、`}` の無い関数（8 章）
 - 初期化子の無いグローバル変数（11 章）
+- 値が `!{ ... }` の形でない名前付きメタデータ（13.1 節）
 
-| 状況 | XML の出力 | 終了コード |
-|---|---|---|
-| 正常に変換した | する | 0 |
-| 誤った入力でエラーになった | しない | 1 |
-| それ以外のエラー（コマンドラインの誤り、入力を読めない（ファイルが無い、UTF-8 でない）、出力を書けない、変換器の内部の誤り。変換の結果の要素の内容に、3.2 節の例外の外で区切り文字が入ることになった場合を含む） | しない | 2 |
-| `<unparsed>` があった（14.4 節） | しない（`--allow-unparse` を付けたときは出力） | 3（`--allow-unparse` を付けたときは 0） |
-
-エラーの場合は、`error:` で始まる理由を標準エラーに書く。終了コード 2 では、理由の前に例外の種類を書く（`error: FileNotFoundError: ...`）。終了コード 1 は本仕様で誤りと定めた入力に限り、コマンドラインの誤りは 2 とする。
-
-```
-$ python3 llvmir2xml.py input.ll -o out.xml
-error: named type %int is not a struct type: %int = type i64
-```
-
-ライブラリとして使う場合、`irml_parse_module` は、終了コード 1 に当たる場合に例外 `IRMLError` を、区切り文字の規則（3.2 節）に反する結果になった場合に例外 `IRMLInternalError` を送出する。
+誤った入力を受け取った変換器は、XML を出力せずに中止する。変換の結果の要素の内容に 3.2 節の例外の外で区切り文字が入ることになった場合も、変換器の誤りとして同じく中止する。中止の報告のしかた（終了コード、メッセージの形式、ライブラリとして使うときの例外）は本仕様では定めず、実装の文書（`IMPL-llvmir2xml.md`）に記す。
 
 本節で誤りと定めた入力と、18 章のスキーマの規則以外の LLVM の制約は、変換器もスキーマも検査しない。ここでいう制約とは、LangRef が各命令・各構文に定める意味の制約（オペランドの型の整合、値の範囲、組み合わせの可否、必須のフィールド、未定義動作となる条件など）であり、LLVM がそれをどの段階で検査するかを問わない。LLVM の `llvm-as` は、IRパーサ（`LLParser`）が `.ll` を解析する中で意味の制約の一部を検査して拒否し（キャストの型の組み合わせ、使用側と定義側の型の不一致、`!DICompileUnit(...)` などの必須フィールド、`align` の上限、`cmpxchg` の順序の組み合わせ、データレイアウト文字列の値など）、解析の後に Verifier（`llvm/lib/IR/Verifier.cpp` の `verifyModule`）で残りを検査して、落ちた入力を `assembly parsed, but does not verify as correct!` として終了コード 1 で拒否する［18.1 ソース確認済み：`llvm/tools/llvm-as/llvm-as.cpp` は解析の後に `verifyModule` を呼ぶ。`Verifier.cpp` の冒頭と `llvm/docs/Passes.rst` の「`verify`: Module Verifier」に Verifier の検査項目が列挙されている：二項演算の両オペランドの型が同じこと、`phi` が各先行ブロックに対応する組を持つこと、ブロックが終端命令で終わること、組み込み関数の引数・戻り値の型など］。IRパーサが解析中に検査するもの、Verifier が検査するもの、どちらも検査しないもの（`llvm-as` が受け付けるが意味上は誤りまたは未定義動作となる IR）のいずれも、本仕様の検査対象外である。本仕様は IR の構文を XML の構造に写すものであり、これらの制約に反する入力も、構文の形どおりに変換され、18 章のスキーマに妥当となりうる。逆変換した IR は元の入力と同じ制約違反を持つ。IR が LLVM として正しいかは、変換の前後に `llvm-as` で確かめることとする（19 章）。
 
@@ -3885,7 +4016,7 @@ LLVM 18.1 の IRパーサは改行を空白と同じに扱う［18.1 ソース�
 | 関数の中で、1 行に命令が 2 つ以上あるもの（`%a = ... %b = ...`、`store ... align 4 ret void`） | 命令ごとの行に分ける。`%x =` の無い命令は opcode の語から始まるとみなす。ただし `atomicrmw` の後の演算名（`add` など）と、`(` が続く定数式（`getelementptr (...)` など）は、命令の始まりとしない |
 | 関数の外で、1 行にメタデータの定義（`!9 = !{null}!10 = ...`）やグローバル変数の定義が 2 つ以上あるもの | 定義ごとの行に分ける |
 
-初期値の前で終わるグローバル変数の行とは、`global` か `constant` の語の後に何も無い行、または語の後に型だけがあり、リンケージが `external` でも `extern_weak` でもない行である（`@g = global i32`）。型は常に必要であり、初期値はリンケージが `external` か `extern_weak` のときだけ省ける［18.1 ソース確認済み：`LLParser.cpp` の `parseGlobal` は、リンケージが `isValidDeclarationLinkage`（`external` か `extern_weak`）でないとき初期値を読む］。ただし、次のコードのある行（コメントだけの行と空行は飛ばす）が文の始まり（`define` などの語か、`@名前 =` などの名前と `=`）であるときは、つながない［18.1 ソース確認済み：`parseTopLevelEntities` と、名前の後に `=` を求める `parseNamedGlobal` など］。この場合、初期値の無いグローバル変数はそのまま変換する。名前だけの行（`@` `%` `$` `!` `^` の名前）も、それだけでは文にならないので次の行とつなぐ。関数の外で表のどれにも当てはまらない行は、次の行とつながない。そのため、次の行が正しい IR の続きであっても、表に無い形（`@g = external global i32` の次の行が `align 4` など）では、次の行は 14.1 節の `<unparsed>` になる。
+初期値の前で終わるグローバル変数の行とは、`global` か `constant` の語の後に何も無い行、または語の後に型だけがあり、リンケージが `external` でも `extern_weak` でもない行である（`@g = global i32`）。型は常に必要であり、初期値はリンケージが `external` か `extern_weak` のときだけ省ける［18.1 ソース確認済み：`LLParser.cpp` の `parseGlobal` は、リンケージが `isValidDeclarationLinkage`（`external` か `extern_weak`）でないとき初期値を読む］。ただし、次のコードのある行（コメントだけの行と空行は飛ばす）が文の始まり（`define` などの語か、`@名前 =` などの名前と `=`）であるときは、つながない［18.1 ソース確認済み：`parseTopLevelEntities` と、名前の後に `=` を求める `parseNamedGlobal` など］。この場合、つながなかった行は初期化子の無いグローバル変数となり、誤った入力として変換を中止する（11 章、14.5 節）。名前だけの行（`@` `%` `$` `!` `^` の名前）も、それだけでは文にならないので次の行とつなぐ。関数の外で表のどれにも当てはまらない行は、次の行とつながない。そのため、次の行が正しい IR の続きであっても、表に無い形（`@g = external global i32` の次の行が `align 4` など）では、次の行は 14.1 節の `<unparsed>` になる。
 
 つないだ行の途中にあったコメントは、その文の前のコメントだけの行として扱う（3.1 節）。
 
@@ -4315,12 +4446,13 @@ attributes #0 = { mustprogress uwtable }
 
 ## 18. XML スキーマ
 
-本仕様の XML の構造を、XML Schema 1.0 のスキーマ `LLVM-IRML.xsd` として定める。スキーマが定めるのは、IR のコメントの `<comment>` 要素（3.1 節）を取り除いた文書の構造である。`<comment>` はほぼすべての要素の中の任意の位置に現れるが、XML Schema 1.0 では、そのような要素を他の要素の並びを定めたまま書くことができないためである。スキーマは、変換器 `llvmir2xml.py` が持つ語彙（opcode、フラグ、属性名、リンケージなど）から `gen_xsd.py` で生成する。
+本仕様の XML の構造を、XML Schema 1.0 のスキーマ `LLVM-IRML.xsd` として定める。スキーマが定めるのは、IR のコメントの `<comment>` 要素（3.1 節）を取り除いた XML の構造である。`<comment>` はほぼすべての要素の中の任意の位置に現れるが、XML Schema 1.0 では、そのような要素を他の要素の並びを定めたまま書くことができないためである。スキーマは、変換器 `llvmir2xml.py` が持つキーワードの集合（opcode、フラグ、属性名、リンケージなど）から `gen_xsd.py` で生成する。
 
-スキーマが定めるのは、各要素が持てる子要素と属性の種類、`<kind>` や comdat の `<selection>` などの値の範囲、`<LLVM-IRML>` の先頭が `<header>` で、`<summary>` がある場合は最後であること、コア型要素（7 章）の中の要素の並びである。次の点はスキーマでは定めず、本文の規定による。
+スキーマが定めるのは、各要素が持てる子要素と属性の種類、`<kind>` や comdat の `<selection>` などの値の範囲、`<LLVM-IRML>` の先頭が `<header>` で、`<summary>` がある場合は最後であること、および子要素の並びが本文で一通りに定まっている次の要素の中の順序である：コア型要素（7 章）、関数型の `<function>`（6.3 節、11 章）、`<target_ext>`（7.3 節）、`<ident_struct>`・`<ident_packed_struct>`（5 章）、`<comdat>`（13.4 節）、`<block>`（8 章）、`<case>`・`<incoming>`・`<clause>`（10.8 節、10.10 節、10.14 節）、`<inline_asm>`・`<bundle>`（10.7 節）、`<blockaddress>`（9.5 節）、`<string_attr>` と引数を分解する属性（`<memory>`、`<nofpclass>`、`<allocsize>`、`<vscale_range>`、`<allockind>`、型を取る属性。6.3 節、13 章）、`<metadata>` の `<data>`（9.4 節）。次の点はスキーマでは定めず、本文の規定による（一部は Schematron で検査する。18.1 節）。
 
-- 命令・関数・グローバル変数などの子要素の順序（本文の各節と、2.5 節）
-- 特殊なメタデータノード（`<DISubprogram>` など）の中のフィールドの要素（フィールド名がそのまま要素名になるため、中身を検査しない）
+- 命令・関数・グローバル変数・属性グループ・メタデータ定義の子要素の順序（本文の各節と、2.5 節）。Schematron は、最初の子要素や最後の子要素などの一部の順序を検査する
+- 特殊なメタデータノード（`<DISubprogram>` など）の中のフィールドの要素（フィールド名がそのまま要素名になるため、中身を検査しない）と、特殊なメタデータノードの要素名（識別子がそのまま要素名になるため、列挙しない。13.2 節）
+- 未定義の命令の要素名と中身（10.15 節。Schematron で検査する）
 - 値の位置（`<value>`、`<input>` など）に入る要素の組み合わせ（9.5 節）
 - `<comment>` 要素（3.1 節）。検査の前に取り除く。`<comment>` 自体は Schematron で検査する（18.1 節）
 
@@ -4331,13 +4463,11 @@ $ python3 validate.py LLVM-IRML.xsd out.xml
 1/1 valid
 ```
 
-`validate.py` は、`<comment>` を取り除いてから（`irml_strip.py`）スキーマで検査する。`<comment>` を取り除いた文書であれば、`xmllint --schema` などの一般の検証器でも検査できる。
-
-テストに用いた XML（テスト用の `.ll` 1,791 個を変換したもの、tests の `.ll` のうちエラーで中止する 6 個（14.5 節）を除く 88 個を変換したもの、C++ のソースから作った `.ll` 114 個を変換したもの）は、いずれもこのスキーマに妥当である［`<comment>` を取り除いて `lxml` と `xmllint` で検証］。
+`validate.py` は、`<comment>` を取り除いてから（`irml_strip.py`）スキーマで検査する。`<comment>` を取り除いた XML であれば、`xmllint --schema` などの一般の検証器でも検査できる。
 
 ### 18.1 Schematron による検査
 
-XML Schema では書けない条件は、ISO Schematron のスキーマ `LLVM-IRML.sch`（クエリ言語は XSLT 1.0 / XPath 1.0）で検査する。各規則の文言には、その条件を定めた本文の節を記している。規則は 2 つのフェーズに分けている。フェーズ `structure` は子要素の順序や数などの構造についての規則で、XML Schema と同じく `<comment>` を取り除いた文書を検査する。フェーズ `comments` は `<comment>` 自体についての規則で、文書をそのまま検査する。`check_sch.py` は両方のフェーズを検査する。検査する条件は次のとおりである。
+XML Schema では書けない条件は、ISO Schematron のスキーマ `LLVM-IRML.sch`（クエリ言語は XSLT 1.0 / XPath 1.0）で検査する。各規則の文言には、その条件を定めた本文の節を記している。規則は 2 つのフェーズに分けている。フェーズ `structure` は子要素の順序や数などの構造についての規則で、XML Schema と同じく `<comment>` を取り除いた XML を検査する。フェーズ `comments` は `<comment>` 自体についての規則で、XML をそのまま検査する。`check_sch.py` は両方のフェーズを検査する。検査する条件は次のとおりである。
 
 | 分類 | 条件 | 節 |
 |---|---|---|
@@ -4360,8 +4490,6 @@ XML Schema では書けない条件は、ISO Schematron のスキーマ `LLVM-IR
 $ python3 check_sch.py LLVM-IRML.sch out.xml
 1/1 files without errors
 ```
-
-テストに用いた XML（18 章と同じ 1,791 個、88 個、114 個）は、誤りが無い。警告は、未知の語などの報告を試すための tests の入力にだけ出る。また、妥当な文書を 28 通りに書き換えて、それぞれ該当する規則が誤りを報告することを確かめている（`neg_tests.py`）。
 
 ---
 

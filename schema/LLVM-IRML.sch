@@ -37,6 +37,7 @@
     <sch:active pattern="instruction"/>
     <sch:active pattern="instruction-kind"/>
     <sch:active pattern="instruction-parts"/>
+    <sch:active pattern="undefined-instruction"/>
     <sch:active pattern="types"/>
     <sch:active pattern="globals"/>
     <sch:active pattern="metadata"/>
@@ -90,13 +91,14 @@
       <sch:assert test="*[1][self::type]">6.2: the first child of &lt;<sch:name/>&gt; <sch:value-of select="$f"/> is &lt;type&gt;.</sch:assert>
       <sch:assert test="count(func_name) = 1 and count(args) = 1">6.2: &lt;<sch:name/>&gt; has one &lt;func_name&gt; and one &lt;args&gt;.</sch:assert>
       <sch:assert test="func_name/following-sibling::*[1][self::args]">6.2: &lt;args&gt; follows &lt;func_name&gt; (<sch:value-of select="$f"/>).</sch:assert>
-      <sch:assert test="not(ret_attrs) or ret_attrs/following-sibling::func_name">6.2: &lt;ret_attrs&gt; comes before &lt;func_name&gt; (<sch:value-of select="$f"/>).</sch:assert>
+      <!-- The return type `ptr addrspace(N)` is <type>ptr</type><addrspace>N</addrspace> (7.3), so <ret_attrs> may follow that <addrspace>. -->
+      <sch:assert test="not(ret_attrs) or (ret_attrs/preceding-sibling::*[1][self::type or (self::addrspace and preceding-sibling::*[1][self::type])] and ret_attrs/following-sibling::func_name)">6.2: &lt;ret_attrs&gt; follows the return type directly and comes before &lt;func_name&gt; (<sch:value-of select="$f"/>).</sch:assert>
       <sch:assert test="count(attrs) = 1 and count(metadata) = 1">6.2: &lt;attrs&gt; and &lt;metadata&gt; are always output (<sch:value-of select="$f"/>).</sch:assert>
       <sch:assert test="attrs/following-sibling::*[1][self::metadata]">6.2: &lt;metadata&gt; follows &lt;attrs&gt; directly (<sch:value-of select="$f"/>).</sch:assert>
       <sch:assert test="args/following-sibling::attrs">6.2/6.3: modifiers and &lt;attrs&gt; come after &lt;args&gt; (<sch:value-of select="$f"/>).</sch:assert>
       <sch:assert test="*[last()][self::Function_Attrs] and count(Function_Attrs) = 1">6.1: &lt;Function_Attrs&gt; is the last child (<sch:value-of select="$f"/>).</sch:assert>
       <sch:assert test="not(block[following-sibling::metadata]) and not(uselistorders[following-sibling::block])">6.2: blocks follow &lt;metadata&gt;, and &lt;uselistorders&gt; follows the blocks (<sch:value-of select="$f"/>).</sch:assert>
-      <sch:assert test="count(key('gvname', $f)) = 1">Global names are unique: <sch:value-of select="$f"/>.</sch:assert>
+      <sch:assert test="count(key('gvname', $f)) = 1">18.1: global names are unique (<sch:value-of select="$f"/>).</sch:assert>
     </sch:rule>
   </sch:pattern>
 
@@ -165,12 +167,32 @@
     </sch:rule>
   </sch:pattern>
 
+  <!-- An undefined instruction (10.15): an opcode the schema does not
+       enumerate, which <body> accepts with lax processing (chapter 18).  Its
+       structure is fixed here: <output> first (optional), then the operands as
+       <input> (one operand) or <input1> .. <inputN> (several, numbered from 1
+       without gaps), each holding <type> and <value>, <align> aside, and
+       <metadata> last. -->
+  <sch:pattern id="undefined-instruction">
+        <sch:rule context="body/*[not(starts-with(local-name(), 'dbg_'))][not(contains(' add addrspacecast alloca and ashr atomicrmw bitcast br call callbr catchpad catchret catchswitch cleanuppad cleanupret cmpxchg extractelement extractvalue fadd fcmp fdiv fence fmul fneg fpext fptosi fptoui fptrunc freeze frem fsub getelementptr icmp indirectbr insertelement insertvalue inttoptr invoke landingpad load lshr mul or phi ptrtoaddr ptrtoint resume ret sdiv select sext shl shufflevector sitofp srem store sub switch trunc udiv uitofp unreachable urem va_arg xor zext ', concat(' ', local-name(), ' ')))]">
+      <sch:assert test="not(*[not(self::output or self::metadata or self::unparsed or self::align or self::input or (starts-with(local-name(), 'input') and string-length(local-name()) &gt; 5 and translate(substring(local-name(), 6), '0123456789', '') = ''))])">10.15: an undefined instruction &lt;<sch:name/>&gt; has only &lt;output&gt;, &lt;input&gt; or &lt;inputN&gt;, &lt;align&gt; and &lt;metadata&gt;.</sch:assert>
+      <sch:assert test="not(*[starts-with(local-name(), 'input')][not(type) or not(value)])">10.15: every operand of &lt;<sch:name/>&gt; holds &lt;type&gt; and &lt;value&gt;.</sch:assert>
+      <sch:assert test="not(input and *[starts-with(local-name(), 'input')][local-name() != 'input']) and count(input) &lt;= 1">10.15: &lt;<sch:name/>&gt; has either one &lt;input&gt; or numbered &lt;input1&gt; .. &lt;inputN&gt;.</sch:assert>
+      <sch:assert test="count(*[starts-with(local-name(), 'input')][local-name() != 'input']) != 1">10.15: a single operand of &lt;<sch:name/>&gt; is &lt;input&gt;, not &lt;input1&gt;.</sch:assert>
+      <sch:assert test="not(*[starts-with(local-name(), 'input')][local-name() != 'input'][number(substring(local-name(), 6)) &gt; count(../*[starts-with(local-name(), 'input')][local-name() != 'input'])]) and not(*[starts-with(local-name(), 'input')][local-name() = local-name(preceding-sibling::*[starts-with(local-name(), 'input')])])">10.15: the operands of &lt;<sch:name/>&gt; are numbered &lt;input1&gt; .. &lt;inputN&gt; without gaps or repeats.</sch:assert>
+      <sch:assert test="count(align) &lt;= 1 and not(align[translate(normalize-space(.), '0123456789', '') != '' or normalize-space(.) = ''])">10.15: &lt;align&gt; of &lt;<sch:name/>&gt; is one decimal number.</sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
   <sch:pattern id="instruction-parts">
     <sch:rule context="phi/incomings/incoming">
       <sch:assert test="value and label">10.10: each &lt;incoming&gt; has &lt;value&gt; and &lt;label&gt;.</sch:assert>
     </sch:rule>
-    <sch:rule context="unwind">
-      <sch:assert test="not(* and normalize-space(text()))">10.14: &lt;unwind&gt; holds either a block or &lt;caller/&gt;.</sch:assert>
+    <!-- The <unwind> of invoke, callbr, catchswitch and cleanupret (10.7,
+         10.14); the empty <unwind/> flag of <inline_asm> (10.7) is another
+         element of the same name. -->
+    <sch:rule context="unwind[not(parent::inline_asm)]">
+      <sch:assert test="(normalize-space(text()) != '' and not(*)) or (count(*) = 1 and caller and normalize-space(text()) = '')">10.14: &lt;unwind&gt; holds either a block or &lt;caller/&gt;.</sch:assert>
     </sch:rule>
     <!-- <flag> holds the optimization flags, in the order the IR printer
          writes them (WriteOptimizationInfo; 9.2). -->
@@ -217,13 +239,13 @@
   <!-- ========================================================= types (5, 7) -->
   <sch:pattern id="types">
     <sch:rule context="structure/type[starts-with(., '%')]">
-      <sch:assert test="key('struct', .)">5.1: <sch:value-of select="."/> is not defined by an &lt;ident_struct&gt;.</sch:assert>
+      <sch:assert test="key('struct', .)">5.5: <sch:value-of select="."/> is not defined by an &lt;ident_struct&gt;.</sch:assert>
     </sch:rule>
     <sch:rule context="packed_structure/type[starts-with(., '%')]">
-      <sch:assert test="key('packed', .)">5.2: <sch:value-of select="."/> is not defined by an &lt;ident_packed_struct&gt;.</sch:assert>
+      <sch:assert test="key('packed', .)">5.5: <sch:value-of select="."/> is not defined by an &lt;ident_packed_struct&gt;.</sch:assert>
     </sch:rule>
     <sch:rule context="ident_struct | ident_packed_struct">
-      <sch:assert test="count(key('struct', name)) + count(key('packed', name)) = 1">chapter 5: type <sch:value-of select="name"/> is defined once.</sch:assert>
+      <sch:assert test="count(key('struct', name)) + count(key('packed', name)) = 1">18.1: type <sch:value-of select="name"/> is defined once.</sch:assert>
     </sch:rule>
     <sch:rule context="value_info">
       <sch:assert test="parent::array or parent::vector or parent::value_info">11.1: &lt;value_info&gt; appears in &lt;array&gt;, &lt;vector&gt; or &lt;value_info&gt;.</sch:assert>
@@ -234,9 +256,9 @@
   <sch:pattern id="globals">
     <sch:rule context="global">
       <sch:assert test="*[1][self::name] and *[2][self::kind]">chapter 11: &lt;global&gt; starts with &lt;name&gt; and &lt;kind&gt;.</sch:assert>
-      <sch:assert test="count(key('gvname', name)) = 1">Global names are unique: <sch:value-of select="name"/>.</sch:assert>
+      <sch:assert test="count(key('gvname', name)) = 1">18.1: global names are unique (<sch:value-of select="name"/>).</sch:assert>
       <sch:assert test="count(attrs) = 1 and attrs/following-sibling::*[1][self::metadata]">chapter 11: &lt;attrs&gt; and &lt;metadata&gt; are output together (<sch:value-of select="name"/>).</sch:assert>
-      <sch:assert test="kind = 'alias' or kind = 'ifunc' or (not(aliasee) and not(resolver))">chapter 11: only an alias has &lt;aliasee&gt; and only an ifunc has &lt;resolver&gt; (<sch:value-of select="name"/>).</sch:assert>
+      <sch:assert test="(kind = 'alias' and not(resolver)) or (kind = 'ifunc' and not(aliasee)) or (not(aliasee) and not(resolver))">chapter 11: only an alias has &lt;aliasee&gt; and only an ifunc has &lt;resolver&gt; (<sch:value-of select="name"/>).</sch:assert>
       <sch:assert test="kind != 'alias' or aliasee">chapter 11: an alias has &lt;aliasee&gt; (<sch:value-of select="name"/>).</sch:assert>
       <sch:assert test="kind != 'ifunc' or resolver">chapter 11: an ifunc has &lt;resolver&gt; (<sch:value-of select="name"/>).</sch:assert>
       <sch:assert test="(kind != 'global' and kind != 'constant') or external or extern_weak
@@ -248,8 +270,11 @@
   <sch:pattern id="metadata">
     <sch:rule context="metadata_def">
       <sch:assert test="not(@storage) or @storage = 'distinct'">13.2: the only storage keyword in textual IR is distinct.</sch:assert>
-      <sch:assert test="*[1][self::name] and count(*[not(self::name) and not(self::unparsed)]) = 1">13.2: &lt;metadata_def&gt; <sch:value-of select="name"/> has &lt;name&gt; and one definition element.</sch:assert>
-      <sch:assert test="count(key('mdnode', name)) = 1">13.2: <sch:value-of select="name"/> is defined once.</sch:assert>
+      <sch:assert test="*[1][self::name] and count(name) = 1 and count(*[not(self::name) and not(self::unparsed)]) = 1">13.2: &lt;metadata_def&gt; <sch:value-of select="name"/> has one &lt;name&gt; and one definition element.</sch:assert>
+      <sch:assert test="count(key('mdnode', name)) = 1">18.1: <sch:value-of select="name"/> is defined once.</sch:assert>
+    </sch:rule>
+    <sch:rule context="named_metadata">
+      <sch:assert test="*[1][self::name] and count(name) = 1 and count(nodes) = 1 and not(*[not(self::name) and not(self::nodes) and not(self::unparsed)])">13.1: &lt;named_metadata&gt; <sch:value-of select="name"/> has one &lt;name&gt; and one &lt;nodes&gt;.</sch:assert>
     </sch:rule>
     <sch:rule context="metadata/data/value[starts-with(., '!') and string-length(.) &gt; 1
                        and translate(substring(., 2), '0123456789', '') = '']">

@@ -34,7 +34,7 @@
     - [3.4 `Instruction`](#34-instruction)
     - [3.5 `IMPLIED_ATTR` と「暗黙に消費されたテキスト」](#35-implied_attr-と暗黙に消費されたテキスト)
     - [3.6 モジュール変数 `_TABLE`、`_LINES`、`_WRITTEN`、`_CTX`、`_NORMALIZED_COUNT`、`_UNPARSED`、`_HANDLERS`、`_TAGS`、`_PIECE_TOKENS`](#36-モジュール変数-_table_lines_written_ctx_normalized_count_unparsed_handlers_tags_piece_tokens)
-    - [3.7 語彙の定数表](#37-語彙の定数表)
+    - [3.7 キーワードの定数表](#37-キーワードの定数表)
     - [3.8 字句の補助関数と文字集合](#38-字句の補助関数と文字集合)
 - [4. 関数ごとの解説](#4-関数ごとの解説)
     - [4.1 lexical helpers](#41-lexical-helpers)
@@ -56,7 +56,7 @@
 
 ### 1.1 目的
 
-`llvmir2xml.py` は、LLVM 18.1 のテキスト形式 IR（`.ll`）を読み、仕様書が定める XML の語彙 LLVM-IRML の文書を出力する変換器である。Python だけで書かれており、LLVM のライブラリや llvmlite は使わない。外部のライブラリは XML の木を作る `lxml`（`from lxml import etree`）だけである。標準ライブラリからは `argparse`、`sys`、`itertools.islice` を使う（`re` は使わない）。
+`llvmir2xml.py` は、LLVM 18.1 のテキスト形式 IR（`.ll`）を読み、仕様書が定める XML形式のIR表現言語 LLVM-IRML を出力する変換器である。Python だけで書かれており、LLVM のライブラリや llvmlite は使わない。外部のライブラリは XML の木を作る `lxml`（`from lxml import etree`）だけである。標準ライブラリからは `argparse`、`sys`、`itertools.islice` を使う（`re` は使わない）。
 
 変換は `.ll` を先頭から 1 回読み、行を文に切り（2.2 節）、関数本体の命令とメタデータの定義は文を字句の列に分けて（`tokenize`：`str.replace` と `str.split`。4.10.3 節）先頭から読む構文解析で（4.10 節）、それ以外の行は `str` のメソッドと括弧の対応で読み分けて行う（正規表現は使わない。3.8 節）。構文木は持たず、読みながら XML の要素を作る。字句をすべて読み終えた文はそれ自体が検査になり、それ以外の文は、出力した XML が入力のどの部分にも対応していることを、変換の直後に文字列の照合によって確かめる（残余の検査、2.8 節）。対応の取れない部分は `<unparsed>` として出力に残る（仕様書 14 章）。
 
@@ -82,6 +82,7 @@ python3 llvmir2xml.py input.ll --allow-unparse -o out.xml
 `<unparsed>` の報告は次の形である（仕様書 14.4 節）。モジュールレベルの `<unparsed>` は `<line>` ごとに `unparsed: line: 行` を書く。要素レベルの `<unparsed>` は、親要素の名前と、親要素の `<name>`・`<output>`・`<func_name>` のうち最初に見つかったものを添えて `unparsed: <親要素名> 名前: 断片` と書く。最後に `N unparsed fragment(s)` を書く。`<unparsed>` が 1 つも無ければ何も書かない。
 
 ```llvm
+source_filename "a.c"
 @a = global i32 0 align 4
 define void @f() {
   call void @h() readonly
@@ -91,28 +92,31 @@ attributes #0 = { argmemonly }
 ```
 
 ```
+unparsed: line: source_filename "a.c"
 unparsed: <global> @a: align 4
 unparsed: <call> @h: readonly
 unparsed: <attribute_group> : { argmemonly }
-3 unparsed fragment(s)
+4 unparsed fragment(s)
 ```
 
-`<call>` は `<name>` も `<output>` も持たないため、`<func_name>` の `@h` が書かれる。`<attribute_group>` は 3 つのいずれも持たないため空になる。`{ argmemonly }` の括弧が残るのは、`{` と `}` の両方が消費されずに残り、`_clean_span` は対応の取れない括弧だけを落とすためである（4.7 節）。
+1 行目は、`=` が欠けているために `<header>` にならない行で、モジュールレベルの `<unparsed>`（仕様書 14.1 節）として `line:` の形で報告される。`<call>` は `<name>` も `<output>` も持たないため、`<func_name>` の `@h` が書かれる。`<attribute_group>` は 3 つのいずれも持たないため空になる。`{ argmemonly }` の括弧が残るのは、`{` と `}` の両方が消費されずに残り、`_clean_span` は対応の取れない括弧だけを落とすためである（4.7 節）。
 
 ### 1.3 終了コード
 
-終了コードは定数 `EXIT_OK`（0）、`EXIT_INPUT_ERROR`（1）、`EXIT_OTHER_ERROR`（2）、`EXIT_UNPARSED`（3）で表す（仕様書 14.5 節）。
+終了コードは定数 `EXIT_OK`（0）、`EXIT_INPUT_ERROR`（1）、`EXIT_OTHER_ERROR`（2）、`EXIT_UNPARSED`（3）で表す。仕様書は、誤った入力（仕様書 14.5 節）と `<unparsed>`（仕様書 14.4 節）のときに XML を出力せずに中止することだけを定め、終了コードとメッセージの形式は本書が定める。
 
 | 状況 | XML の出力 | 終了コード | コード上の箇所 |
 |---|---|---|---|
 | 正常に変換した | する | 0 | `_run` の最後の `return EXIT_OK` |
-| 入力が誤った IR で `IRMLError` が送出された（仕様書 14.5 節） | しない（`-o` のファイルも作らない） | 1 | `main` の `except IRMLError` |
-| それ以外のエラー：コマンドラインの誤り、入力を読めない（ファイルが無い、UTF-8 でない）、出力を書けない、変換器の内部の誤り（要素の内容に区切り文字が入る XML になりそうになった場合の `IRMLInternalError` を含む） | しない | 2 | `argparse` の既定、`main` の `except Exception` |
-| `<unparsed>` があった | しない（`--allow-unparse` を付けたときは出力し、終了コードは 0） | 3 | `_run` の `if _UNPARSED and not args.allow_unparse:` |
+| 誤った入力でエラーになった（仕様書 14.5 節で誤りと定めた入力。`IRMLError` が送出される） | しない（`-o` のファイルも作らない） | 1 | `main` の `except IRMLError` |
+| それ以外のエラー（コマンドラインの誤り、入力を読めない（ファイルが無い、UTF-8 でない）、出力を書けない、変換器の内部の誤り。変換の結果の要素の内容に、仕様書 3.2 節の例外の外で区切り文字が入ることになった場合（`IRMLInternalError`）を含む） | しない | 2 | `argparse` の既定、`main` の `except Exception` |
+| `<unparsed>` があった（仕様書 14.4 節） | しない（`--allow-unparse` を付けたときは出力） | 3（`--allow-unparse` を付けたときは 0） | `_run` の `if _UNPARSED and not args.allow_unparse:` |
 
-`IRMLError` の場合は `error: 理由` を、終了コード 2 の例外の場合は `error: 例外の型名: 理由` を標準エラーに書く。
+終了コード 1 は仕様書 14.5 節で誤りと定めた入力に限り、コマンドラインの誤りは 2 とする。エラーの場合は、`error:` で始まる理由を標準エラーに書く。終了コード 2 では、理由の前に例外の型名を書く（`error: FileNotFoundError: ...`）。
 
 ```
+$ python3 llvmir2xml.py input.ll -o out.xml
+error: named type %int is not a struct type: %int = type i64
 $ python3 llvmir2xml.py nope.ll
 error: FileNotFoundError: [Errno 2] No such file or directory: 'nope.ll'
 ```
@@ -454,7 +458,7 @@ report_unparsed ── unconsumed_spans ── _emitted_pieces
 
 ### 3.3 `IRMLError`
 
-`Exception` の派生クラスで、本仕様で誤りと定めた入力を受け取ったときに送出する（仕様書 14.5 節）。中身は無い。送出する箇所は次のとおりである。
+`Exception` の派生クラスで、仕様書で誤りと定めた入力を受け取ったときに送出する（仕様書 14.5 節）。中身は無い。送出する箇所は次のとおりである。
 
 | 送出する関数 | 条件 | 仕様書 |
 |---|---|---|
@@ -469,6 +473,7 @@ report_unparsed ── unconsumed_spans ── _emitted_pieces
 | `irml_parse_module` | `}` の無い関数 | 8 章 |
 | `FunctionBody` | 終端命令で終わらないブロック、ブロックの無い関数、関数内の `uselistorder` の後の命令・ラベル | 8 章 |
 | `irml_parse_module`（`missing_initializers`） | 初期化子の無いグローバル変数の定義 | 11 章 |
+| `irml_parse_module` | 値が `!{...}` の形でない名前付きメタデータ | 13.1 節 |
 
 `main` が捕捉して終了コード 1（`EXIT_INPUT_ERROR`）にする。
 
@@ -538,7 +543,7 @@ report_unparsed ── unconsumed_spans ── _emitted_pieces
 
 **`_NORMALIZED_COUNT`**（区切り `# function / module level`、`normalize_line` の後）：`[int]` の 1 要素のリストで、`normalize_line` が次に処理する行の番号（`statements` が返す行の番号）を持つ。`statements` が最初の行を返す前に 0 に戻し、`normalize_line` が呼ばれるたびに 1 増やす。`_WRITTEN` のキーはこの値である。
 
-**`_UNPARSED`**（区切り `# residual check`、`_append_unparsed` の直前）：`list[etree._Element]`。そのモジュールの変換で作った `<unparsed>` 要素と、モジュールレベルの `<unparsed>` の `<line>` 要素を、作った順（文書の順と同じ）に持つ。`irml_parse_module` が冒頭で空にし、`_append_unparsed` と主ループの最後の分岐が加える。`_run` は、これが空でなく `--allow-unparse` が無いとき、木を歩かずにこれを一覧して終了コード 3 で終える（仕様書 14.4 節）。
+**`_UNPARSED`**（区切り `# residual check`、`_append_unparsed` の直前）：`list[etree._Element]`。そのモジュールの変換で作った `<unparsed>` 要素と、モジュールレベルの `<unparsed>` の `<line>` 要素を、作った順（XML での順と同じ）に持つ。`irml_parse_module` が冒頭で空にし、`_append_unparsed` と主ループの最後の分岐が加える。`_run` は、これが空でなく `--allow-unparse` が無いとき、木を歩かずにこれを一覧して終了コード 3 で終える（仕様書 14.4 節）。
 
 **`_HANDLERS`**（区切り `# residual check` の末尾）：定数式の演算子のうち専用の変換関数を持つものから、その関数への辞書である（`emit_constexpr` が引く。無ければ二項演算は `_emit_binary`、それ以外は `_emit_cast`）。
 
@@ -550,7 +555,7 @@ report_unparsed ── unconsumed_spans ── _emitted_pieces
 
 **`_TAGS`、`_PIECE_TOKENS`**（それぞれ `sanitize_tag` と `_piece_tokens` の直前）：結果を記憶する辞書で、変換の意味には関わらない（4.3.1、4.7.1）。モジュールの間で持ち越されるが、記憶する内容は入力に依らない対応（名前 → 要素名、断片 → トークン列）なので、複数のモジュールを同じプロセスで変換しても結果は変わらない。大きさに上限がある。
 
-### 3.7 語彙の定数表
+### 3.7 キーワードの定数表
 
 IR のキーワードの集合である。いずれも `set`（一部は `frozenset` か `tuple`）で、モジュールの読み込み時に作られて変わらない。
 
@@ -575,12 +580,12 @@ IR のキーワードの集合である。いずれも `set`（一部は `frozen
 |---|---|---|---|
 | `LINKAGE_KEYWORDS` | lexical helpers | リンケージ、`dso_local` `dso_preemptable`、可視性、`dllimport` `dllexport`、`thread_local`、`unnamed_addr` `local_unnamed_addr`、`externally_initialized` | `emit_signature`（値を持たない修飾）、`emit_global`（`global` の前の修飾）、`MODIFIER_KEYWORDS` |
 | `CCONV_KEYWORDS` | lexical helpers | 名前を持つ呼び出し規約（`preserve_nonecc` を含む） | `read_calling_conv`、`h_call`、`MODIFIER_KEYWORDS` |
-| `PARAM_ATTR_KEYWORDS` | lexical helpers | 引数・戻り値の属性名 | `strip_param_attributes`、`read_param_attrs`・`typed_value`・`_plain`（4.10 節）、`GLOBAL_INLINE_ATTR_WORDS`、`GROUP_ATTR_KEYWORDS` |
+| `PARAM_ATTR_KEYWORDS` | lexical helpers | 引数・戻り値の属性名 | `strip_param_attributes`、`read_param_attrs`・`typed_value`・`_plain`（4.10 節）、`GLOBAL_INLINE_ATTR_WORDS` |
 | `FN_ATTR_KEYWORDS` | function / module level | 関数属性名（引数を取る `memory` `allocsize` `allockind` `alignstack` `vscale_range` を含む） | `h_call`（`FN_ATTR_WORDS` 経由）、`emit_signature`、`statements`（次の行が関数属性の語で始まるか）、`GLOBAL_INLINE_ATTR_WORDS`、`MODIFIER_KEYWORDS`、`GROUP_ATTR_KEYWORDS` |
 | `LEGACY_FN_ATTRS` | attributes ... | LLVM 18.1 の IRパーサが `memory(...)` に置き換える古い関数属性（`readnone` `argmemonly` など） | `h_call`（`FN_ATTR_WORDS` 経由）、`emit_signature`、`statements`（同上）、`GLOBAL_INLINE_ATTR_WORDS` |
 | `MODIFIER_KEYWORDS` | function / module level | `LINKAGE_KEYWORDS \| CCONV_KEYWORDS \| FN_ATTR_KEYWORDS` | `emit_signature`（引数リストの後の値を持たない修飾） |
 | `GLOBAL_INLINE_ATTR_WORDS` | function / module level | `FN_ATTR_KEYWORDS \| PARAM_ATTR_KEYWORDS \| LEGACY_FN_ATTRS \| {align, alignstack}` | `emit_global`（初期化子の後にカンマ無しで書かれた属性の語） |
-| `GROUP_ATTR_KEYWORDS` | function / module level | `FN_ATTR_KEYWORDS \| {allocsize, allockind, uwtable} \| PARAM_ATTR_KEYWORDS` | `emit_attribute_group`（空要素にする語） |
+| `GROUP_ATTR_KEYWORDS` | function / module level | `FN_ATTR_KEYWORDS \| {allocsize, allockind, uwtable}`。LLVM 18.1 の IR出力処理が属性グループに書くのは関数属性だけなので、引数属性の語（`readnone` など）は含めない | `emit_attribute_group`（空要素にする語） |
 | `STRING_VALUED` | function / module level | `section` `partition` `gc` | `emit_signature` |
 | `CONSTANT_VALUED` | function / module level | `prefix` `prologue` `personality` | `emit_signature` |
 | `GLOBAL_SANITIZER_KEYWORDS` | function / module level | `no_sanitize_address` `no_sanitize_hwaddress` `sanitize_memtag` `sanitize_address_dyninit` | `emit_global` |
@@ -1985,8 +1990,8 @@ define dso_local newcc_2030 noundef i32 @d() {
 - `"key"` / `"key"="value"`：`emit_string_attr` で `<string_attr>`
 - 語に `(` が続く（間の空白は問わない。`memory ( none )`）：`attr_element(語, 括弧の中)` で要素にする（`memory` などは分解される）
 - 語に `= 値` が続く：値を内容とする要素（`alignstack=16` → `<alignstack>16</alignstack>`）
-- 語が `GROUP_ATTR_KEYWORDS` にある：空要素
-- それ以外の語：要素にしない（`argmemonly` などの古い書き方。仕様書 14.6 節）
+- 語が `GROUP_ATTR_KEYWORDS`（関数属性の語）にある：空要素
+- それ以外の語：要素にしない（残余の検査で `<unparsed>` になる）。`argmemonly` のほか、属性グループの中に書かれた `readnone`・`readonly`・`writeonly` もここに入る。LLVM 18.1 の IRパーサはこれらを `memory(...)` に置き換えて受け付けるが、IR出力処理が属性グループに書くのは関数属性だけで、これらの古い書き方は書かないため（仕様書 14.6 節）。`llvm/test` の元の `.ll` にはこの形が多く残っているが、仕様書 1.1 節の基準は IR出力処理の形であり、`llvm-as` と `llvm-dis` に通せば `memory(...)` になる
 - 語でないもの：`_skip_token` で飛ばす
 
 要素にしなかったものは、`irml_parse_module` の `report_unparsed` で報告される。
@@ -2303,7 +2308,7 @@ docstring は根拠として、LLVM 18.1.3 の `LLParser::parseGlobal` が、リ
 - **`define`**：ヘッダが `{` で終わるまで `next(stream)` で次の行を取り出してコードを空白 1 つでつなぎ（`statements` の後では通常すでにつながっている）、ヘッダの行の番号を `head_ctx` に集める。`emit_signature` には `head.removeprefix("define").rstrip().removesuffix("{")` を渡す。`removesuffix` なので、末尾の `{` は 1 つだけ除かれる（`{{` で終われば 1 つ残る）。次に `_CTX[:] = head_ctx` とし、`head.rstrip().removesuffix("{")`（`define` を含む）について `unconsumed_spans` と `written_slices` でヘッダの `<unparsed>` の断片を求め（本体はまだ無い）、`forget_lines` でヘッダの行を捨てる。`FunctionBody` を作り、`}` だけの行が来るまで `stream` から本体の行を取り出して、`strip_comment` で分けた `(番号, コード, コメント, コメントの有無)` を `FunctionBody.line` に渡す（`*` を含むコードは先に `check_typed_pointer`）。`}` の行が無いままファイルの末尾に達すれば、`IRMLError`（`found end of file when expecting more instructions`）を送出する（仕様書 8 章、14.5 節）。`FunctionBody.finish` の後、`<Function_Attrs>` を加え、ヘッダの断片を `_append_unparsed` で加える（2.5 節）。ヘッダの行のコメントは `<metadata>` の直後、`}` の行のコメントは `<define>` の最後に置く
 - **`declare`**：`<declarations>` に `<declare>` を作り、`emit_signature`（`code.removeprefix("declare")` を渡す）、`<Function_Attrs>`、`report_unparsed`（行のコード全体）を行う
 - **番号付きメタデータ**（`!` の後が数字だけでない名前は名前付き。`str.isdecimal` で判定）：まず `metadata_def` で文全体を字句の文法で読む（残余の検査は行わない）。`Fallback` が送出された形だけ、右辺の `!` より前の語（`distinct`。`distinct!{...}` のように空白が無くてもよい）を `storage` 属性に入れ（複数可）、`emit_metadata_value` を呼び、その戻り値を `known` として `report_unparsed` に渡す（仕様書 13.2 節）
-- **名前付きメタデータ**：`!{...}` なら `<nodes>` の中に要素ごとの `<node>`、それ以外は `<value>` にする（仕様書 13.1 節）
+- **名前付きメタデータ**：`!{...}` なら `<nodes>` の中に要素ごとの `<node>` にする（仕様書 13.1 節）。それ以外の値は、名前付きメタデータの値が必ず `!{...}` であることから、誤った入力として `IRMLError`（`named metadata !名前: the value must be !{...}: 値`）を送出する（仕様書 14.5 節）
 - **どれにも当たらない行**：`<unparsed>` の `<line>` に `written`（コメントを含む）を入れ、`_UNPARSED` に加える。前のコメントだけの行は `<unparsed>` の中の `<line>` の直前に `<comment>` として置かれる
 - **後処理**：2.9 節。主ループの後に `_LINES` と `_WRITTEN` を空にし、`TypeTable.finish` を呼ぶ
 
@@ -2380,7 +2385,7 @@ error: IRMLInternalError: 3.2: the content of an element holds a delimiter: <inp
 
 **処理内容**　`args.input` が `-` なら標準入力、それ以外は UTF-8 として開いたファイルを、行の反復子として `irml_parse_module` に渡す（全文を先に読まない）。変換の間に作られた `<unparsed>` は `_UNPARSED` に記録されている（3.6 節）。1 つ以上あり、`--allow-unparse` が無ければ、XML を書き出さずに次を標準エラーに書き、`EXIT_UNPARSED`（3）を返す（本書 1.2 節）。
 
-1. `<unparsed>` ごとの報告（記録された順＝文書の順）：モジュールレベルの `<line>` はその行を、それ以外は親要素の名前と識別名を添えて書く
+1. `<unparsed>` ごとの報告（記録された順＝XML での順）：モジュールレベルの `<line>` はその行を、それ以外は親要素の名前と識別名を添えて書く
 2. 件数 `N unparsed fragment(s)`
 
 ```llvm

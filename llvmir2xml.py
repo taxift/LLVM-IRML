@@ -5171,10 +5171,13 @@ def emit_global(parent: etree._Element, line: str,
 
 
 
-# Valueless words of an attribute group that have an element (chapter 13); the
-# XML Schema lists the same words (gen_xsd.py).
-GROUP_ATTR_KEYWORDS = FN_ATTR_KEYWORDS | {"allocsize", "allockind", "uwtable"} \
-    | PARAM_ATTR_KEYWORDS
+# Valueless words of an attribute group that have an element (chapter 13):
+# the function attributes, which are all that LLVM 18.1 prints in a group.
+# A parameter attribute word written in a group (readnone, readonly,
+# writeonly: an old spelling that the 18.1 parser upgrades to memory(...))
+# is not printed by 18.1 and is reported as <unparsed> (14.6), like
+# argmemonly.  The XML Schema lists the same words (gen_xsd.py).
+GROUP_ATTR_KEYWORDS = FN_ATTR_KEYWORDS | {"allocsize", "allockind", "uwtable"}
 
 
 def emit_attribute_group(node: etree._Element, body: str) -> None:
@@ -5227,9 +5230,9 @@ def emit_attribute_group(node: etree._Element, body: str) -> None:
                     continue
             if word in GROUP_ATTR_KEYWORDS:
                 el(node, word)
-            # A word LLVM 18.1 does not print as an attribute (argmemonly,
-            # say, which its parser upgrades to memory(...)) is left out and
-            # reported as <unparsed> (section 14.6).
+            # A word LLVM 18.1 does not print in an attribute group
+            # (argmemonly or readnone, say, which its parser upgrades to
+            # memory(...)) is left out and reported as <unparsed> (14.6).
             i = j
             continue
         i = _skip_token(t, i)
@@ -6795,15 +6798,18 @@ def irml_parse_module(lines) -> etree._Element:
             value = value.strip()
 
             if named:
-                if value.startswith("!{") and value.endswith("}"):
-                    # `!llvm.module.flags = !{!0, !1}` -> one <node> per entry.
-                    nodes = etree.SubElement(node, "nodes")
-                    for entry in split_top_level(
-                            value.removeprefix("!{").removesuffix("}")):
-                        if entry:
-                            el(nodes, "node", entry)
-                else:
-                    el(node, "value", value)
+                # The value of named metadata is always `!{ ... }` (13.1);
+                # anything else is an invalid input (14.5).
+                if not (value.startswith("!{") and value.endswith("}")):
+                    raise IRMLError(
+                        f"named metadata {key.strip()}: the value must be "
+                        f"!{{...}}: {value}")
+                # `!llvm.module.flags = !{!0, !1}` -> one <node> per entry.
+                nodes = etree.SubElement(node, "nodes")
+                for entry in split_top_level(
+                        value.removeprefix("!{").removesuffix("}")):
+                    if entry:
+                        el(nodes, "node", entry)
                 report_unparsed(node, code)
                 place_comments(node, carry, trailing)
                 carry = []

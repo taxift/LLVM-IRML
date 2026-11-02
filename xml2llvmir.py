@@ -27,7 +27,7 @@ import sys
 from lxml import etree
 
 # ---------------------------------------------------------------------------
-# vocabularies (mirrors llvmir2xml.py)
+# keyword sets (mirrors llvmir2xml.py)
 # ---------------------------------------------------------------------------
 
 CORE_TAGS = ("var", "array", "vector", "structure", "packed_structure")
@@ -1144,9 +1144,10 @@ def metadata_line(node) -> str:
     if node.tag == "named_metadata":
         name = text(child(node, "name")).strip()
         nodes = child(node, "nodes")
-        if nodes is not None:
-            return f"{name} = !{{" + ", ".join(text(n).strip() for n in kids(nodes)) + "}"
-        return f"{name} = {text(child(node, 'value')).strip()}"
+        if nodes is None:
+            # The value of named metadata is always !{...} (spec 13.1).
+            raise ReverseError(f"<named_metadata> {name} without <nodes>")
+        return f"{name} = !{{" + ", ".join(text(n).strip() for n in kids(nodes)) + "}"
     storage = node.get("storage")
     # One pass: the first <name> and the first other element (the value).
     name_el = r = None

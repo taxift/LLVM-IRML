@@ -1,7 +1,7 @@
 # 逆変換器 xml2llvmir.py の実装
 
 - 対象実装: `xml2llvmir.py`
-- 入力: LLVM-IRML の XML（`llvmir2xml.py` の出力）
+- 入力: LLVM-IRML（`llvmir2xml.py` の出力）
 - 出力: LLVM 18.1 のテキスト形式 IR（`.ll`）
 - 関係する仕様: `LLVM-IRML-spec.md`（版 18.1_irml2）
 
@@ -52,7 +52,7 @@
 
 ### 1.1 目的と位置付け
 
-`xml2llvmir.py` は、LLVM-IRML の XML を、LLVM 18.1 のテキスト形式 IR（`.ll`）に戻す逆変換器である。
+`xml2llvmir.py` は、LLVM-IRML を、LLVM 18.1 のテキスト形式 IR（`.ll`）に戻す逆変換器である。
 
 LLVM-IRML の仕様は IR から XML への一方向の変換だけを定め、XML から `.ll` への逆変換は定義しない（仕様書 19 章の 3 項）。README も、逆変換は仕様の対象外で、往復テストのための道具であるとしている（README 4 章、5.2 節）。往復テスト `tests/roundtrip.py` は、元の `.ll` と、`llvmir2xml.py` と `xml2llvmir.py` を通して戻した `.ll` を、それぞれ `llvm-as` と `llvm-dis` に通してから比べる。したがって逆変換が目指すのは、元の IR と**意味が同じ** IR を出すことであり、元のテキストと文字単位で同じにすることではない。モジュールの docstring にも、出力は意味の上で元の IR と等しいことを目指し、テキストとしては等しくないと書かれている。docstring はあわせて、空白をそろえること、トップレベルの項目を XML の順に出すこと、IR のコメント（`<comment>`）を要素の位置に書き戻し、`; Function Attrs:` の行と空行は書き戻さないことを記している。
 
@@ -84,9 +84,9 @@ $ python3 xml2llvmir.py input.xml -o output.ll
 | XML が整形式でない、または逆変換器が理解できない LLVM-IRML でない | 書かない | `error: ` に続けて理由 | 1 |
 | それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、逆変換器の内部の誤り） | 書かない | `error: 例外の型名: 理由`（コマンドラインの誤りは使い方と `xml2llvmir.py: error: 理由`） | 2 |
 
-終了コード 1 になるのは、XML の読み込みと `convert` の間に `etree.XMLSyntaxError`、`ReverseError`、`IndexError`、`AttributeError`、`TypeError` のいずれかが送出された場合である。`XMLSyntaxError` は lxml が整形式でない XML に送出する。`ReverseError` は、知らない要素や必要な子要素の欠けを見つけたときに各関数が送出する例外である（4.1 節）。残りの 3 つは、想定しない形の XML で `None` の要素を読んだり、子要素の無い要素の先頭を読んだりしたときに Python が送出するもので、`main` がまとめて受け止める。たとえば `<args>` の無い `<define>` は `error: 'NoneType' object is not iterable`、閉じていない `<LLVM-IRML><header/>` は `error: Premature end of data in tag LLVM-IRML …` となり、どちらも終了コード 2 になる（実行して確認した）。この場合は出力先に何も書かない。`convert` が文字列をすべて作り終えてから書き出すためである。
+終了コード 1 になるのは、XML の読み込みと `convert` の間に `etree.XMLSyntaxError`、`ReverseError`、`IndexError`、`AttributeError`、`TypeError` のいずれかが送出された場合である。`XMLSyntaxError` は lxml が整形式でない XML に送出する。`ReverseError` は、知らない要素や必要な子要素の欠けを見つけたときに各関数が送出する例外である（4.1 節）。残りの 3 つは、想定しない形の XML で `None` の要素を読んだり、子要素の無い要素の先頭を読んだりしたときに Python が送出するもので、`main` がまとめて受け止める。たとえば `<args>` の無い `<define>` は `error: 'NoneType' object is not iterable`、閉じていない `<LLVM-IRML><header/>` は `error: Premature end of data in tag LLVM-IRML …` となり、どちらも終了コード 1 になる（実行して確認した）。この場合は出力先に何も書かない。`convert` が文字列をすべて作り終えてから書き出すためである。
 
-終了コード 2 になるのは、上の 5 つ以外の `Exception` が、XML の読み込みから出力の書き出しまでの間に送出された場合である。存在しない入力ファイルは `error: OSError: Error reading file 'nofile.xml': …`、書けない出力先は `error: FileNotFoundError: [Errno 2] No such file or directory: '…'` となる（実行して確認した）。コマンドラインの誤りも 3 になる（1.2 節）。出力の書き出しで失敗した場合は、`<unparsed>` があっても警告は書かずに 3 を返す。
+終了コード 2 になるのは、上の 5 つ以外の `Exception` が、XML の読み込みから出力の書き出しまでの間に送出された場合である。存在しない入力ファイルは `error: OSError: Error reading file 'nofile.xml': …`、書けない出力先は `error: FileNotFoundError: [Errno 2] No such file or directory: '…'` となる（実行して確認した）。コマンドラインの誤りも 2 になる（1.2 節）。出力の書き出しで失敗した場合は、`<unparsed>` があっても警告は書かずに 2 を返す。
 
 ### 1.4 復元するものとしないもの
 
@@ -322,7 +322,7 @@ entry:
 
 ### 3.2 定数の表
 
-モジュールの先頭に、XML の語彙を表す定数がある。コメントには「mirrors llvmir2xml.py」とあり、`llvmir2xml.py` の語彙に合わせたものである。
+モジュールの先頭に、IR のキーワードと、それに対応する XML の要素名を表す定数がある。コメントには「mirrors llvmir2xml.py」とあり、`llvmir2xml.py` のキーワードの定数に合わせたものである。
 
 | 名前 | 中身 | 使う関数 | 用途 |
 |---|---|---|---|
@@ -350,7 +350,7 @@ entry:
 
 ### 3.3 コメントの退避領域
 
-`_CTEXT` はモジュールのグローバル変数で、文字列のリストである。`_comments_to_placeholders` が `convert` の始めに空にしてから、`<comment>` の文字列を文書の順に入れる。置き換えのコメントノードの内容は、このリストの添字を 10 進で書いたものである。`ctext` がこれを `int` に直して文字列を引く。
+`_CTEXT` はモジュールのグローバル変数で、文字列のリストである。`_comments_to_placeholders` が `convert` の始めに空にしてから、`<comment>` の文字列を XML での順に入れる。置き換えのコメントノードの内容は、このリストの添字を 10 進で書いたものである。`ctext` がこれを `int` に直して文字列を引く。
 
 ---
 
@@ -1066,7 +1066,7 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
 
 - **役割**：`<named_metadata>`（仕様書 13.1 節）と `<metadata_def>`（仕様書 13.2 節）から行を作る
 - **処理**：
-    - `<named_metadata>`：`<nodes>` があれば `名前 = !{` 各 `<node>` を `, ` でつないで `}`。無ければ `名前 = ` に `<value>` のテキストを続ける。`<value>` は仕様書に無い形だが、`llvmir2xml.py` は右辺が `!{…}` の形でない場合にこれを出力する（`llvmir2xml.py` のコードで確認した）
+    - `<named_metadata>`：`名前 = !{` 各 `<node>` を `, ` でつないで `}`。`<nodes>` が無ければ `ReverseError("<named_metadata> 名前 without <nodes>")`（名前付きメタデータの値は必ず `!{...}`。仕様書 13.1 節）
     - `<metadata_def>`：`<name>` 以外の最初の子で右辺を作る。`<mdtuple>` なら `!{` 各 `<elem>` を `mdtuple_elem` で読んで `, ` でつないで `}`、`<value>` ならテキスト、それ以外は `md_specialized`。`storage` 属性があれば（`distinct`）右辺の前に付ける。右辺の子が無ければ `ReverseError("empty metadata definition …")`
 - **呼び出し元**：`convert`
 - **呼び出し先**：`md_specialized`、`mdtuple_elem`、`ReverseError`
@@ -1104,7 +1104,7 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
 - **役割**：木の中のすべての `<comment>` 要素を置き換えのコメントノードにする（3.3 節）
 - **処理**：
     1. `_CTEXT` を空にする
-    2. 入力にある XML のコメントノード（`root.iter(etree.Comment)`）をすべて取り除く。親を持たないもの（ルートの外のもの）は飛ばす。取り除くノードの `tail`（後ろのテキスト）は、前の兄弟の `tail` か、前の兄弟が無ければ親の `text` に付け足し、文書のテキストを失わないようにする
+    2. 入力にある XML のコメントノード（`root.iter(etree.Comment)`）をすべて取り除く。親を持たないもの（ルートの外のもの）は飛ばす。取り除くノードの `tail`（後ろのテキスト）は、前の兄弟の `tail` か、前の兄弟が無ければ親の `text` に付け足し、XML のテキストを失わないようにする
     3. `root.iter("comment")` の一覧を先に作ってから順に処理する。各 `<comment>` の文字列（`line` 属性があれば ` 属性値 ;` を前に付けたもの）を `_CTEXT` に加え、その添字を内容とする `etree.Comment` を作り、元の要素の `tail`（後ろのテキスト）を写してから、親の中で元の要素と入れ替える
 - **呼び出し元**：`convert`
 - **呼び出し先**：なし

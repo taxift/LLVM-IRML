@@ -1,0 +1,36 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <comment> Old spellings of memory attributes inside an attribute group.  The LLVM</comment>
+  <comment> 18.1 parser accepts them and upgrades them to memory(...), but the 18.1</comment>
+  <comment> printer never writes them, so they are not elements: every such word is</comment>
+  <comment> reported as &lt;unparsed&gt; (section 14.6), the known function attributes</comment>
+  <comment> around them are converted as usual.</comment>
+  <define>
+    <type>void</type>
+    <func_name>@f</func_name>
+    <args/>
+    <attrs>
+      <attribute>#0</attribute>
+    </attrs>
+    <metadata/>
+    <block>
+      <label/>
+      <body>
+        <ret>
+          <type>void</type>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+  <attribute_groups>
+    <attribute_group>
+      <id>#0</id>
+      <nounwind/>
+      <willreturn/>
+      <unparsed>readnone readonly writeonly argmemonly inaccessiblememonly inaccessiblemem_or_argmemonly</unparsed>
+    </attribute_group>
+  </attribute_groups>
+</LLVM-IRML>
