@@ -11,7 +11,7 @@ For each .ll file (every *.ll under --test-dir, or the paths in --list):
    answer recorded in FILE (tests/expected/llvm_test.json.gz, entry KEY:
    "norm" or "orig") is used instead of running llvm-as, for the files
    it lists; llvm-as 18.1.3 is fixed, so the answer does not change.
-2. llvmir2xml.py: the exit code (0, 1, 2, 3; section 14.5 of the spec).
+2. llvmir2xml.py: the exit code (0, 1, 2, 3; IMPL-llvmir2xml.md 1.3).
 3. For valid IR that converted (exit code 0): xml2llvmir.py, then both
    the original and the restored .ll go through llvm-as | llvm-dis and are
    compared ("same", "differ", "back-invalid", "rev-error").  Both are

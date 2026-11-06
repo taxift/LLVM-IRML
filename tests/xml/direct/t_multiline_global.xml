@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <globals>
-    <comment> Module-level statements continued on the next line (14.6): a global</comment>
+    <comment> Module-level statements continued on the next line (section 18.6): a global</comment>
     <comment> that stops before its type or initializer, a `declare` without its `@`</comment>
     <comment> name, a statement ending with `,`, an open bracket, or a name alone</comment>
     <comment> continues on the next line.</comment>

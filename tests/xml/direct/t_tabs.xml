@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <LLVM-IRML>
   <header/>
-  <comment> Tabs between tokens (14.6 節): the same XML as with spaces.</comment>
+  <comment> Tabs between tokens (section 18.6): the same XML as with spaces.</comment>
   <define>
     <type>i32</type>
     <func_name>@f</func_name>

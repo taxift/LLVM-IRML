@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <comment> Tokens written without the space the IR printer puts between them</comment>
-  <comment> (14.6 節).</comment>
+  <comment> (section 18.6).</comment>
   <define>
     <type>
       <vector>

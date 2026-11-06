@@ -3,7 +3,7 @@
 - 対象実装: `xml2llvmir.py`
 - 入力: LLVM-IRML（`llvmir2xml.py` の出力）
 - 出力: LLVM 18.1 のテキスト形式 IR（`.ll`）
-- 関係する仕様: `LLVM-IRML-spec.md`（版 18.1_irml2）
+- 関係する仕様: `LLVM-IRML-spec.md`（版 18.1_irml3）
 
 本書は逆変換器 `xml2llvmir.py` の処理の流れと、各関数の役割と処理内容を記す。記述はすべてコードを読んで確かめたものである。「実行して確認した」と書いた箇所は、小さな `.ll` を `llvmir2xml.py` で XML にし、それを `xml2llvmir.py` に通して確かめたものである。本書で「仕様書 N 節」と書くのは `LLVM-IRML-spec.md` の節である。
 
@@ -54,24 +54,26 @@
 
 `xml2llvmir.py` は、LLVM-IRML を、LLVM 18.1 のテキスト形式 IR（`.ll`）に戻す逆変換器である。
 
-LLVM-IRML の仕様は IR から XML への一方向の変換だけを定め、XML から `.ll` への逆変換は定義しない（仕様書 19 章の 3 項）。README も、逆変換は仕様の対象外で、往復テストのための道具であるとしている（README 4 章、5.2 節）。往復テスト `tests/roundtrip.py` は、元の `.ll` と、`llvmir2xml.py` と `xml2llvmir.py` を通して戻した `.ll` を、それぞれ `llvm-as` と `llvm-dis` に通してから比べる。したがって逆変換が目指すのは、元の IR と**意味が同じ** IR を出すことであり、元のテキストと文字単位で同じにすることではない。モジュールの docstring にも、出力は意味の上で元の IR と等しいことを目指し、テキストとしては等しくないと書かれている。docstring はあわせて、空白をそろえること、トップレベルの項目を XML の順に出すこと、IR のコメント（`<comment>`）を要素の位置に書き戻し、`; Function Attrs:` の行と空行は書き戻さないことを記している。
+LLVM-IRML の仕様は変換が可逆であることを定める（仕様書 1.1 節、2.6 節）。可逆とは、XML から戻した IR と元の IR を、それぞれ `llvm-as` と `llvm-dis` に通した結果が一致することであり、`xml2llvmir.py` はその逆変換を行い、往復テストで可逆性を確かめるための道具である（README 4 章、5.2 節）。往復テスト `tests/roundtrip.py` は、元の `.ll` と、`llvmir2xml.py` と `xml2llvmir.py` を通して戻した `.ll` を、それぞれ `llvm-as` と `llvm-dis` に通してから比べる。したがって逆変換が目指すのは、元の IR と**意味が同じ** IR を出すことであり、元のテキストと文字単位で同じにすることではない。
 
-実装は 1 つのファイルで、外部のライブラリは lxml（`from lxml import etree`）だけを使う。トップレベルの定義は関数 55 個とクラス 1 個（`ReverseError`）である。入れ子の関数は無い。
+実装は 1 つのファイルで、外部のライブラリは lxml（`from lxml import etree`）だけを使う。トップレベルの定義は関数 56 個とクラス 1 個（`ReverseError`）である。入れ子の関数は無い。
 
 ### 1.2 使い方
 
 ```
+$ python3 xml2llvmir.py input.xml                 # input.ll に書く
 $ python3 xml2llvmir.py input.xml -o output.ll
+$ python3 llvmir2xml.py a.ll -o - | python3 xml2llvmir.py -   # パイプ：標準入力から読み、標準出力に書く
 ```
 
 | 引数 | 意味 |
 |---|---|
-| `input` | 入力の XML のパス |
-| `-o`、`--output` | 出力先のパス。省略すると標準出力に書く |
+| `input` | 入力の XML のパス。`-` なら標準入力から読む |
+| `-o`、`--output` | 出力先のパス。省略すると、入力のパスの拡張子を `.ll` に置き換えたパス（`a/b.xml` → `a/b.ll`）に書く。`-` を指定するか、入力が標準入力（`-`）で省略したときは標準出力に書く。省略時のパスが入力そのものになる場合は終了コード 2 のエラー（`output_path`） |
 
 `main` は `argparse.ArgumentParser` でこの 2 つと `-h`（`--help`）だけを受け付ける。引数が足りない場合や知らないオプションがある場合は、`argparse` が使い方と `xml2llvmir.py: error: 理由` を標準エラーに書いて終了コード 2 で終わる（`argparse` の既定の 2 で、`EXIT_OTHER_ERROR` と同じ値。1.3 節）。`-h` は使い方を書いて 0 で終わる。いずれも実行して確認した。
 
-`llvmir2xml.py` と異なり、`-` による標準入力の指定は無い。`-` を与えると lxml が `-` という名前のファイルを開こうとして `OSError` になり、終了コード 2 になる（実行して確認した）。出力ファイルは UTF-8 で書く。
+入力に `-` を与えると標準入力から読む（`etree.parse(sys.stdin.buffer)`）。`llvmir2xml.py -o - | xml2llvmir.py -` のようにパイプでつなげる。出力ファイルは UTF-8 で書く。
 
 ### 1.3 終了コードとエラー
 
@@ -90,9 +92,9 @@ $ python3 xml2llvmir.py input.xml -o output.ll
 
 ### 1.4 復元するものとしないもの
 
-仕様書 3 章の文書構造のうち、ルート直下に現れるすべての要素（`<header>`、`<module_asms>`、`<comdats>`、`<ident_struct>`、`<ident_packed_struct>`、`<define>`、`<globals>`、`<declarations>`、`<attribute_groups>`、`<metadata_defs>`、`<uselistorders>`、`<unparsed>`、`<summary>`）を IR の行に戻す。`<comment>`（仕様書 3.1 節）も IR のコメントとして書き戻す。モジュールレベルの `<unparsed>`（仕様書 14.1 節）と `<summary>`（仕様書 13.5 節）の `<line>` は、元の行がそのまま入っているので、そのまま書き出す。
+仕様書 3 章の XML の構造のうち、ルート直下に現れるすべての要素（`<header>`、`<module_asms>`、`<comdats>`、`<ident_struct>`、`<ident_packed_struct>`、`<define>`、`<globals>`、`<declarations>`、`<attribute_groups>`、`<metadata_defs>`、`<uselistorders>`、`<unparsed>`、`<summary>`）を IR の行に戻す。`<comment>`（仕様書 3.1 節）も IR のコメントとして書き戻す。モジュールレベルの `<unparsed>`（仕様書 18.1 節）と `<summary>`（仕様書 17 章）の `<line>` は、元の行がそのまま入っているので、そのまま書き出す。
 
-戻せないのは、**要素レベルの `<unparsed>`**（仕様書 14.2 節）である。要素レベルの `<unparsed>` には、変換器が要素にできなかった入力の断片が入っているが、断片が元の行のどこにあったかは XML に残らない。そこで逆変換器はこれを読み飛ばし、数だけを数えて警告し、終了コード 3 を返す（`main` の警告文は「could not be restored」）。
+戻せないのは、**要素レベルの `<unparsed>`**（仕様書 18.2 節）である。要素レベルの `<unparsed>` には、変換器が要素にできなかった入力の断片が入っているが、断片が元の行のどこにあったかは XML に残らない。そこで逆変換器はこれを読み飛ばし、数だけを数えて警告し、終了コード 3 を返す（`main` の警告文は「could not be restored」）。
 
 ```xml
 <!-- 入力の XML（%3 = call i32 @f(i32 %2) nounwind から変換したもの） -->
@@ -197,16 +199,16 @@ param_attr ── structured_attr
 |---|---|---|---|
 | コメントの置き換え | `;コメント` | `cmt` | 3.1 節 |
 | `<header>` | `; ModuleID = '…'`、`source_filename = "…"`、`target … = "…"` | `convert` | 4 章 |
-| `<module_asms>` の `<module_asm>` | `module asm "…"` | `convert` | 13.3 節 |
-| `<comdats>` の `<comdat>` | `$名前 = comdat 種別` | `convert` | 13.4 節 |
+| `<module_asms>` の `<module_asm>` | `module asm "…"` | `convert` | 15 章 |
+| `<comdats>` の `<comdat>` | `$名前 = comdat 種別` | `convert` | 16 章 |
 | `<ident_struct>`、`<ident_packed_struct>` | `%名前 = type { … }`、`<{ … }>`、`opaque` | `convert`（メンバーは `core_type`） | 5 章 |
 | `<define>` | `define … {`、ブロック、`}` | `signature`、`block_lines`、`uselistorder` | 6 章、8 章 |
 | `<globals>` の `<global>` | `@名前 = …` | `global_line` | 11 章 |
 | `<declarations>` の `<declare>` | `declare …` | `signature` | 12 章 |
 | `<attribute_groups>` の `<attribute_group>` | `attributes #N = { … }` | `attribute_group` | 13 章 |
-| `<metadata_defs>` の子 | `!N = …`、`!名前 = !{…}` | `metadata_line` | 13.1 節、13.2 節 |
+| `<metadata_defs>` の子 | `!N = …`、`!名前 = !{…}` | `metadata_line` | 14.1 節、14.2 節 |
 | `<uselistorders>` の子 | `uselistorder …`、`uselistorder_bb …` | `uselistorder` | 6.5 節 |
-| `<unparsed>`、`<summary>` の `<line>` | `<line>` の内容そのまま | `convert` | 14.1 節、13.5 節 |
+| `<unparsed>`、`<summary>` の `<line>` | `<line>` の内容そのまま | `convert` | 18.1 節、17 章 |
 | それ以外 | なし。`ReverseError` を送出する | | |
 
 ### 2.4 コメントの書き戻し
@@ -340,11 +342,11 @@ entry:
 | `TRAIL_MODIFIERS` | `section` `partition` `comdat` `align` `gc` `prefix` `prologue` `personality` | `signature` | 関数の `#N` の後に書く修飾 |
 | `SPACE_VALUED_PARAM_ATTRS` | `align` | `param_attr` | `名前 N` の形で書く引数属性。それ以外の値を持つ属性は `名前(N)` |
 | `EQ_VALUED_GROUP_ATTRS` | `align` `alignstack` | `attribute_group` | 属性グループの中で `名前=N` の形で書く属性 |
-| `POSITIONAL_MD_NODES` | `DIExpression` `DIArgList` | `md_specialized` | `<value>` を位置引数として書く特殊ノード（仕様書 13.2 節） |
+| `POSITIONAL_MD_NODES` | `DIExpression` `DIArgList` | `md_specialized` | `<value>` を位置引数として書く特殊ノード（仕様書 14.2 節） |
 | `TYPE_ATTRS` | `byval` `byref` `elementtype` `inalloca` `preallocated` `sret` | `structured_attr` | 型を 1 つ取る属性（仕様書 6.4 節） |
 | `EXIT_OK` `EXIT_INPUT_ERROR` `EXIT_OTHER_ERROR` `EXIT_UNRESTORED` | 0、1、2、3 | `main` | 終了コード（1.3 節） |
 
-`TYPE_ATTRS` だけは、属性の関数群の前（`typed_value` の後）に定義されている。終了コードの 4 つの定数は、`convert` の後、`main` の前に 1 行で定義されている。その前のコメントは、終了コードの意味を `llvmir2xml.py` と同じとし、仕様書 14.5 節を挙げている。
+`TYPE_ATTRS` だけは、属性の関数群の前（`typed_value` の後）に定義されている。終了コードの 4 つの定数は、`convert` の後、`main` の前に 1 行で定義されている。その前のコメントは、終了コードの意味と、番号付けが `llvmir2xml.py` と同じであること（本書 1.3 節）を記している。
 
 `TRAIL_MODIFIERS` は名前の上ではタプルで順序を持つが、`signature` は所属の判定にしか使わない。出力の順序は XML の順序であり、この順に並べ替えはしない（5.2 節）。
 
@@ -1050,23 +1052,23 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
 
 #### `md_specialized(node) -> str`
 
-- **役割**：特殊ノードの要素（`<DISubprogram>`、`<DIExpression>` など、仕様書 13.2 節）を `!名前(…)` にする
-- **処理**：要素名が `POSITIONAL_MD_NODES`（`DIExpression`、`DIArgList`）なら、`<value>` の子をテキストのまま位置引数とする。それ以外の子と、他のノードの子はすべて `キー: テキスト` とする。仕様書 13.2 節のとおり、`DIEnumerator` の `<value>` は `value: 0` のようにキー付きで書かれる
+- **役割**：特殊ノードの要素（`<DISubprogram>`、`<DIExpression>` など、仕様書 14.2 節）を `!名前(…)` にする
+- **処理**：要素名が `POSITIONAL_MD_NODES`（`DIExpression`、`DIArgList`）なら、`<value>` の子をテキストのまま位置引数とする。それ以外の子と、他のノードの子はすべて `キー: テキスト` とする。仕様書 14.2 節のとおり、`DIEnumerator` の `<value>` は `value: 0` のようにキー付きで書かれる
 - **呼び出し元**：`mdtuple_elem`、`metadata_line`、`metadata_operand`
 - **呼び出し先**：なし
 
 #### `mdtuple_elem(node) -> str`
 
-- **役割**：`<mdtuple>` の `<elem>`（仕様書 13.2 節）を文字列にする
+- **役割**：`<mdtuple>` の `<elem>`（仕様書 14.2 節）を文字列にする
 - **処理**：子要素が無ければテキスト（`!N`、`!"…"`、`null`）。最初の子が `<type>` なら `typed_value`（`i32 7`）。`<DIExpression>` なら `md_specialized`。それ以外は `ReverseError("unknown <elem> content …")`
 - **呼び出し元**：`metadata_line`
 - **呼び出し先**：`md_specialized`、`typed_value`、`ReverseError`
 
 #### `metadata_line(node) -> str`
 
-- **役割**：`<named_metadata>`（仕様書 13.1 節）と `<metadata_def>`（仕様書 13.2 節）から行を作る
+- **役割**：`<named_metadata>`（仕様書 14.1 節）と `<metadata_def>`（仕様書 14.2 節）から行を作る
 - **処理**：
-    - `<named_metadata>`：`名前 = !{` 各 `<node>` を `, ` でつないで `}`。`<nodes>` が無ければ `ReverseError("<named_metadata> 名前 without <nodes>")`（名前付きメタデータの値は必ず `!{...}`。仕様書 13.1 節）
+    - `<named_metadata>`：`名前 = !{` 各 `<node>` を `, ` でつないで `}`。`<nodes>` が無ければ `ReverseError("<named_metadata> 名前 without <nodes>")`（名前付きメタデータの値は必ず `!{...}`。仕様書 14.1 節）
     - `<metadata_def>`：`<name>` 以外の最初の子で右辺を作る。`<mdtuple>` なら `!{` 各 `<elem>` を `mdtuple_elem` で読んで `, ` でつないで `}`、`<value>` ならテキスト、それ以外は `md_specialized`。`storage` 属性があれば（`distinct`）右辺の前に付ける。右辺の子が無ければ `ReverseError("empty metadata definition …")`
 - **呼び出し元**：`convert`
 - **呼び出し先**：`md_specialized`、`mdtuple_elem`、`ReverseError`
@@ -1159,12 +1161,12 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
 - **処理**：2.1 節の段階で処理する。ルートの子ごとの処理は次のとおりである（2.3 節の表を参照）。
     - **置き換え**：`cmt` でコメントだけの行にする
     - **`<header>`**（仕様書 4 章）：`ModuleID` 属性があれば `; ModuleID = '値'` の行を書く。`source_filename` 属性があれば `source_filename = "値"` を、続けて `target_` で始まる属性を属性の順に `target 名前 = "値"` として作る。`trail_comments` で得た `<header>` の中のコメントを、` 属性名 ;` の前置きで行ごとに分け、`before_header` とともに `emit` で該当する行の後ろと前に付ける。どの行にも当たらなかったコメントは、header の行の後にコメントだけの行として書く。最後に空行を書く
-    - **`<module_asms>`**（仕様書 13.3 節）：`<module_asm>` ごとに `module asm "テキスト"` を、`trail_comments` を付けて書く
-    - **`<comdats>`**（仕様書 13.4 節）：`<comdat>` ごとに `名前 = comdat 種別` を書く
+    - **`<module_asms>`**（仕様書 15 章）：`<module_asm>` ごとに `module asm "テキスト"` を、`trail_comments` を付けて書く
+    - **`<comdats>`**（仕様書 16 章）：`<comdat>` ごとに `名前 = comdat 種別` を書く
     - **`<ident_struct>`、`<ident_packed_struct>`**（仕様書 5 章）：`<opaque>` があれば `名前 = type opaque`、無ければ `<members>` の子を `core_type` で読み、`{ … }` か `<{ … }>`（メンバーが無ければ `{}` か `<{}>`）で `名前 = type 本体` を書く
     - **`<define>`**（仕様書 6.2 節）：空行を書き、`define ` と `signature(node, True)` と ` {` の行を、`<metadata>` の直後のコメントを末尾に付けて書く。続けて子を順に見る。`<metadata>` より前のコメントは書かずに捨てる。`<metadata>` より後のコメントは、ヘッダの行に付けた数だけ飛ばし、`<Function_Attrs>` の後のもの（`close_cmts_nodes` で判定）も飛ばし、残りを字下げ付きのコメントだけの行にする。`<block>` は `block_lines` の行を加え、`<uselistorders>` は子ごとに `uselistorder` の行を字下げ付きで書く。最後に `}` の行を `<Function_Attrs>` の後のコメントを付けて書き、空行を書く。`<Function_Attrs>` の `description` 属性は読まない
     - **`<globals>`、`<declarations>`、`<attribute_groups>`、`<metadata_defs>`、`<uselistorders>`**：子ごとにそれぞれ `global_line`、`declare ` と `signature(d, False)`、`attribute_group`、`metadata_line`、`uselistorder` で行を作り、`trail_comments` を付けて書く
-    - **`<unparsed>`、`<summary>`**（仕様書 14.1 節、13.5 節）：`<line>` のテキストを、前後の空白も除かずにそのまま 1 行として書く
+    - **`<unparsed>`、`<summary>`**（仕様書 18.1 節、17 章）：`<line>` のテキストを、前後の空白も除かずにそのまま 1 行として書く
     - **それ以外**：`ReverseError("unknown top-level element …")`
     
     最後に `root.iter("unparsed")` のうち親がルートでないものを数える。
@@ -1204,13 +1206,19 @@ xml2llvmir.py: error: the following arguments are required: input
 
 （終了コードは `argparse` の既定の 2。実行して確認した。）
 
+#### `output_path(input_path, output, ext)`
+
+- **役割**：書き出し先のパスを決める（1.2 節）。`llvmir2xml.py` の同名の関数と同じ規則
+- **処理**：`-o -` か、`-o` 無しで入力が `-` なら `None`（標準出力）。`-o` があればそのまま。どちらでもなければ入力の拡張子を `ext`（`.ll`）に置き換えたパス。それが既に存在し入力と同じファイルなら `ValueError`
+- **呼び出し元**：`main`
+
 #### `main(argv=None) -> int`
 
 - **役割**：コマンドラインの入口。終了コードを返す
 - **処理**：
     1. `argparse.ArgumentParser` で `input` と `-o`/`--output` を解析する（1.2 節）。誤りがあれば `argparse` が終了コード 2 で終える
-    2. 外側の `try` の中で、内側の `try` により `etree.parse(args.input)` で XML を読み、ルート要素を `convert` に渡す。内側の `try` は `ReverseError`、`etree.XMLSyntaxError`、`IndexError`、`AttributeError`、`TypeError` を受け止め、`error: 理由` を標準エラーに書いて `EXIT_INPUT_ERROR`（1）を返す
-    3. 出力先があれば UTF-8 で書き、無ければ標準出力に書く
+    2. 外側の `try` の中で、内側の `try` により `etree.parse(...)` で XML を読み（`args.input` が `-` なら `sys.stdin.buffer`、それ以外はパス）、ルート要素を `convert` に渡す。内側の `try` は `ReverseError`、`etree.XMLSyntaxError`、`IndexError`、`AttributeError`、`TypeError` を受け止め、`error: 理由` を標準エラーに書いて `EXIT_INPUT_ERROR`（1）を返す
+    3. `output_path(args.input, args.output, ".ll")` が返すパスに UTF-8 で書く。`None`（`-o -`、または入力が `-` で `-o` 無し）なら標準出力に書く。既定のパスは入力の拡張子を `.ll` に置き換えたもので、それが入力そのものなら `ValueError`（4 の経路で終了コード 2）
     4. 2 と 3 の間に送出されたそれ以外の `Exception`（入力ファイルを開けない `OSError`、出力先を書けない `OSError`、上の 5 つ以外の内部の例外）は外側の `try` が受け止め、`error: 例外の型名: 理由` を標準エラーに書いて `EXIT_OTHER_ERROR`（2）を返す
     5. `<unparsed>` の数が 0 でなければ警告を標準エラーに書いて `EXIT_UNRESTORED`（3）を、0 なら `EXIT_OK`（0）を返す
 - モジュールの最後の `raise SystemExit(main())` が、スクリプトとして実行されたときにこの値を終了コードにする
@@ -1242,11 +1250,11 @@ xml2llvmir.py: error: the following arguments are required: input
 - **header の行の順序**：`source_filename` の行、`target_` で始まる属性の行の順で、`target` の行どうしは XML の属性の順に書く
 - **修飾と後置の項目の順序**：関数の修飾も、グローバル変数の後置の項目も、XML の順に書く。`TRAIL_MODIFIERS` の順や、仕様書 11 章の `printGlobal` の順に並べ替えはしない。`llvmir2xml.py` の出力は IR の順を保つ（仕様書 6.3 節）ので、元の IR が正しい順で書かれていれば、出力も正しい順になる。実際に、`personality` を `align` より前に書いた `.ll` を往復させると、同じ順のまま出力され、`llvm-as` が元と同じ誤りを報告した（実行して確認した）
 - **属性グループの中の `dereferenceable`**：`dereferenceable(N)`、`dereferenceable_or_null(N)` の形で書く。仕様書 13 章は IR出力処理が属性グループの中で `dereferenceable=N` と書くとしている。ただし `llvm-as` 18.1.3 は、属性グループの中の `dereferenceable=8` も（`expected '('`）、`dereferenceable(8)` も（`this attribute does not apply to functions`）誤りとする（実行して確認した）。したがって、`llvm-as` が受け付ける入力から作った XML では、この違いは結果に影響しない
-- **文字列**：エスケープ（`\00` など）は XML に書かれたとおりに書く。仕様書 14.6 節で `llvmir2xml.py` が書き換えた形（引用符の付け外しなど）は、書き換えた後の形で出る
+- **文字列**：エスケープ（`\00` など）は XML に書かれたとおりに書く。仕様書 18.6 節で `llvmir2xml.py` が書き換えた形（引用符の付け外しなど）は、書き換えた後の形で出る
 
 ### 5.3 XML の検査
 
-逆変換器は、入力が LLVM-IRML の規則に合っているかを検査しない。スキーマ（仕様書 18 章）による検査も行わない。規則に合わない XML に対しては、エラーにならずに誤った IR を出すことがある。
+逆変換器は、入力が LLVM-IRML の規則に合っているかを検査しない。スキーマ（仕様書 22 章）による検査も行わない。規則に合わない XML に対しては、エラーにならずに誤った IR を出すことがある。
 
 - `<global>` や `<define>` の中の知らない要素は、修飾や関数属性として書かれる。`<global>` に `<bogus/>` を置くと `@g = bogus global i32` になり、終了コードは 0 だった（実行して確認した）
 - `initializer` は、名前の無い構造体のメンバーの一部にだけ値が無い場合、エラーにせず初期化子を省く（4.3 節）

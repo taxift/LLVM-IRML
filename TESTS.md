@@ -1,6 +1,6 @@
 # テスト（`tests/`）
 
-変換器を、Clang 18.1.3 が実際に出力した `.ll` と、機能ごとのテスト入力で確かめる道具である。必要なものとファイルの置き方は [README.md](README.md) を参照。XML の検査は [SCHEMA.md](SCHEMA.md) を参照。
+変換器と逆変換器を、Clang 18.1.3 が実際に出力した `.ll`、機能ごとのテスト入力、LLVM の `llvm/test` で確かめる道具である。必要なものとファイルの置き方は [README.md](README.md) を参照。XML の検査は [SCHEMA.md](SCHEMA.md) を参照。
 
 ## 目次
 
@@ -59,8 +59,8 @@
 | `tests/gen_tests/src_c++/` | `gen_cxx.py` がコンパイルする C++ のソース（4.4 節） |
 | `tests/ll/clang/` | Clang の出力の `.ll`（1,791 個）。`gen.py` が作る |
 | `tests/ll/cxx/` | C++ のソースから作った `.ll`（114 個）。`gen_cxx.py` が作る |
-| `tests/ll/direct/` | 機能ごとのテスト入力の `.ll`（96 個）。Clang の出力ではなく、1 つのファイルで 1 つの機能を試すように直接書いたもの |
-| `tests/xml/clang/`、`tests/xml/direct/`、`tests/xml/cxx/` | `runconv.py` で変換した XML（1,791 個、89 個、114 個）。`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll`、`t_no_initializer.ll`、`t_named_md_value.ll`、`t_delimiter.ll` はエラーで止まる入力のため、XML は無い |
+| `tests/ll/direct/` | 機能ごとのテスト入力の `.ll`（97 個）。Clang の出力ではなく、1 つのファイルで 1 つの機能を試すように直接書いたもの |
+| `tests/xml/clang/`、`tests/xml/direct/`、`tests/xml/cxx/` | `runconv.py` で変換した XML（1,791 個、89 個、114 個）。`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll`、`t_bad_unwind.ll`、`t_no_initializer.ll`、`t_named_md_value.ll`、`t_delimiter.ll` はエラーで止まる入力のため、XML は無い |
 
 `ll/clang/` には、作業環境で `gen.py` が作った 1,791 個と、それぞれを作ったコマンドの `.cmd` ファイルが入っている。`ll/cxx/` には、`gen_cxx.py` が作った 114 個と、その `.cmd` ファイル、コンパイルのときに Clang が出したベクトル化の報告（`.remarks`）が入っている。
 
@@ -126,13 +126,13 @@ $ python3 tests/gen_tests/gen_cxx.py
 ```
 $ python3 tests/runconv.py clang direct cxx
 clang Counter({0: 1791})
-direct Counter({0: 79, 3: 9, 1: 5, 2: 1})
+direct Counter({0: 79, 3: 10, 1: 7, 2: 1})
 cxx Counter({0: 114})
 ```
 
 引数に渡した `ll/` の下のフォルダ（`clang`、`direct`、`cxx`）の `.ll` を変換し、`tests/xml/` の下の同じ名前のフォルダに書き出す。終了コードが 3（`<unparsed>` あり。XML は出力されない）の `.ll` は、`--allow-unparse` を付けてもう一度変換し、`<unparsed>` を含む XML も書き出す。引数を省略すると `clang` だけを変換する。結果は `tests/conv_results.json` に残す。
 
-表示の数字は終了コードごとの個数である。0 は `<unparsed>` が 1 つも出なかったことを示す。`direct` には、`<unparsed>` を出す入力（終了コード 3：`t_b15.ll`、`t_bad_words.ll`、`t_cconv.ll`、`t_global_inline_attr.ll`、`t_global_strattr.ll`、`t_group_legacy_attrs.ll`、`t_gtrail.ll`、`t_header_bad.ll`、`t_inline_attrs.ll`、`t_unparsed_written.ll`）と、誤った入力として中止する入力（終了コード 1：`t_bad_memory.ll`、`t_named_md_value.ll`、`t_no_initializer.ll`、`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`。仕様書 14.5 節）と、区切り文字の検査（仕様書 3.2 節）の違反で中止する入力（終了コード 2：`t_delimiter.ll`）が含まれる。上の結果が正しい結果である。
+表示の数字は終了コードごとの個数である。0 は `<unparsed>` が 1 つも出なかったことを示す。`direct` には、`<unparsed>` を出す入力（終了コード 3：`t_b15.ll`、`t_bad_words.ll`、`t_cconv.ll`、`t_global_inline_attr.ll`、`t_global_strattr.ll`、`t_group_legacy_attrs.ll`、`t_gtrail.ll`、`t_header_bad.ll`、`t_inline_attrs.ll`、`t_unparsed_written.ll`）と、誤った入力として中止する入力（終了コード 1：`t_bad_memory.ll`、`t_bad_unwind.ll`、`t_named_md_value.ll`、`t_no_initializer.ll`、`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`。仕様書 18.5 節）と、区切り文字の検査（仕様書 3.2 節）の違反で中止する入力（終了コード 2：`t_delimiter.ll`）が含まれる。上の結果が正しい結果である。
 
 ### 3.3 往復テスト（`roundtrip.py`）
 
@@ -140,12 +140,12 @@ cxx Counter({0: 114})
 $ python3 tests/roundtrip.py tests/ll/clang/*.ll
 Counter({'same': 1791})
 $ python3 tests/roundtrip.py tests/ll/direct/*.ll
-Counter({'same': 77, 'orig-invalid': 7, 'fwd-error': 6, 'differ': 4})
+Counter({'same': 77, 'orig-invalid': 7, 'fwd-error': 8, 'differ': 5})
 $ python3 tests/roundtrip.py tests/ll/cxx/*.ll
 Counter({'same': 114})
 ```
 
-`.ll` を XML に変換し（`--allow-unparse` 付き。`<unparsed>` のある入力も戻して比べるため）、`.ll` に戻したうえで、元の `.ll` と戻した `.ll` をそれぞれ `llvm-as` と `llvm-dis` に通して比べる。結果は `tests/rt_results.json` に残す。
+`.ll` を XML に変換し（`--allow-unparse` 付き。`<unparsed>` のある入力も戻して比べるため）、`.ll` に戻したうえで、元の `.ll` と戻した `.ll` をそれぞれ `llvm-as` と `llvm-dis` に通して比べる。これは仕様書 1.1 節が定める可逆性（戻した IR と元の IR を `llvm-as` と `llvm-dis` に通した結果が一致すること）の確認である。結果は `tests/rt_results.json` に残す。
 
 | 結果 | 意味 |
 |---|---|
@@ -155,7 +155,7 @@ Counter({'same': 114})
 | `back-invalid` | 戻した `.ll` が `llvm-as` を通らない |
 | `fwd-error`、`rev-error` | 変換・逆変換がエラーになった |
 
-`ll/direct/` には、`llvm-as` を通らない入力（LLVM 18.1 より後の構文や、報告を試すための意図的に誤った入力）と、エラーで中止する入力（`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll`、`t_no_initializer.ll`、`t_named_md_value.ll`、`t_delimiter.ll`）が含まれる。これらは `orig-invalid` と `fwd-error` になるのが正しい結果である。また、`t_inline_attrs.ll`、`t_global_strattr.ll`、`t_global_inline_attr.ll` は、直接書かれた関数属性（仕様書 6.3 節、10.7 節、11 章）を `<unparsed>` として報告する入力、`t_group_legacy_attrs.ll` は、属性グループの中の古い書き方（`readnone`、`argmemonly` など。仕様書 14.6 節）を `<unparsed>` として報告する入力で、`t_unparsed_written.ll` は `<unparsed>` に書き換え前のテキストが入ることを試す入力（仕様書 14.2 節）である。どれも報告した部分は逆変換で戻らないため、`differ` になるのが正しい結果である。
+`ll/direct/` の入力は、LLVM 18.1 より後の構文のものと、報告を試すための意図的に誤った入力を除き、すべて `llvm-as` 18.1.3 が受け付ける。これらを `llvm-as` と `llvm-dis` に通した出力を変換すると `<unparsed>` は出ない。`ll/direct/` には、`llvm-as` を通らない入力（LLVM 18.1 より後の構文や、報告を試すための意図的に誤った入力）と、エラーで中止する入力（`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll`、`t_bad_unwind.ll`、`t_no_initializer.ll`、`t_named_md_value.ll`、`t_delimiter.ll`）が含まれる。これらは `orig-invalid` と `fwd-error` になるのが正しい結果である。また、`t_inline_attrs.ll`、`t_global_strattr.ll`、`t_global_inline_attr.ll` は、直接書かれた関数属性（仕様書 6.3 節、10.7 節、11 章）を `<unparsed>` として報告する入力、`t_group_legacy_attrs.ll` は、属性グループの中の古い書き方（`readnone`、`argmemonly` など。仕様書 18.6 節）を `<unparsed>` として報告する入力で、`t_unparsed_written.ll` は `<unparsed>` に書き換え前のテキストが入ることを試す入力（仕様書 18.2 節）である。どれも報告した部分は逆変換で戻らないため、`differ` になるのが正しい結果である。
 
 ### 3.4 検査する
 
@@ -164,7 +164,7 @@ $ python3 schema/validate.py schema/LLVM-IRML.xsd tests/xml/*/*.xml
 $ python3 schema/check_sch.py schema/LLVM-IRML.sch tests/xml/*/*.xml
 ```
 
-XML Schema では 1,993 個すべてが妥当になる。Schematron でも 1,993 個すべてに誤りが無い。これが正しい結果である。
+XML Schema では 1,994 個すべてが妥当になる。Schematron でも 1,994 個すべてに誤りが無い。これが正しい結果である。
 
 ## 4. Clang の出力の `.ll` の内訳と再現
 
@@ -198,8 +198,6 @@ XML Schema では 1,993 個すべてが妥当になる。Schematron でも 1,993
 | `.ll` の数 | 1,236 個 | 20 個 |
 
 `gen.py` は使うソースを名前で決めているので、`src_variants/` と `src_features/` に別のファイルを置いても、`ll/clang/` の `.ll` は変わらない。
-
-この 2 つのフォルダは、以前は `src/` と `src2/` という名前だった。名前を変えたときに `ll/clang/` の 1,791 個を作り直し、前の `.ll` との違いが、ソースのパスと、パスの長さや名前から決まる値（パスの文字列の定数の長さ、モジュールのサマリーの GUID、hwasan のタグなど）だけであることを確かめた。前の名前のフォルダと前の `gen.py` で作り直すと、上の 16 個を除いて前の `.ll` とバイト単位で一致する。また、前の `gen.py` は `.ll` の名前にソースのパスとオプションのハッシュを付けていた（`c_basic-fc6cbf1df7.ll` など）が、今は 3 章のとおりソースとオプションの名前にしている。
 
 ### 4.2 必要なソフトウェア
 
@@ -287,13 +285,13 @@ $ ln -s $PWD/libcxx-18.1.3/include/c++/v1 /usr/lib/llvm-18/include/c++/v1
 
 114 個すべてについて、`runconv.py cxx` は終了コード 0（`<unparsed>` 無し）、`roundtrip.py` は `same`、XML Schema（lxml と `xmllint`）と Schematron の検査は誤り無しだった。`neg_tests.py` を 114 個それぞれに実行すると、31 通りの書き換えのすべてが、少なくとも 1 つのファイルで検出された。`spacing.py` は `ins`・`del`・`del2` のいずれでも 114 個すべてが `same` だった（`.ll` は Clang の出力のままで、IR出力処理の形である）。
 
-`roundtrip.py` は `llvm-as` と `llvm-dis` に通してから比べる。逆変換した `.ll` をそのまま元の `.ll` とテキストで比べると一致しない。逆変換は `; Function Attrs:` のコメント、空行、ラベルの行のコメント（`; preds = ...`）の前の位置合わせの空白を出力しない。また、変換器は複数の行に分けて書かれた `invoke` と `landingpad` を 1 つの文につなぎ（仕様書 14.6 節）、逆変換はそれを 1 行に書く。`; Function Attrs:` の内容は、XML の `<Function_Attrs>` の `description` に残る。
+`roundtrip.py` は `llvm-as` と `llvm-dis` に通してから比べる。逆変換した `.ll` をそのまま元の `.ll` とテキストで比べると一致しない。逆変換は `; Function Attrs:` のコメント、空行、ラベルの行のコメント（`; preds = ...`）の前の位置合わせの空白を出力しない。また、変換器は複数の行に分けて書かれた `invoke` と `landingpad` を 1 つの文につなぎ（仕様書 18.6 節）、逆変換はそれを 1 行に書く。`; Function Attrs:` の内容は、XML の `<Function_Attrs>` の `description` に残る。
 
 ## 5. LLVM のテスト（`llvm/test`）による確認
 
 LLVM 18.1.3 のソースの `llvm/test` にある `.ll`（34,847 個）でも確かめる。`llvm/test` はリポジトリに含めていないため、LLVM 18.1.3 のソース（タグ `llvmorg-18.1.3`）を別に用意する。
 
-テストの対象は、IR出力処理が出力する形の `.ll` である（仕様書 1.1 節）。`llvm/test` の `.ll` は人が書いた入力で、IR出力処理が出力しない書き方（直接書いた関数属性、古い書き方など。仕様書 14.6 節）や、わざと誤った IR を含む。そこで、`llvm-as` が受け付ける `.ll` だけを `llvm-as` と `llvm-dis` に通して IR出力処理の形にそろえ、そろえた `.ll` を対象にする。これに加えて、元の `.ll` をそのまま変換器に渡す確認も行う（5.5 節）：すべてが変換できる必要はないが、変換できたものは仕様どおりの XML であり、同じ IR に戻ることを確かめる。各ファイルはまるごと 1 つの入力として変換器に渡す。`; RUN:` の行は変換器にとってはただのコメントである。
+テストの対象は、IR出力処理が出力する形の `.ll` である（仕様書 1.1 節）。`llvm/test` の `.ll` は人が書いた入力で、IR出力処理が出力しない書き方（直接書いた関数属性、古い書き方など。仕様書 18.6 節）や、わざと誤った IR を含む。そこで、`llvm-as` が受け付ける `.ll` だけを `llvm-as` と `llvm-dis` に通して IR出力処理の形にそろえ、そろえた `.ll` を対象にする。これに加えて、元の `.ll` をそのまま変換器に渡す確認も行う（5.5 節）：すべてが変換できる必要はないが、変換できたものは仕様どおりの XML であり、同じ IR に戻ることを確かめる。各ファイルはまるごと 1 つの入力として変換器に渡す。`; RUN:` の行は変換器にとってはただのコメントである。
 
 ### 5.1 IR出力処理の形にそろえた `.ll` を作る（`mknorm.py`）
 
@@ -331,7 +329,7 @@ $ python3 tests/llvmtest/spacing.py list.txt
 $ python3 tests/llvmtest/spacing.py list.txt --tab
 ```
 
-`.ll` から、文字列とコメントの外で字句の間の空白を変えた `.ll`（変形）を作り、元の `.ll` と同じ XML になるかを確かめる（仕様書 14.6 節）。字句の間の空白の違いは、仕様書が扱うと定めた形なので、変形もエラー無く同じ XML にならなければならない。空白の変え方は次のとおりである。
+`.ll` から、文字列とコメントの外で字句の間の空白を変えた `.ll`（変形）を作り、元の `.ll` と同じ XML になるかを確かめる（仕様書 18.6 節）。字句の間の空白の違いは、仕様書が扱うと定めた形なので、変形もエラー無く同じ XML にならなければならない。空白の変え方は次のとおりである。
 
 | `--mode` | 変え方 |
 |---|---|
@@ -340,11 +338,13 @@ $ python3 tests/llvmtest/spacing.py list.txt --tab
 | `del2` | `del` に加えて、語と、その後に続く `% @ ! # "` の間の空白を除く（文字列の前の `c` は除く） |
 | `keep` | 変えない（`--tab` と組み合わせて使う） |
 
-`--tab` を付けると、変え方を適用した後、文字列とコメントの外の空白（字下げを含む）をすべてタブにする（`LLLexer` はタブを空白と同じに読み飛ばす）。`--mode` を省くと、`--tab` が無ければ `ins`・`del`・`del2` の 3 通りを、`--tab` があれば `keep` を加えた 4 通りを試す。文字列は、複数の行にまたがるものも含めて変えない。
+`--tab` を付けると、変え方を適用した後、文字列とコメントの外の空白（字下げを含む）をすべてタブにする（`LLLexer` はタブを空白と同じに読み飛ばす）。`--check-llvm` を付けると、変形と元の `.ll` をそれぞれ `llvm-as` と `llvm-dis`（どちらも標準入力から読ませ、モジュール ID とサマリーの GUID がパスに依存しないようにする）に通した結果を比べ、`llvm-same`・`llvm-diff` として XML の比較とは別に数える。これは LLVM 18.1 が変形を同じ IR として読むことの確認（仕様書 18.6 節の根拠）であり、変換器のテストではないので、`ci_check.py` は付けない。`--mode` を省くと、`--tab` が無ければ `ins`・`del`・`del2` の 3 通りを、`--tab` があれば `keep` を加えた 4 通りを試す。文字列は、複数の行にまたがるものも含めて変えない。
 
 まず元の `.ll` を変換し、終了コード 0 にならないもの（仕様書の範囲外の形や、誤った IR）は、変形を比べない（`orig-err`）。変形を `llvm-as` が受け付けないものも比べない（`skip`）。それ以外の変形は、終了コード 0 で変換でき（でなければ `err`）、XML が元の `.ll` の XML と一致しなければならない（でなければ `diff`）。XML は、コメントと、要素の間の空白を除いて比べる。テキストの中の空白（空白の数やタブ）も比べる。`diff` も `err` も無いのが正しい結果で、どちらかがあれば終了コード 1 を返す。
 
-tests の `.ll` すべて（1,999 個）で、空白の 3 通りとタブの 4 通りを試し、元がエラー無く変換できる 1,984 個は、変形を `llvm-as` が受け付けない `ll/direct/` の 2 個を除いて、すべて `same` になることを確かめた。
+tests の `.ll` すべて（2,002 個）で、空白の 3 通りとタブの 4 通りを試し、元がエラー無く変換できる 1,984 個は、変形を `llvm-as` が受け付けない `ll/direct/` の 2 個を除いて、すべて `same` になることを確かめた。
+
+`--check-llvm` は、5.4 節の 994 個（そろえた `.ll` の 34 個ごとの 1 個）に対して空白の 3 通りとタブの 4 通りで一度実行し、6,958 通りすべてが `llvm-same`（変形と元の `.ll` の `llvm-as | llvm-dis` の結果が一致）だった。
 
 ### 5.4 最後に実行した結果
 
@@ -359,10 +359,10 @@ tests の `.ll` すべて（1,999 個）で、空白の 3 通りとタブの 4 �
 
 ### 5.5 元の `.ll` での確認（`llvm-orig`）
 
-`llvm/test` の `.ll` を、そろえずにそのまま変換器に渡す。人が書いた入力なので、IR出力処理が出力しない書き方（14.6 節）、`llvm-as` に渡す前に `sed` で置き換える目印（`iXLen` など）、わざと誤った IR を含み、すべてが変換できる必要はない。確かめるのは次のことである。
+`llvm/test` の `.ll` を、そろえずにそのまま変換器に渡す。人が書いた入力なので、IR出力処理が出力しない書き方（仕様書 18.6 節）、`llvm-as` に渡す前に `sed` で置き換える目印（`iXLen` など）、わざと誤った IR を含み、すべてが変換できる必要はない。確かめるのは次のことである。
 
-1. 正しい IR（`llvm-as` が受け付ける）が終了コード 0 で変換できたなら、その XML は XML Schema と Schematron に通り（18 章）、逆変換して `llvm-as | llvm-dis` に通した結果が元と同じである（`same`）。正しい IR が終了コード 2（区切り文字の検査の違反、仕様書 3.2 節）になることは無い
-2. 正しくない IR（`llvm-as` が受け付けない）が終了コード 0 になることはある（変換器は IR のすべての誤りを検出しない。仕様書 14.5 節）。その XML は整形式で区切り文字の違反は無いが、XML Schema や Schematron には通らないことがある（スキーマ側が IR の誤りを検出する）。その集合を正しい結果として記録し、変化を検出する
+1. 正しい IR（`llvm-as` が受け付ける）が終了コード 0 で変換できたなら、その XML は XML Schema と Schematron に通り（仕様書 22 章）、逆変換して `llvm-as | llvm-dis` に通した結果が元と同じである（`same`）。正しい IR が終了コード 2（区切り文字の検査の違反、仕様書 3.2 節）になることは無い
+2. 正しくない IR（`llvm-as` が受け付けない）が終了コード 0 になることはある（変換器は IR のすべての誤りを検出しない。仕様書 18.5 節）。その XML は整形式で区切り文字の違反は無いが、XML Schema や Schematron には通らないことがある（スキーマ側が IR の誤りを検出する）。その集合を正しい結果として記録し、変化を検出する
 3. 変換器が Traceback で落ちない
 
 `run_suite.py` を `--test-dir` に元の `llvm/test` を渡して実行し、`check_schema.py` を掛ける。`llvm-as | llvm-dis` を使うのは往復の比較だけで、変換器への入力は加工しない。最後に実行した結果：
@@ -377,9 +377,9 @@ tests の `.ll` すべて（1,999 個）で、空白の 3 通りとタブの 4 �
 | 受け付けない | 3 | — | 188 |
 | 受け付けない | 1 | — | 126 |
 
-終了コード 3 のうち 1,777 個は、属性グループの中の `readnone`・`readonly`・`writeonly`（古い書き方。LLVM 18.1 の IRパーサは `memory(...)` に置き換えて受け付けるが、IR出力処理は出力しない）だけが `<unparsed>` になったものである。仕様書 14.6 節のとおり、これらは `llvm-as` と `llvm-dis` に通してから変換する（そろえた `.ll` では 33,784 個すべてが終了コード 0 で `same`）。
+終了コード 3 のうち 1,777 個は、属性グループの中の `readnone`・`readonly`・`writeonly`（古い書き方。LLVM 18.1 の IRパーサは `memory(...)` に置き換えて受け付けるが、IR出力処理は出力しない）だけが `<unparsed>` になったものである。仕様書 18.6 節のとおり、これらは `llvm-as` と `llvm-dis` に通してから変換する（そろえた `.ll` では 33,784 個すべてが終了コード 0 で `same`）。
 
-終了コード 0 の XML 22,931 個のうち、XML Schema の誤りは 6 個、Schematron の誤りは 34 個（重複なし）で、いずれも正しくない IR のものである（同じグローバル名の重複定義 12、メタデータの二重定義 7、未定義のメタデータ参照 11、`byref`・`byval` などに型が無い 6、未定義の構造体型 4、`distinct` 以外の storage 語 1、型の二重定義 1）。Traceback は 0 個である。
+終了コード 0 の XML 22,931 個のうち、XML Schema の誤りは 6 個、Schematron の誤りは 34 個（重複なし）で、いずれも正しくない IR のものである（同じグローバル名の重複定義 12、メタデータの二重定義 7、未定義のメタデータ参照 11、`byref`・`byval` などに型が無い 6、未定義の構造体型 3、`distinct` 以外の storage 語 1、型の二重定義 1。`Linker/intrinsics-with-unnamed-types.ll` はグローバル名の重複と型の二重定義の両方を持つため、内訳の合計は 41 である）。Traceback は 0 個である。
 
 ## 6. 実行時間の目安
 
@@ -400,10 +400,10 @@ tests の `.ll` すべて（1,999 個）で、空白の 3 通りとタブの 4 �
 | 処理 | 時間 |
 |---|---|
 | `.ll` の生成（`gen.py`。コマンド 2,239 個、うち 1,791 個が成功） | 約 1 分 50 秒 |
-| 1,791 個の変換（`runconv.py clang`） | 約 1 分（6.3 節の仕組みを入れる前は約 3 分 50 秒） |
+| 1,791 個の変換（`runconv.py clang`） | 約 1 分 |
 | C++ の `.ll` の生成（`gen_cxx.py`。114 個） | 約 32 秒 |
-| 1,791 個の往復テスト（`roundtrip.py`） | 約 2 分 20 秒（同、約 6 分 20 秒） |
-| 33,784 個のそろえた `.ll`（`run_suite.py`） | 約 12 分（同、約 1 時間 15 分） |
+| 1,791 個の往復テスト（`roundtrip.py`） | 約 2 分 20 秒 |
+| 33,784 個のそろえた `.ll`（`run_suite.py`） | 約 12 分 |
 
 tests のスクリプト（`gen.py`、`gen_cxx.py`、`runconv.py`、`roundtrip.py`、`llvmtest/` のスクリプト）は、各 `.ll` を独立に処理し、既定で CPU の論理コアの数（Python の `os.cpu_count()`）と同じ数の処理を並行して実行する（`gen_cxx.py`、`conv_times.py`、`rev_times.py`、`llvmtest/` のスクリプトは `--jobs` で変えられる。`conv_times.py` と `rev_times.py` の既定は 1）。上の時間は、`gen.py` と `gen_cxx.py` は論理コアの数（2 つ）、`runconv.py` と `roundtrip.py` は 4 つ、`run_suite.py` は 3 つ（`--jobs 3`）の並行処理で測ったものである。`run_suite.py` の時間は、同じ処理をする作業環境のスクリプトで測ったものである。XML の検査の時間は [SCHEMA.md](SCHEMA.md) 6 章に記す。
 
@@ -411,7 +411,7 @@ tests のスクリプト（`gen.py`、`gen_cxx.py`、`runconv.py`、`roundtrip.p
 
 ```
 $ python3 tests/conv_times.py
-1999 files, total 410.8 s, median 0.165 s, max 3.195 s -> tests/conv-times.csv
+2002 files, total 398.0 s, median 0.160 s, max 3.086 s -> tests/conv-times.csv
 ```
 
 `conv_times.py` は、`ll/clang/`・`ll/cxx/`・`ll/direct/` の `.ll` を 1 つずつ（既定では並行せずに）`llvmir2xml.py --allow-unparse` に通し、1 つにかかった時間（Python の起動を含む）を `tests/conv-times.csv` に書く。列は次のとおり。
@@ -424,45 +424,42 @@ $ python3 tests/conv_times.py
 | `ll_lines`、`ll_bytes` | `.ll` の行数とバイト数 |
 | `seconds` | 変換にかかった秒数（小数第 3 位まで） |
 
-`tests/conv-times.csv` は、上の作業環境で、他の処理を動かさずに測った結果である。1,999 個の合計は 410.8 秒で、中央値 0.165 秒、平均 0.206 秒、90 パーセンタイル 0.303 秒、最大 3.195 秒（`greenlet.greenlet_O2_g.ll`、48,078 行）である。0.5 秒を超えるものは 72 個、1 秒を超えるものは 15 個ある。空に近いファイルでも Python と lxml の起動と変換器の読み込みに約 0.11 秒かかる。5,000 行以上の 88 個では、1 秒あたり 14,900 行前後（中央値。8,600〜21,000 行）を処理する。15,000 行の `.ll` に換算すると 0.7〜1.75 秒（中央値 1.00 秒）である。
+`tests/conv-times.csv` は、上の作業環境で、他の処理を動かさずに測った結果である。2,002 個の合計は 398.0 秒で、中央値 0.160 秒、平均 0.199 秒、90 パーセンタイル 0.290 秒、最大 3.086 秒（`greenlet.greenlet_O2_g.ll`、48,078 行）である。0.5 秒を超えるものは 74 個、1 秒を超えるものは 15 個ある。空に近いファイルでも Python と lxml の起動と変換器の読み込みに約 0.11 秒かかる。5,000 行以上の 88 個では、1 秒あたり 14,800 行前後（中央値。9,200〜23,000 行）を処理する。15,000 行の `.ll` に換算すると 0.65〜1.62 秒（中央値 1.01 秒）である。
 
-コマンドとして測った時間は、同じ変換器・同じファイルでも日によって 1 割以上（作業環境の割り当てによっては 3 割）変わる。変換器の変更の前後を比べるときは、順に 2 回測るのではなく、1 ファイルごとに 2 つの版を交互に実行して最小値を比べる（1 ファイルの比は ±8 % ほどぶれるので、合計とファイルごとの比の中央値で見る）。同じプロセスで交互に測る変換の処理だけの時間は、`parser_O0_g.ll`（14,536 行）で 0.65 秒（上と同じ日）である。変換器の読み込み（モジュールの実行）は 1.5 ms で、起動時に正規表現をコンパイルすることは無い。
+コマンドとして測った時間は、同じ変換器・同じファイルでも日によって 1 割以上（作業環境の割り当てによっては 3 割）変わる。変換器の変更の前後を比べるときは、順に 2 回測るのではなく、1 ファイルごとに 2 つの版を交互に実行して最小値を比べる（1 ファイルの比は ±8 % ほどぶれるので、合計とファイルごとの比の中央値で見る）。同じプロセスで交互に測る変換の処理だけの時間は、`parser_O0_g.ll`（14,536 行）で 0.66 秒（上と同じ日）である。変換器の読み込み（モジュールの実行）は 1.5 ms で、起動時に正規表現をコンパイルすることは無い。
 
 逆変換器の時間は別のファイルに書く。
 
 ```
 $ python3 tests/rev_times.py
-1993 files, total 180.9 s, median 0.078 s, max 1.223 s -> tests/rev-times.csv
+1994 files, total 203.3 s, median 0.081 s, max 1.277 s -> tests/rev-times.csv
 ```
 
 `rev_times.py` は、`xml/clang/`・`xml/cxx/`・`xml/direct/` の XML を 1 つずつ（既定では並行せずに）`xml2llvmir.py` に通し、1 つにかかった時間（Python の起動を含む）を `tests/rev-times.csv` に書く。列は `xml_file`（`tests/` からの相対パス）、`xml_lines`、`xml_bytes`、`ll_lines`（書き出した `.ll` の行数）、`seconds` である。
 
-`tests/rev-times.csv` は、上の作業環境で、他の処理を動かさずに測った結果である。1,993 個の合計は 180.9 秒で、中央値 0.078 秒、平均 0.091 秒、90 パーセンタイル 0.115 秒、最大 1.223 秒（`greenlet.greenlet_O2_g.xml`、637,534 行）である。空に近いファイルでも Python と lxml の起動に約 0.06 秒かかる。`.ll` が 5,000 行以上になる 76 個では、`.ll` の 1 秒あたり 34,000 行前後（中央値。20,600〜47,500 行）を書き出す。
+`tests/rev-times.csv` は、上の作業環境で、他の処理を動かさずに測った結果である。1,994 個の合計は 203.3 秒で、中央値 0.081 秒、平均 0.102 秒、90 パーセンタイル 0.144 秒、最大 1.277 秒（`greenlet.greenlet_O2_g.xml`、637,534 行）である。空に近いファイルでも Python と lxml の起動に約 0.06 秒かかる。`.ll` が 5,000 行以上になる 76 個では、`.ll` の 1 秒あたり 28,900 行前後（中央値。10,700〜42,000 行）を書き出す。
 
 ### 6.2 `ci_check.py` のステップごとの時間
 
 `ci_check.py` はステップごとに秒数を表示する（`PASS conv (333 s)` のように）。上の作業環境での、最後に実行したときの時間を示す。並行処理の数は各スクリプトの既定（論理コアの数の 2 つ）である。
 
-| ステップ | 6.3 節の仕組みを入れる前 | 入れた後 | 現在の変換器（`--keep-norm`） |
-|---|---|---|---|
-| `tools` | 0 秒 | 0 秒 | 0 秒 |
-| `conv`（1,999 個の変換） | 190 秒 | 68 秒 | 59 秒 |
-| `roundtrip`（1,999 個の往復） | 349 秒 | 148 秒 | 134 秒 |
-| `xsd` | 31 秒 | 32 秒 | 32 秒 |
-| `xmllint` | 43 秒 | 45 秒 | 44 秒 |
-| `schematron` | 547 秒 | 287 秒 | 289 秒 |
-| `neg-tests` | 6 秒 | 7 秒 | 6 秒 |
-| `exit-codes` | 2 秒 | 2 秒 | 2 秒 |
-| `spacing`（114 個 × 7 通り） | 189 秒 | 120 秒 | 103 秒 |
-| `llvm-norm`（`mknorm.py` 約 8 分と、33,784 個の変換・往復） | 6,171 秒 | 1,212 秒 | 1,102 秒 |
-| `llvm-schema` | 383 秒 | 356 秒 | 356 秒 |
-| `llvm-spacing`（994 個 × 7 通り） | 846 秒 | 125 秒 | 113 秒 |
-| `llvm-orig`（34,847 個の変換・往復と、22,931 個の XML の検査） | 5,097 秒 | 1,172 秒 | 1,109 秒 |
+| ステップ | 時間 |
+|---|---|
+| `tools` | 0 秒 |
+| `conv`（2,002 個の変換） | 62 秒 |
+| `roundtrip`（2,002 個の往復） | 145 秒 |
+| `xsd` | 30 秒 |
+| `xmllint` | 43 秒 |
+| `schematron` | 290 秒 |
+| `neg-tests` | 7 秒 |
+| `exit-codes` | 2 秒 |
+| `spacing`（114 個 × 7 通り） | 97 秒 |
+| `llvm-norm`（`mknorm.py` 約 8 分と、33,784 個の変換・往復） | 1,093 秒 |
+| `llvm-schema` | 335 秒 |
+| `llvm-spacing`（994 個 × 7 通り） | 112 秒 |
+| `llvm-orig`（34,847 個の変換・往復と、22,931 個の XML の検査） | 1,053 秒 |
 
-`tests/` のファイルでのテスト（`tools` から `spacing` まで）は合計で約 23 分 → 約 12 分、`llvm/test` でのテストは合計で約 3 時間 28 分 → 約 48 分である（同じ変換器・同じ日に、他の処理を動かさずに前後を測った）。
-
-右端の列（現在の変換器）は、6.1 節に書いた作業環境が遅い日の値で、`llvm-*` の 4 ステップは別の検査（13,636 ファイルの変換）を同時に走らせながら測ったものである。この列の値を左の 2 列と直接比べることはできない。
-
+`tests/` のファイルでのテスト（`tools` から `spacing` まで）は合計で約 11 分、`llvm/test` でのテストは合計で約 43 分である。
 
 ### 6.3 テストの時間を短くしている仕組み
 
@@ -470,10 +467,10 @@ $ python3 tests/rev_times.py
 
 1. **変換器を in-process で呼ぶ**（`tests/irml_inproc.py`）：`runconv.py`、`roundtrip.py`、`run_suite.py`、`spacing.py` は、`python3 llvmir2xml.py` を 1 ファイルごとに起動する代わりに、ワーカープロセス（論理コアの数）の初期化時に変換器と逆変換器を 1 回読み込み、各ファイルについてその `main` を引数付きで呼ぶ。終了コードと標準エラーの内容はコマンドと同じものが返る（`irml_inproc.fwd(argv)`、`irml_inproc.rev(argv)`）。Python と lxml の起動（約 0.1 秒）が 1 ファイルあたり 2 回なくなる。結果（終了コード、XML、`.ll`）はコマンドで実行した場合と同じである。
 2. **`llvm-as` が受け付けるかは記録を使う**（`run_suite.py --as-ok`）：`llvm-as` 18.1.3 は固定なので、ファイルごとの可否は変わらない。`ci_check.py` は `tests/expected/llvm_test.json.gz` に記録があるファイルについては `llvm-as` を実行せず記録を使う（記録に無いファイルだけ実行する）。
-3. **元の `.ll` の正規化は従来どおり行う**：往復の比較で元の `.ll` を `llvm-as | llvm-dis` に通す処理は、省けそうに見えて省けない。そろえた `.ll` をそのまま使うと、`llvm-dis` が use list の順で書く `; preds = ...` のコメントが `llvm-as` で読み直すと変わることがあり（33,784 個中 8 個）、`mknorm.py` の出力を使うと、ファイル名を渡した `llvm-as` と標準入力から読んだ `llvm-as` とで、サマリー（`^N`）の局所シンボルの番号付けが変わる（GUID がモジュールのパスを含む。`Assembler/index-value-order.ll`）ためである。どちらも試して差が出たので、元も復元も標準入力から通し直す旧来の方法のままにしている。
+3. **元の `.ll` の正規化は省かない**：往復の比較で元の `.ll` を `llvm-as | llvm-dis` に通す処理は、省けそうに見えて省けない。そろえた `.ll` をそのまま使うと、`llvm-dis` が use list の順で書く `; preds = ...` のコメントが `llvm-as` で読み直すと変わることがあり（33,784 個中 8 個）、`mknorm.py` の出力を使うと、ファイル名を渡した `llvm-as` と標準入力から読んだ `llvm-as` とで、サマリー（`^N`）の局所シンボルの番号付けが変わる（GUID がモジュールのパスを含む。`Assembler/index-value-order.ll`）ためである。どちらも試して差が出たので、元も復元も標準入力から通し直している。
 4. **Schematron の並列化**（`schema/check_sch.py`）：XML を論理コアの数のワーカーで並列に検査する（Schematron の XSLT はワーカーごとに 1 回だけコンパイルする）。結果の表示は順次に検査した場合と同じ順である。
 
-これらにより、`tests/` のファイルでのテストは約 23 分 → 約 12 分、`llvm/test` でのテスト（4 ステップ）は約 3 時間 28 分 → 約 48 分になる（6.2 節）。結果は前後で同じである：llvm-norm 33,784 個と llvm-orig 34,847 個のファイルごとの結果、残した XML のバイト内容、XSD／Schematron の誤りの一覧をすべて突き合わせて一致を確かめた。GitHub Actions では、`mknorm.py` が作るそろえた `.ll` も `actions/cache` に保存して再利用する（7.3 節）。
+これらの仕組みは結果を変えない。仕組みを使わずに実行した場合と比べて、llvm-norm 33,784 個と llvm-orig 34,847 個のファイルごとの結果、残した XML のバイト内容、XSD／Schematron の誤りの一覧をすべて突き合わせて一致を確かめた。GitHub Actions では、`mknorm.py` が作るそろえた `.ll` も `actions/cache` に保存して再利用する（7.3 節）。
 
 ## 7. 正しい結果の一覧と自動テスト（`ci_check.py`）
 
@@ -488,15 +485,15 @@ $ python3 tests/rev_times.py
 | `tools` | `llvm-as --version`、`llvm-dis --version` | － | どちらも LLVM 18.1.3 であり、`xmllint` がある |
 | `conv` | `runconv.py clang direct cxx`（3.2 節） | `ll/clang/` の 1,791 個 | すべて終了コード 0 |
 | 〃 | 〃 | `ll/cxx/` の 114 個 | すべて終了コード 0 |
-| 〃 | 〃 | `ll/direct/` の 96 個 | 終了コード 3（`<unparsed>` の報告）が 10 個：`t_b15`、`t_bad_words`、`t_cconv`、`t_global_inline_attr`、`t_global_strattr`、`t_group_legacy_attrs`、`t_gtrail`、`t_header_bad`、`t_inline_attrs`、`t_unparsed_written`。終了コード 1（誤った入力）が 6 個：`t_bad_memory`、`t_named_md_value`、`t_no_initializer`、`t_nonstruct`、`t_target_bad`、`t_typed_ptr`。終了コード 2（区切り文字の検査の違反）が 1 個：`t_delimiter`。ほかの 79 個は終了コード 0 |
+| 〃 | 〃 | `ll/direct/` の 97 個 | 終了コード 3（`<unparsed>` の報告）が 10 個：`t_b15`、`t_bad_words`、`t_cconv`、`t_global_inline_attr`、`t_global_strattr`、`t_group_legacy_attrs`、`t_gtrail`、`t_header_bad`、`t_inline_attrs`、`t_unparsed_written`。終了コード 1（誤った入力）が 7 個：`t_bad_memory`、`t_bad_unwind`、`t_named_md_value`、`t_no_initializer`、`t_nonstruct`、`t_target_bad`、`t_typed_ptr`。終了コード 2（区切り文字の検査の違反）が 1 個：`t_delimiter`。ほかの 79 個は終了コード 0 |
 | 〃 | 〃 | 変換した XML | `tests/xml/` にある XML とバイト単位で一致し、増えも減りもしない |
 | `roundtrip` | `roundtrip.py`（3.3 節） | `ll/clang/` の 1,791 個、`ll/cxx/` の 114 個 | すべて `same` |
-| 〃 | 〃 | `ll/direct/` の 96 個 | `orig-invalid` が 7 個：`t_b15`、`t_bad_words`、`t_cconv`、`t_dbgrec`、`t_flag`、`t_gtrail`、`t_header_bad`。`fwd-error` が 7 個（終了コード 1 の 6 個と終了コード 2 の 1 個）。`differ` が 5 個：`t_global_inline_attr`、`t_global_strattr`、`t_group_legacy_attrs`、`t_inline_attrs`、`t_unparsed_written`。ほかの 77 個は `same` |
-| `xsd` | `validate.py`（3.4 節） | XML 1,993 個 | すべて妥当（`1993/1993 valid`、終了コード 0） |
-| `xmllint` | `<comment>` を除いた XML を `xmllint --schema` で検査 | XML 1,993 個 | すべて妥当（終了コード 0） |
-| `schematron` | `check_sch.py`（3.4 節） | XML 1,993 個 | 誤り 0 件、終了コード 0。警告は、`<unparsed>` などの報告を試す `ll/direct/` の入力 10 個から出る 23 件（`tests/expected/tests.json` に記録した 21 種類）だけ |
+| 〃 | 〃 | `ll/direct/` の 97 個 | `orig-invalid` が 7 個：`t_b15`、`t_bad_words`、`t_cconv`、`t_dbgrec`、`t_flag`、`t_gtrail`、`t_header_bad`。`fwd-error` が 8 個（終了コード 1 の 7 個と終了コード 2 の 1 個）。`differ` が 5 個：`t_global_inline_attr`、`t_global_strattr`、`t_group_legacy_attrs`、`t_inline_attrs`、`t_unparsed_written`。ほかの 77 個は `same` |
+| `xsd` | `validate.py`（3.4 節） | XML 1,994 個 | すべて妥当（`1994/1994 valid`、終了コード 0） |
+| `xmllint` | `<comment>` を除いた XML を `xmllint --schema` で検査 | XML 1,994 個 | すべて妥当（終了コード 0） |
+| `schematron` | `check_sch.py`（3.4 節） | XML 1,994 個 | 誤り 0 件、終了コード 0。警告は、`<unparsed>` などの報告を試す `ll/direct/` の入力 11 個から出る 24 件（`tests/expected/tests.json` に記録した 22 種類）だけ |
 | `neg-tests` | `neg_tests.py`（[SCHEMA.md](SCHEMA.md) 4 章） | `xml/clang/c_basic_O2_fprofile-generate.xml` | `31/31 mutations detected`（FAIL も SKIP も無い）、終了コード 0 |
-| `exit-codes` | `llvmir2xml.py` と `xml2llvmir.py` を直接実行 | 7.5 節の 15 通りの呼び出し | それぞれが 7.5 節の終了コードで終わる。`llvmir2xml.py` は終了コード 0 のときだけ XML を書く |
+| `exit-codes` | `llvmir2xml.py` と `xml2llvmir.py` を直接実行 | 7.5 節の 15 通りの呼び出しと、`-o` 無しの 2 通り | それぞれが 7.5 節の終了コードで終わる。`llvmir2xml.py` は終了コード 0 のときだけ XML を書く。`-o` 無しでは入力の拡張子を置き換えた名前のファイルに書く |
 | `spacing` | `spacing.py`（5.3 節）を空白と `--tab` で | `ll/cxx/` の 114 個 | 空白の `ins`・`del`・`del2` と、タブの `keep`・`ins`・`del`・`del2` のそれぞれで 114 個すべて `same`（`err`・`diff`・`skip`・`orig-err` は 0）、終了コード 0 |
 
 #### `llvm/test` でのテスト（5 章。`--llvm-test` を付けたときだけ）
@@ -531,7 +528,7 @@ $ python3 tests/ci_check.py --only conv roundtrip
 | `tests` | `python tests/ci_check.py`（`tests/` のファイルでのテスト） |
 | `llvm-test` | LLVM の公式リポジトリのタグ `llvmorg-18.1.3` の `llvm/test` だけを取り出し、`ci_check.py --only tools llvm-norm llvm-schema llvm-spacing llvm-orig --llvm-test ... --keep-norm` を実行する。`mknorm.py` が作るそろえた `.ll`（`norm-ll/`）は `actions/cache`（キー `norm-ll-llvmorg-18.1.3-v1`）に保存し、2 回目以降の実行では作り直さない |
 
-ジョブは `ci_check.py` の終了コードが 0 のときだけ成功になる。`llvm-test` のジョブは時間がかかる（この作業環境では 4 ステップで約 48 分。6.2 節）。GitHub のランナーでの時間は測っていない。
+ジョブは `ci_check.py` の終了コードが 0 のときだけ成功になる。`llvm-test` のジョブは時間がかかる（この作業環境では 4 ステップで約 43 分。6.2 節）。GitHub のランナーでの時間は測っていない。
 
 `.ll` の生成（`gen.py`、`gen_cxx.py`）は、GitHub Actions では実行しない。`gen.py` は 4.2 節のソフトウェアのソースを、`gen_cxx.py` は libc++ のヘッダ（4.4 節）を使い、どちらも作業環境と同じものがランナーにあるとは限らないためである。テストは、リポジトリにある `.ll` で行う。
 
@@ -550,11 +547,11 @@ $ python3 tests/ci_check.py --llvm-test llvm-project-llvmorg-18.1.3/llvm/test --
 
 ### 7.5 終了コードの確認（`exit-codes`）
 
-`ci_check.py` の `exit-codes` ステップは、変換器と逆変換器を次の 15 通りで直接実行し、それぞれが設計どおりの終了コード（[IMPL-llvmir2xml.md](IMPL-llvmir2xml.md) 1.3 節、[IMPL-xml2llvmir.md](IMPL-xml2llvmir.md) 1.3 節）で終わることを確かめる。`conv` ステップはファイルごとの終了コードを比べるが、`ll/` に入力の無い終了コード（引数の誤り、ファイルが無い場合）と、逆変換器の終了コードはそこでは確かめられないため、このステップで補う。あわせて、`llvmir2xml.py` が終了コード 0 のときだけ XML を書くこと（1・2・3 では書かないこと）も確かめる。
+`ci_check.py` の `exit-codes` ステップは、変換器と逆変換器を次の 15 通りで直接実行し、それぞれが設計どおりの終了コード（[IMPL-llvmir2xml.md](IMPL-llvmir2xml.md) 1.3 節、[IMPL-xml2llvmir.md](IMPL-xml2llvmir.md) 1.3 節）で終わることを確かめる。`conv` ステップはファイルごとの終了コードを比べるが、`ll/` に入力の無い終了コード（引数の誤り、ファイルが無い場合）と、逆変換器の終了コードはそこでは確かめられないため、このステップで補う。あわせて、`llvmir2xml.py` が終了コード 0 のときだけ XML を書くこと（1・2・3 では書かないこと）も確かめる。XML を書く場合は `-o -` で標準出力に書かせて確かめる。
 
 | 実行するもの | 入力 | 終了コード | 場合 |
 |---|---|---|---|
-| `llvmir2xml.py` | `ll/direct/t_comments_all.ll` | 0 | 変換できた |
+| `llvmir2xml.py` | `ll/direct/t_comments_all.ll -o -` | 0 | 変換できた |
 | 〃 | `ll/direct/t_typed_ptr.ll` | 1 | 誤った入力（型付きポインタ） |
 | 〃 | `ll/direct/t_no_initializer.ll` | 1 | 誤った入力（初期化子の無いグローバル変数） |
 | 〃 | `ll/direct/t_named_md_value.ll` | 1 | 誤った入力（値が `!{...}` でない名前付きメタデータ） |
@@ -563,12 +560,14 @@ $ python3 tests/ci_check.py --llvm-test llvm-project-llvmorg-18.1.3/llvm/test --
 | 〃 | 無いファイル | 2 | 入力ファイルが無い |
 | 〃 | `--no-such-option ll/direct/t_comments_all.ll` | 2 | 不明なオプション |
 | 〃 | `ll/direct/t_b15.ll` | 3 | `<unparsed>` の報告（XML は書かない） |
-| 〃 | `ll/direct/t_b15.ll --allow-unparse` | 0 | `<unparsed>` を含む XML を書く |
-| `xml2llvmir.py` | `xml/direct/t_comments_all.xml` | 0 | 復元できた |
+| 〃 | `ll/direct/t_b15.ll --allow-unparse -o -` | 0 | `<unparsed>` を含む XML を書く |
+| `xml2llvmir.py` | `xml/direct/t_comments_all.xml -o -` | 0 | 復元できた |
 | 〃 | `ll/direct/t_comments_all.ll` | 1 | XML でない入力 |
 | 〃 | 無いファイル | 2 | 入力ファイルが無い |
 | 〃 | `--no-such-option xml/direct/t_comments_all.xml` | 2 | 不明なオプション |
-| 〃 | `xml/direct/t_b15.xml` | 3 | `<unparsed>` の断片を復元できない |
+| 〃 | `xml/direct/t_b15.xml -o -` | 3 | `<unparsed>` の断片を復元できない |
+
+さらに、`-o` を省略したときの出力先（[IMPL-llvmir2xml.md](IMPL-llvmir2xml.md) 1.2 節、[IMPL-xml2llvmir.md](IMPL-xml2llvmir.md) 1.2 節）を 2 通りで確かめる。作業フォルダに写した `t_comments_all.ll` を `llvmir2xml.py` に、`t_comments_all.xml` を `xml2llvmir.py` に `-o` 無しで渡し、終了コード 0 で、標準出力には何も書かれず、同じフォルダに `t_comments_all.xml`・`t_comments_all.ll` が書かれることを確かめる。
 
 `t_delimiter.ll` は、`llvm/test` の RISC-V のテスト（`CodeGen/RISCV/rvv/` の `iXLen` を使うもの。`iXLen` は `llvm-as` に渡す前に `sed` で `i32` か `i64` に置き換える目印で、型ではない）を元に作った入力である。型として読めない語 `iXLen` が、その後ろの値と一緒に 1 つの `<value>` のテキストに入り、間の空白が区切り文字の検査に掛かる。仕様書 1.1 節の「既存の要素のテキストに入り込む形になった場合」の例であり、`llvm-as` は受け付けない。
 

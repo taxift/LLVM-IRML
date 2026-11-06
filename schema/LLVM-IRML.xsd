@@ -4,7 +4,7 @@
      Order of children is not constrained, except where the
      specification (LLVM-IRML-spec.md) fixes a structure that the schema
      can state without ambiguity.  It describes the document with its
-     <comment> elements (IR comments, 3.1) removed (19); validate.py
+     <comment> elements (IR comments, 3.1) removed (chapter 22); validate.py
      removes them before validating. -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="unqualified">
 
@@ -29,7 +29,7 @@
         <xs:element name="uselistorders" type="UseListOrders"/>
         <xs:element name="unparsed" type="Unparsed"/>
       </xs:choice>
-      <!-- module summary entries (13.5): always the last child -->
+      <!-- module summary entries (chapter 17): always the last child -->
       <xs:element name="summary" type="Summary" minOccurs="0"/>
     </xs:sequence>
   </xs:complexType>
@@ -39,7 +39,7 @@
   </xs:complexType>
 
   <!-- mixed only so that the white space left after removing the
-       <comment> elements (3.1, 19) is allowed; no text is written. -->
+       <comment> elements (3.1, chapter 22) is allowed; no text is written. -->
   <xs:complexType name="Header" mixed="true">
     <xs:sequence/>
     <xs:attribute name="ModuleID" type="xs:string"/>
@@ -357,7 +357,7 @@
     </xs:choice>
   </xs:complexType>
   <xs:complexType name="DINode">
-    <xs:annotation><xs:documentation>A specialized metadata node (13.2): one child per field, named after the field; positional operands as value.</xs:documentation></xs:annotation>
+    <xs:annotation><xs:documentation>A specialized metadata node (14.2): one child per field, named after the field; positional operands as value.</xs:documentation></xs:annotation>
     <xs:sequence><xs:any processContents="skip" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
   </xs:complexType>
   <xs:complexType name="StringAttr"><xs:sequence>
@@ -1046,7 +1046,7 @@
     </xs:choice>
   </xs:complexType>
   <xs:complexType name="MetadataDef">
-    <xs:annotation><xs:documentation>A numbered metadata definition (13.2): a name and one definition element. mdtuple, value and unparsed are validated against their global element declarations; a specialized node (any identifier) is accepted as it is.</xs:documentation></xs:annotation>
+    <xs:annotation><xs:documentation>A numbered metadata definition (14.2): a name and one definition element. mdtuple, value and unparsed are validated against their global element declarations; a specialized node (any identifier) is accepted as it is.</xs:documentation></xs:annotation>
     <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
     <xs:attribute name="storage" type="xs:string"/>
   </xs:complexType>

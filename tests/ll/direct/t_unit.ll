@@ -1,6 +1,6 @@
 define void @f(ptr %p) personality ptr @pers {
   %1 = invoke i32 @k(i32 1) #0 [ "deopt"(i32 3) ]
-          to label %ok unwind label %lp   ; この行にまたがる
+          to label %ok unwind label %lp   ; continued on this line
 ok:
   ret void
 lp:

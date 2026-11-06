@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Check that the spacing between tokens does not change the XML (section 14.6).
+"""Check that the spacing between tokens does not change the XML (section 18.6).
 
 usage: spacing.py FILE_LIST [--mode MODE ...] [--tab] [--jobs N] [--llvm-as PATH]
+                  [--check-llvm [--llvm-dis PATH]]
 
 For each .ll in FILE_LIST (one path per line), a variant is made with the spaces between tokens changed, outside strings and
 comments:
@@ -20,12 +21,20 @@ converted first; if that does not exit with 0 (a form outside
 the spec, or wrong IR), its variants are not compared ("orig-err").
 Otherwise llvmir2xml.py must convert each variant with exit code 0
 to the same XML: the spacing between tokens is a form the spec handles
-(section 14.6).  The two XML documents are compared with their comments and the
+(section 18.6).  The two XML documents are compared with their comments and the
 white space between elements removed; white space inside a text, such as a
 tab in place of a space, is compared.  Each variant is "same", "diff" (the
 XML differs), "err" (the variant gave an exit code other than 0), "skip" or
 "orig-err".  Lists the variants that are "diff" or "err"; exit status 1 if
 there is one.
+
+With --check-llvm, each variant that llvm-as accepts is also passed through
+`llvm-as | llvm-dis` (both read from stdin, so that the module id and the
+summary GUIDs do not depend on the path) and the result is compared with
+that of the file itself: "llvm-same" or "llvm-diff" per variant, listed
+and counted apart from the XML comparison.  This checks that LLVM 18.1
+reads the variant as the same IR (the basis of the spec's rule, 18.6); it
+is not part of the regular tests (ci_check.py does not pass the option).
 """
 import argparse, os, re, subprocess, sys, tempfile
 
@@ -48,32 +57,49 @@ def _init(args, orig):
 
 
 def original(f):
-    """The exit code and the XML of the file itself."""
+    """The exit code and the XML of the file itself (and, with --check-llvm,
+    its `llvm-as | llvm-dis` output)."""
     with tempfile.TemporaryDirectory() as td:
         x = os.path.join(td, "o.xml")
         rc, _ = irml_inproc.fwd([f, "-o", x])
-        return f, rc, (xml_key(x) if rc == 0 else None)
+        norm = normalized(f) if ARGS.check_llvm else None
+        return f, rc, (xml_key(x) if rc == 0 else None), norm
+
+
+def normalized(path):
+    """`llvm-as | llvm-dis` of the file, both reading stdin; None if llvm-as
+    rejects it."""
+    with open(path, "rb") as fh:
+        a = subprocess.run([ARGS.llvm_as, "-", "-o", "-"], stdin=fh, capture_output=True)
+    if a.returncode:
+        return None
+    d = subprocess.run([ARGS.llvm_dis, "-", "-o", "-"], input=a.stdout, capture_output=True)
+    return d.stdout if d.returncode == 0 else None
 
 
 def one(job):
+    """-> (mode, file, XML result, message, LLVM result or None)."""
     f, mode = job
-    rc, key = ORIG[f]
+    rc, key, norm = ORIG[f]
     if rc != 0:
         # The file itself is not converted without a report (a form
         # outside the spec, or wrong IR): the variant is not compared.
-        return mode, f, "orig-err", ""
+        return mode, f, "orig-err", "", None
     with tempfile.TemporaryDirectory() as td:
         v = os.path.join(td, "v.ll")
         with open(v, "w") as fh:
             fh.write(variant(open(f).read(), mode, ARGS.tab))
         if subprocess.run([ARGS.llvm_as, v, "-o", os.devnull],
                           capture_output=True).returncode:
-            return mode, f, "skip", ""
+            return mode, f, "skip", "", None
+        llvm = None
+        if ARGS.check_llvm:
+            llvm = "llvm-same" if normalized(v) == norm else "llvm-diff"
         rc, err = irml_inproc.fwd([v, "-o", os.path.join(td, "v.xml")])
         if rc != 0:
-            return mode, f, "err", err[-300:]
+            return mode, f, "err", err[-300:], llvm
         same = xml_key(os.path.join(td, "v.xml")) == key
-        return mode, f, "same" if same else "diff", ""
+        return mode, f, "same" if same else "diff", "", llvm
 
 # A string, a quoted name, a metadata string: kept as they are.  A string
 # may go on to the next lines (LLLexer.cpp reads a string up to the next
@@ -164,6 +190,10 @@ def main() -> int:
                     help="then replace every space outside strings and comments by a tab")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--llvm-as", default=os.environ.get("IRML_LLVM_AS") or "llvm-as")
+    ap.add_argument("--llvm-dis", default=os.environ.get("IRML_LLVM_DIS") or "llvm-dis")
+    ap.add_argument("--check-llvm", action="store_true",
+                    help="also compare `llvm-as | llvm-dis` of each variant with that "
+                         "of the file itself (a check of LLVM, not of the converter)")
     args = ap.parse_args()
     modes = args.mode or (["keep", "ins", "del", "del2"] if args.tab
                           else ["ins", "del", "del2"])
@@ -172,19 +202,30 @@ def main() -> int:
     # The converter runs in the worker processes (irml_inproc), not as a
     # command for every file.
     with irml_inproc.Pool(args.jobs, initializer=_init, initargs=(args, None)) as pool:
-        orig = {f: (rc, key) for f, rc, key in pool.imap(original, files, chunksize=4)}
+        orig = {f: (rc, key, norm)
+                for f, rc, key, norm in pool.imap(original, files, chunksize=4)}
 
     jobs = [(f, m) for m in modes for f in files]
     counts = {m: {"same": 0, "diff": 0, "err": 0, "skip": 0, "orig-err": 0}
               for m in modes}
+    llvm_counts = {m: {"llvm-same": 0, "llvm-diff": 0} for m in modes}
     bad = []
     with irml_inproc.Pool(args.jobs, initializer=_init, initargs=(args, orig)) as pool:
-        for mode, f, result, err in pool.imap(one, jobs, chunksize=4):
+        for mode, f, result, err, llvm in pool.imap(one, jobs, chunksize=4):
             counts[mode][result] += 1
             if result in ("diff", "err"):
                 bad.append((mode, f, result, err))
+            if llvm is not None:
+                llvm_counts[mode][llvm] += 1
+                if llvm == "llvm-diff":
+                    bad.append((mode, f, llvm, ""))
     for m in modes:
-        print(m, counts[m])
+        # Without --check-llvm the line is "mode {counts}", which ci_check.py
+        # reads; the LLVM counts follow only when they were taken.
+        if args.check_llvm:
+            print(m, counts[m], llvm_counts[m])
+        else:
+            print(m, counts[m])
     for mode, f, result, err in bad:
         print(f"{mode} {result} {f} {err.strip()[:200]}")
     return 1 if bad else 0

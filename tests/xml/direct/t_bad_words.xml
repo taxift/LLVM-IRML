@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <globals>
-    <comment> Wrong input that must not be taken silently (14): a calling convention</comment>
+    <comment> Wrong input that must not be taken silently (chapter 18): a calling convention</comment>
     <comment> on a global, and #N on an instruction other than a call</comment>
     <global>
       <name>@g</name>

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <LLVM-IRML>
   <comment line="target_datalayout"> The callee's address space (after &lt;args&gt;) and a returned</comment>
-  <comment line="target_datalayout"> `ptr addrspace(N)` (after &lt;type&gt;) are distinct (10.7 節).</comment>
+  <comment line="target_datalayout"> `ptr addrspace(N)` (after &lt;type&gt;) are distinct (section 10.7).</comment>
   <header target_datalayout="P1"/>
   <declarations>
     <declare>

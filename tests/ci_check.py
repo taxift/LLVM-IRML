@@ -23,7 +23,8 @@ Steps on the files in tests/ (always run, unless --only is given):
   schematron  check_sch.py: the errors and warnings
   neg-tests   neg_tests.py: every mutation is detected
   exit-codes  llvmir2xml.py and xml2llvmir.py end with each of the exit
-              codes of the spec (section 14.5) in the case that calls for it
+              codes of IMPL-llvmir2xml.md 1.3 and IMPL-xml2llvmir.md 1.3 in
+              the case that calls for it
   spacing     spacing.py on ll/cxx, with spaces and with tabs: the counts
               of each mode
 
@@ -82,10 +83,12 @@ NEG_FILE = "xml/clang/c_basic_O2_fprofile-generate.xml"
 # exit-codes: (converter, arguments, expected exit code, what the case is).
 # "MISSING" is a path that does not exist.  The converters' exit codes are
 # IMPL-llvmir2xml.md section 1.3 (llvmir2xml.py) and IMPL-xml2llvmir.md
-# section 1.3 (xml2llvmir.py); the spec (14.4, 14.5) only says when no XML
+# section 1.3 (xml2llvmir.py); the spec (18.4, 18.5) only says when no XML
 # is written.
 EXIT_CASES = [
-    ("llvmir2xml.py", ["ll/direct/t_comments_all.ll"], 0, "converted"),
+    # `-o -` keeps the XML on stdout, where the check below looks for it (by
+    # default the XML goes to a file next to the input; DEFAULT_OUTPUT_CASES).
+    ("llvmir2xml.py", ["ll/direct/t_comments_all.ll", "-o", "-"], 0, "converted"),
     ("llvmir2xml.py", ["ll/direct/t_typed_ptr.ll"], 1, "wrong input IR"),
     ("llvmir2xml.py", ["ll/direct/t_no_initializer.ll"], 1, "wrong input IR"),
     ("llvmir2xml.py", ["ll/direct/t_named_md_value.ll"], 1, "wrong input IR"),
@@ -95,12 +98,19 @@ EXIT_CASES = [
     ("llvmir2xml.py", ["MISSING"], 2, "input file not found"),
     ("llvmir2xml.py", ["--no-such-option", "ll/direct/t_comments_all.ll"], 2, "unknown option"),
     ("llvmir2xml.py", ["ll/direct/t_b15.ll"], 3, "<unparsed> reported, no XML"),
-    ("llvmir2xml.py", ["ll/direct/t_b15.ll", "--allow-unparse"], 0, "<unparsed> written"),
-    ("xml2llvmir.py", ["xml/direct/t_comments_all.xml"], 0, "restored"),
+    ("llvmir2xml.py", ["ll/direct/t_b15.ll", "--allow-unparse", "-o", "-"], 0, "<unparsed> written"),
+    ("xml2llvmir.py", ["xml/direct/t_comments_all.xml", "-o", "-"], 0, "restored"),
     ("xml2llvmir.py", ["ll/direct/t_comments_all.ll"], 1, "not an XML file"),
     ("xml2llvmir.py", ["MISSING"], 2, "input file not found"),
     ("xml2llvmir.py", ["--no-such-option", "xml/direct/t_comments_all.xml"], 2, "unknown option"),
-    ("xml2llvmir.py", ["xml/direct/t_b15.xml"], 3, "<unparsed> fragments not restored"),
+    ("xml2llvmir.py", ["xml/direct/t_b15.xml", "-o", "-"], 3, "<unparsed> fragments not restored"),
+]
+# Without -o the output goes to the input path with its extension replaced
+# (IMPL-llvmir2xml.md 1.2, IMPL-xml2llvmir.md 1.2): (tool, input copied into
+# the work folder, expected output name).
+DEFAULT_OUTPUT_CASES = [
+    ("llvmir2xml.py", "ll/direct/t_comments_all.ll", "t_comments_all.xml"),
+    ("xml2llvmir.py", "xml/direct/t_comments_all.xml", "t_comments_all.ll"),
 ]
 
 
@@ -248,8 +258,10 @@ class Checker:
 
     def exit_codes(self):
         """Every case of EXIT_CASES ends with its exit code; llvmir2xml.py
-        writes the XML (to stdout) only when it ends with 0, and never
-        writes it when it ends with 1, 2 or 3."""
+        writes the XML (to stdout, `-o -`) only when it ends with 0, and never
+        writes it when it ends with 1, 2 or 3.  Without -o, each converter
+        writes to the input path with its extension replaced
+        (DEFAULT_OUTPUT_CASES)."""
         bad = []
         missing = os.path.join(self.work, "no-such-file")
         for tool, args, want, what in EXIT_CASES:
@@ -260,6 +272,18 @@ class Checker:
             if tool == "llvmir2xml.py" and (rc == 0) != out.startswith("<?xml"):
                 bad.append(f"{tool} {' '.join(args)}: XML {'written' if out else 'not written'} "
                            f"with exit code {rc}")
+        folder = os.path.join(self.work, "default-output")
+        shutil.rmtree(folder, ignore_errors=True)
+        os.makedirs(folder)
+        for tool, src, want_name in DEFAULT_OUTPUT_CASES:
+            copied = os.path.join(folder, os.path.basename(src))
+            shutil.copyfile(os.path.join(HERE, src), copied)
+            rc, out, err = run([PY, os.path.join(ROOT, tool), copied])
+            want = os.path.join(folder, want_name)
+            if rc != 0 or out or not os.path.exists(want):
+                bad.append(f"{tool} {os.path.basename(src)} (no -o): exit code {rc}, "
+                           f"stdout {'not empty' if out else 'empty'}, "
+                           f"{want_name} {'written' if os.path.exists(want) else 'not written'}")
         return bad
 
     @staticmethod
@@ -480,7 +504,7 @@ class Checker:
         return bad[:50]
 
     def llvm_orig(self):
-        """The .ll files of llvm/test as they are (section 5.4)."""
+        """The .ll files of llvm/test as they are (TESTS.md section 5.5)."""
         subset = self.llvm_list()
         got, bad = self.suite("orig", self.args.llvm_test, subset)
         if got is None:

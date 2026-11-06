@@ -5,7 +5,7 @@ The restored .ll is compared with the original after both are normalized by
 llvm-as | llvm-dis (18.1.3).  LLVM-IRML keeps the order of every top-level
 line (chapter 3), so the original is compared as it is.
 """
-import os, re, subprocess, sys, json, tempfile
+import os, subprocess, sys, json, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -18,61 +18,6 @@ import irml_inproc  # noqa: E402
 # else from the environment variable, else from the default.
 LLVM_AS = os.environ.get("IRML_LLVM_AS") or "llvm-as"
 LLVM_DIS = os.environ.get("IRML_LLVM_DIS") or "llvm-dis"
-
-SECTION_OF = [
-    (re.compile(r'^module\s+asm\b'), "module_asms"),
-    (re.compile(r'^\$\S+\s*=\s*comdat\b|^\$"'), "comdats"),
-    (re.compile(r'^@'), "globals"),
-    (re.compile(r'^declare\b'), "declarations"),
-    (re.compile(r'^attributes\s+#'), "attribute_groups"),
-    (re.compile(r'^!'), "metadata_defs"),
-    (re.compile(r'^uselistorder'), "uselistorders"),
-]
-
-
-def regroup(text):
-    sys.path.insert(0, ROOT)
-    import llvmir2xml as L
-    head, order, sections = [], [], {}
-    lines = text.splitlines()
-    i = 0
-    while i < len(lines):
-        raw = lines[i]; i += 1
-        code = L.strip_comment(raw)[0].strip()
-        if not code:
-            continue
-        if code.startswith(("source_filename", "target ")):
-            head.append(code); continue
-        if code.startswith("^"):
-            sections.setdefault("summary", []).append(code)
-            continue
-        if code.startswith("define"):
-            block = [raw]
-            while i < len(lines):
-                block.append(lines[i]); i += 1
-                if L.strip_comment(lines[i - 1])[0].strip() == "}":
-                    break
-            order.append(("item", "\n".join(block))); continue
-        if L.TYPE_DEF_RE.match(code):
-            order.append(("item", code)); continue
-        for rx, name in SECTION_OF:
-            if rx.match(code):
-                if name not in sections:
-                    sections[name] = []
-                    order.append(("section", name))
-                sections[name].append(code)
-                break
-        else:
-            order.append(("item", code))
-    out = head[:]
-    for kind, v in order:
-        if kind == "item":
-            out.append(v)
-        else:
-            out.extend(sections[v])
-    out.extend(sections.get("summary", []))
-    return "\n".join(out) + "\n"
-
 
 def norm(text):
     a = subprocess.run([LLVM_AS, "-", "-o", "-"], input=text.encode(), capture_output=True)

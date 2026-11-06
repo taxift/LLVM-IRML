@@ -3,7 +3,7 @@
   <header/>
   <declarations>
     <comment> &lt;unparsed&gt; keeps the text as written, before the spacing and name</comment>
-    <comment> rewrites (14.2, 14.6).</comment>
+    <comment> rewrites (section 18.2, section 18.6).</comment>
     <declare>
       <type>void</type>
       <func_name>@h</func_name>

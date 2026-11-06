@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <globals>
-    <comment> A raw control character in a quoted name is written as \\01 (14.6 節).</comment>
+    <comment> A raw control character in a quoted name is written as \\01 (section 18.6).</comment>
     <global>
       <name>@"\01name"</name>
       <kind>global</kind>

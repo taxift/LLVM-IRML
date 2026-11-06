@@ -1,5 +1,5 @@
 ; Statements written with fewer or more spaces than the IR printer writes
-; (14.6): the XML is that of the printed form
+; (section 18.6): the XML is that of the printed form
 %T = type < { i32, < { i8 } > } >
 @g=global i32 0
 @h=constant [2 x i8]c"ab",section".x",align 1

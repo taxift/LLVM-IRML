@@ -112,11 +112,11 @@ def m_undefined_shape(d):
     # <align> and <metadata>: a load renamed to an unknown opcode keeps <var>.
     first(d, "//body/load").tag = "frob"
 def m_two_definitions(d):
-    # <metadata_def> holds exactly one definition element (13.2); the schema
+    # <metadata_def> holds exactly one definition element (14.2); the schema
     # admits any element there (a specialized node has any identifier).
     etree.SubElement(first(d, "//metadata_def"), "mdtuple")
 def m_named_no_nodes(d):
-    # The value of named metadata is always !{...} (13.1).
+    # The value of named metadata is always !{...} (14.1).
     n = first(d, "//named_metadata"); n.remove(n.find("nodes"))
 
 cases = [
@@ -127,10 +127,10 @@ cases = [
     (m_adjacent_sections, "chapter 3: consecutive items of one kind form one section"),
     (m_undefined_md, "9.4: metadata !99999 is not defined"),
     (m_undefined_struct, "5.5: %struct.nope is not defined"),
-    (m_storage, "13.2: the only storage keyword"),
+    (m_storage, "14.2: the only storage keyword"),
     (m_constexpr_output, "9.5: a constant expression"),
     (m_attrs_on_load, "9.3: only call, invoke and callbr have <attrs>"),
-    (m_dup_global, "18.1: global names are unique"),
+    (m_dup_global, "22.1: global names are unique"),
     (m_alias_no_aliasee, "chapter 11: an alias has <aliasee>"),
     (m_no_initializer, "chapter 11: a global variable whose linkage is neither external nor extern_weak has an initializer"),
     (m_empty_flag, "9.2: <flag> is output only when an optimization flag is written"),
@@ -141,16 +141,16 @@ cases = [
     (m_store_noptr, "10.5: the <output> of <store>"),
     (m_br_both, "10.8: <br> has either <dest>"),
     (m_bad_incoming, "names no block of"),
-    (m_bad_summary, "13.5: a <line> of <summary> is a module summary entry"),
-    (m_summary_no_entry, "13.5: <summary> holds at least one module summary entry"),
+    (m_bad_summary, "chapter 17: a <line> of <summary> is a module summary entry"),
+    (m_summary_no_entry, "chapter 17: <summary> holds at least one module summary entry"),
     (m_comment_child, "3.1: <comment> holds only text"),
     (m_comment_attr, "3.1: the only attribute of <comment> is line"),
     (m_comment_line, "3.1: line is only on the comments of the header lines"),
     (m_delimiter, "3.2: the content of <func_name> holds a delimiter"),
-    (m_comment_in_summary, "13.5: comments in the module summary are <line>s"),
+    (m_comment_in_summary, "chapter 17: comments in the module summary are <line>s"),
     (m_undefined_shape, "10.15: an undefined instruction <frob> has only"),
     (m_two_definitions, "has one <name> and one definition element"),
-    (m_named_no_nodes, "13.1: <named_metadata>"),
+    (m_named_no_nodes, "14.1: <named_metadata>"),
 ]
 ok = 0
 any_fail = False

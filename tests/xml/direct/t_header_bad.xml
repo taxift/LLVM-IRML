@@ -2,8 +2,8 @@
 <LLVM-IRML>
   <header/>
   <unparsed>
-    <comment> Header lines that are not of the form `name = "string"` (4 章): each one is</comment>
-    <comment> kept as a module-level &lt;unparsed&gt; line (14.1 節).</comment>
+    <comment> Header lines that are not of the form `name = "string"` (chapter 4): each one is</comment>
+    <comment> kept as a module-level &lt;unparsed&gt; line (section 18.1).</comment>
     <line>source_filename ; no value</line>
     <line>target triple ; no value</line>
     <line>target datalayout = e-m:e</line>

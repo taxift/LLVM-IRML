@@ -3,7 +3,7 @@
   <header/>
   <globals>
     <comment> Constant expressions with keywords before '(' in prefix, personality,</comment>
-    <comment> prologue and landingpad clauses (6.3, 9.5, 10.12)</comment>
+    <comment> prologue and landingpad clauses (6.3, 9.5, 10.14)</comment>
     <global>
       <name>@g</name>
       <kind>global</kind>

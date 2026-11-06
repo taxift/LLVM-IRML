@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <globals>
-    <comment> A keyword glued to the next token, and a hexadecimal array length (14.6)</comment>
+    <comment> A keyword glued to the next token, and a hexadecimal array length (section 18.6)</comment>
     <global>
       <name>@a</name>
       <kind>global</kind>

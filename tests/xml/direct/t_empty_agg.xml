@@ -3,7 +3,7 @@
   <header/>
   <globals>
     <comment> Empty aggregate constants: LLVM 18.1 prints `[]` as `undef` and `{}` /</comment>
-    <comment> `&lt;{}&gt;` as `zeroinitializer`; the XML is that of the printed form (7.6 節).</comment>
+    <comment> `&lt;{}&gt;` as `zeroinitializer`; the XML is that of the printed form (section 7.6).</comment>
     <global>
       <name>@a</name>
       <kind>global</kind>

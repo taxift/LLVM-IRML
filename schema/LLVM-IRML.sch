@@ -3,7 +3,7 @@
   LLVM-IRML: ISO Schematron rules (query binding xslt, XPath 1.0).
 
   These check the conditions of LLVM-IRML-spec.md that the XML Schema
-  (LLVM-IRML.xsd, chapter 18) cannot state: the order of children, which
+  (LLVM-IRML.xsd, chapter 22) cannot state: the order of children, which
   elements may or must appear together, and references between parts of
   the document (block labels, attribute groups, metadata, named types).
   Every assertion names the section of the specification it comes from.
@@ -24,7 +24,7 @@
   <xsl:key name="gvname" match="define/func_name | declare/func_name | global/name"
            use="."/>
 
-  <!-- Two phases (section 18.1).  "structure" checks the document with its
+  <!-- Two phases (section 22.1).  "structure" checks the document with its
        <comment> elements (IR comments, section 3.1) removed, so that the rules
        about the order and number of children see only the structure;
        "comments" checks the <comment> elements in the document as it is. -->
@@ -98,7 +98,7 @@
       <sch:assert test="args/following-sibling::attrs">6.2/6.3: modifiers and &lt;attrs&gt; come after &lt;args&gt; (<sch:value-of select="$f"/>).</sch:assert>
       <sch:assert test="*[last()][self::Function_Attrs] and count(Function_Attrs) = 1">6.1: &lt;Function_Attrs&gt; is the last child (<sch:value-of select="$f"/>).</sch:assert>
       <sch:assert test="not(block[following-sibling::metadata]) and not(uselistorders[following-sibling::block])">6.2: blocks follow &lt;metadata&gt;, and &lt;uselistorders&gt; follows the blocks (<sch:value-of select="$f"/>).</sch:assert>
-      <sch:assert test="count(key('gvname', $f)) = 1">18.1: global names are unique (<sch:value-of select="$f"/>).</sch:assert>
+      <sch:assert test="count(key('gvname', $f)) = 1">22.1: global names are unique (<sch:value-of select="$f"/>).</sch:assert>
     </sch:rule>
   </sch:pattern>
 
@@ -168,7 +168,7 @@
   </sch:pattern>
 
   <!-- An undefined instruction (10.15): an opcode the schema does not
-       enumerate, which <body> accepts with lax processing (chapter 18).  Its
+       enumerate, which <body> accepts with lax processing (chapter 22).  Its
        structure is fixed here: <output> first (optional), then the operands as
        <input> (one operand) or <input1> .. <inputN> (several, numbered from 1
        without gaps), each holding <type> and <value>, <align> aside, and
@@ -245,7 +245,7 @@
       <sch:assert test="key('packed', .)">5.5: <sch:value-of select="."/> is not defined by an &lt;ident_packed_struct&gt;.</sch:assert>
     </sch:rule>
     <sch:rule context="ident_struct | ident_packed_struct">
-      <sch:assert test="count(key('struct', name)) + count(key('packed', name)) = 1">18.1: type <sch:value-of select="name"/> is defined once.</sch:assert>
+      <sch:assert test="count(key('struct', name)) + count(key('packed', name)) = 1">22.1: type <sch:value-of select="name"/> is defined once.</sch:assert>
     </sch:rule>
     <sch:rule context="value_info">
       <sch:assert test="parent::array or parent::vector or parent::value_info">11.1: &lt;value_info&gt; appears in &lt;array&gt;, &lt;vector&gt; or &lt;value_info&gt;.</sch:assert>
@@ -256,7 +256,7 @@
   <sch:pattern id="globals">
     <sch:rule context="global">
       <sch:assert test="*[1][self::name] and *[2][self::kind]">chapter 11: &lt;global&gt; starts with &lt;name&gt; and &lt;kind&gt;.</sch:assert>
-      <sch:assert test="count(key('gvname', name)) = 1">18.1: global names are unique (<sch:value-of select="name"/>).</sch:assert>
+      <sch:assert test="count(key('gvname', name)) = 1">22.1: global names are unique (<sch:value-of select="name"/>).</sch:assert>
       <sch:assert test="count(attrs) = 1 and attrs/following-sibling::*[1][self::metadata]">chapter 11: &lt;attrs&gt; and &lt;metadata&gt; are output together (<sch:value-of select="name"/>).</sch:assert>
       <sch:assert test="(kind = 'alias' and not(resolver)) or (kind = 'ifunc' and not(aliasee)) or (not(aliasee) and not(resolver))">chapter 11: only an alias has &lt;aliasee&gt; and only an ifunc has &lt;resolver&gt; (<sch:value-of select="name"/>).</sch:assert>
       <sch:assert test="kind != 'alias' or aliasee">chapter 11: an alias has &lt;aliasee&gt; (<sch:value-of select="name"/>).</sch:assert>
@@ -266,33 +266,33 @@
     </sch:rule>
   </sch:pattern>
 
-  <!-- ==================================================== metadata (13) -->
+  <!-- ==================================================== metadata (14) -->
   <sch:pattern id="metadata">
     <sch:rule context="metadata_def">
-      <sch:assert test="not(@storage) or @storage = 'distinct'">13.2: the only storage keyword in textual IR is distinct.</sch:assert>
-      <sch:assert test="*[1][self::name] and count(name) = 1 and count(*[not(self::name) and not(self::unparsed)]) = 1">13.2: &lt;metadata_def&gt; <sch:value-of select="name"/> has one &lt;name&gt; and one definition element.</sch:assert>
-      <sch:assert test="count(key('mdnode', name)) = 1">18.1: <sch:value-of select="name"/> is defined once.</sch:assert>
+      <sch:assert test="not(@storage) or @storage = 'distinct'">14.2: the only storage keyword in textual IR is distinct.</sch:assert>
+      <sch:assert test="*[1][self::name] and count(name) = 1 and count(*[not(self::name) and not(self::unparsed)]) = 1">14.2: &lt;metadata_def&gt; <sch:value-of select="name"/> has one &lt;name&gt; and one definition element.</sch:assert>
+      <sch:assert test="count(key('mdnode', name)) = 1">22.1: <sch:value-of select="name"/> is defined once.</sch:assert>
     </sch:rule>
     <sch:rule context="named_metadata">
-      <sch:assert test="*[1][self::name] and count(name) = 1 and count(nodes) = 1 and not(*[not(self::name) and not(self::nodes) and not(self::unparsed)])">13.1: &lt;named_metadata&gt; <sch:value-of select="name"/> has one &lt;name&gt; and one &lt;nodes&gt;.</sch:assert>
+      <sch:assert test="*[1][self::name] and count(name) = 1 and count(nodes) = 1 and not(*[not(self::name) and not(self::nodes) and not(self::unparsed)])">14.1: &lt;named_metadata&gt; <sch:value-of select="name"/> has one &lt;name&gt; and one &lt;nodes&gt;.</sch:assert>
     </sch:rule>
     <sch:rule context="metadata/data/value[starts-with(., '!') and string-length(.) &gt; 1
                        and translate(substring(., 2), '0123456789', '') = '']">
       <sch:assert test="key('mdnode', .)">9.4: metadata <sch:value-of select="."/> is not defined.</sch:assert>
     </sch:rule>
     <sch:rule context="named_metadata/nodes/node[starts-with(., '!') and translate(substring(., 2), '0123456789', '') = '']">
-      <sch:assert test="key('mdnode', .)">13.1: metadata <sch:value-of select="."/> is not defined.</sch:assert>
+      <sch:assert test="key('mdnode', .)">14.1: metadata <sch:value-of select="."/> is not defined.</sch:assert>
     </sch:rule>
   </sch:pattern>
 
-  <!-- ============================================ module summary (13.5) -->
+  <!-- ============================================ module summary (17) -->
   <sch:pattern id="summary">
     <sch:rule context="summary">
-      <sch:assert test="line[starts-with(normalize-space(.), '^')]">13.5: &lt;summary&gt; holds at least one module summary entry.</sch:assert>
+      <sch:assert test="line[starts-with(normalize-space(.), '^')]">chapter 17: &lt;summary&gt; holds at least one module summary entry.</sch:assert>
     </sch:rule>
     <sch:rule context="summary/line">
       <sch:let name="n" value="normalize-space(substring-before(substring-after(., '^'), '='))"/>
-      <sch:assert test="starts-with(normalize-space(.), ';') or (starts-with(normalize-space(.), '^') and contains(., '=') and $n != '' and translate($n, '0123456789', '') = '')">13.5: a &lt;line&gt; of &lt;summary&gt; is a module summary entry `^N = ...` or a comment-only line: <sch:value-of select="normalize-space(.)"/></sch:assert>
+      <sch:assert test="starts-with(normalize-space(.), ';') or (starts-with(normalize-space(.), '^') and contains(., '=') and $n != '' and translate($n, '0123456789', '') = '')">chapter 17: a &lt;line&gt; of &lt;summary&gt; is a module summary entry `^N = ...` or a comment-only line: <sch:value-of select="normalize-space(.)"/></sch:assert>
     </sch:rule>
   </sch:pattern>
 
@@ -301,17 +301,17 @@
     <sch:rule context="comment">
       <sch:assert test="not(*)">3.1: &lt;comment&gt; holds only text.</sch:assert>
       <sch:assert test="not(@*[name() != 'line'])">3.1: the only attribute of &lt;comment&gt; is line.</sch:assert>
-      <sch:assert test="not(ancestor::summary)">13.5: comments in the module summary are &lt;line&gt;s, not &lt;comment&gt;.</sch:assert>
+      <sch:assert test="not(ancestor::summary)">chapter 17: comments in the module summary are &lt;line&gt;s, not &lt;comment&gt;.</sch:assert>
       <sch:assert test="not(parent::header) or @line">3.1: a &lt;comment&gt; in &lt;header&gt; has a line attribute.</sch:assert>
       <sch:assert test="not(@line) or parent::header or (parent::LLVM-IRML and following-sibling::*[not(self::comment)][1][self::header])">3.1: line is only on the comments of the header lines.</sch:assert>
       <sch:assert test="not(@line) or @line = 'source_filename' or starts-with(@line, 'target_')">3.1: line names a header line: <sch:value-of select="@line"/></sch:assert>
     </sch:rule>
   </sch:pattern>
 
-  <!-- ================================================== unparsed (14) -->
+  <!-- ================================================== unparsed (18) -->
   <sch:pattern id="unparsed">
     <sch:rule context="unparsed">
-      <sch:report test="true()" role="warning">chapter 14: part of the input was not mapped: <sch:value-of select="normalize-space(.)"/></sch:report>
+      <sch:report test="true()" role="warning">chapter 18: part of the input was not mapped: <sch:value-of select="normalize-space(.)"/></sch:report>
     </sch:rule>
   </sch:pattern>
 

@@ -4,7 +4,7 @@
   <comment> Old spellings of memory attributes inside an attribute group.  The LLVM</comment>
   <comment> 18.1 parser accepts them and upgrades them to memory(...), but the 18.1</comment>
   <comment> printer never writes them, so they are not elements: every such word is</comment>
-  <comment> reported as &lt;unparsed&gt; (section 14.6), the known function attributes</comment>
+  <comment> reported as &lt;unparsed&gt; (section 18.6), the known function attributes</comment>
   <comment> around them are converted as usual.</comment>
   <define>
     <type>void</type>

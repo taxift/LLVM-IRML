@@ -3,7 +3,7 @@
 
 usage: check_sch.py LLVM-IRML.sch file.xml ...
 The "structure" phase is checked on each document with its <comment>
-elements removed, the "comments" phase on the document as it is (section 18.1).
+elements removed, the "comments" phase on the document as it is (section 22.1).
 Prints failed assertions (errors) and reports (warnings) per file; exit
 status 1 if any assertion failed.  The files are checked in parallel, one
 worker process per logical core (the Schematron is compiled once per

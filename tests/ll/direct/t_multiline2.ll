@@ -1,5 +1,5 @@
-; More statements split over lines or written together (14.6 節) and
-; metadata nodes written in place (9.4 節).
+; More statements split over lines or written together (section 18.6) and
+; metadata nodes written in place (section 9.4).
 @a = internal global [2 x i8] c"ab", align 1@b = internal global ptr @a
 @used = appending global [1 x ptr] [ptr @a], section
 "llvm.metadata"

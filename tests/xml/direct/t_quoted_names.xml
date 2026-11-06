@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <comment> Names quoted without need, and a name with `$` written without quotes,</comment>
-  <comment> are written as the IR printer writes them (14.6 節).</comment>
+  <comment> are written as the IR printer writes them (section 18.6).</comment>
   <ident_struct>
     <name>%pair</name>
     <members>

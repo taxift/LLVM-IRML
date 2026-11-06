@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <comment> No space between the opcode and what follows, a label and code on one</comment>
-  <comment> line, and two instructions on one line (14.6 節).</comment>
+  <comment> line, and two instructions on one line (section 18.6).</comment>
   <define>
     <type>
       <vector>

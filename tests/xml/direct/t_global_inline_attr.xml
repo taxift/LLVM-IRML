@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <globals>
-    <comment> Non-string attributes written after a global without a comma (11 章):</comment>
+    <comment> Non-string attributes written after a global without a comma (chapter 11):</comment>
     <comment> reported as &lt;unparsed&gt;, never read as the initializer</comment>
     <global>
       <name>@g</name>

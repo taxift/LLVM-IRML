@@ -1,6 +1,6 @@
 ; Function attributes written directly (not as #N) on a define, declare
 ; and call: the IR printer never writes them, so they are reported in
-; <unparsed> (6.3 節、10.7 節、14 章).
+; <unparsed> (section 6.3, section 10.7, chapter 18).
 declare i32 @__gxx_personality_v0(...)
 
 define void @f() minsize nounwind "frame-pointer"="all" "k" personality ptr @__gxx_personality_v0 {

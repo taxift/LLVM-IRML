@@ -1,4 +1,4 @@
-; Statements split over lines, as hand-written IR may be (14.6 節).
+; Statements split over lines, as hand-written IR may be (section 18.6).
 target datalayout =
   "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 

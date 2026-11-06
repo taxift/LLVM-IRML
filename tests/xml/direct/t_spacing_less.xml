@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <comment> Statements written with fewer or more spaces than the IR printer writes</comment>
-  <comment> (14.6): the XML is that of the printed form</comment>
+  <comment> (section 18.6): the XML is that of the printed form</comment>
   <ident_packed_struct>
     <name>%T</name>
     <members>

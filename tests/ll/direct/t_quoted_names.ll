@@ -1,5 +1,5 @@
 ; Names quoted without need, and a name with `$` written without quotes,
-; are written as the IR printer writes them (14.6 節).
+; are written as the IR printer writes them (section 18.6).
 %"pair" = type { i32, i32 }
 $"grp" = comdat any
 @"g" = global %"pair" zeroinitializer, comdat($"grp")

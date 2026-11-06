@@ -2,8 +2,8 @@
 <LLVM-IRML>
   <header/>
   <globals>
-    <comment> More statements split over lines or written together (14.6 節) and</comment>
-    <comment> metadata nodes written in place (9.4 節).</comment>
+    <comment> More statements split over lines or written together (section 18.6) and</comment>
+    <comment> metadata nodes written in place (section 9.4).</comment>
     <global>
       <name>@a</name>
       <kind>global</kind>

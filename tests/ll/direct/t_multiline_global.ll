@@ -1,4 +1,4 @@
-; Module-level statements continued on the next line (14.6): a global
+; Module-level statements continued on the next line (section 18.6): a global
 ; that stops before its type or initializer, a `declare` without its `@`
 ; name, a statement ending with `,`, an open bracket, or a name alone
 ; continues on the next line.

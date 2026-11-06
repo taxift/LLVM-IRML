@@ -1,5 +1,5 @@
 ; Struct constants as operands, with a struct member written with its type
-; (9.5 節).
+; (section 9.5).
 define { i32, { i32, i32 } } @f(i1 %c, ptr %p) {
 entry:
   store { i8, { i8 } } { i8 1, { i8 } { i8 2 } }, ptr %p

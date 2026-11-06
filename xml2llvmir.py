@@ -11,7 +11,10 @@ their element is; `; Function Attrs:` lines and blank lines are not.
 
 Usage
 -----
+    python3 xml2llvmir.py input.xml                 # writes input.ll
     python3 xml2llvmir.py input.xml -o output.ll
+    python3 xml2llvmir.py input.xml -o -            # to stdout
+    ... | python3 xml2llvmir.py -                   # from stdin, to stdout
 
 Exit status: 0 on success, 1 on an XML that is not well-formed or that
 the converter does not understand, 2 on any other error (see
@@ -22,6 +25,7 @@ EXIT_OTHER_ERROR), 3 if the XML holds element-level <unparsed> fragments
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from lxml import etree
@@ -912,7 +916,7 @@ def modifier_text(c) -> str:
 # IR comments are <comment> elements (section 3.1).  Before converting, each is
 # replaced by an XML comment node holding only an index into _CTEXT, where
 # its text is kept (the text may contain `--`, which an XML comment node
-# cannot hold).  A comment of a header line keeps the old ` <line> ;`
+# cannot hold).  A comment of a header line keeps the ` <line> ;`
 # prefix form here, which the header code below splits again.
 _CTEXT: list[str] = []
 
@@ -1145,7 +1149,7 @@ def metadata_line(node) -> str:
         name = text(child(node, "name")).strip()
         nodes = child(node, "nodes")
         if nodes is None:
-            # The value of named metadata is always !{...} (spec 13.1).
+            # The value of named metadata is always !{...} (spec 14.1).
             raise ReverseError(f"<named_metadata> {name} without <nodes>")
         return f"{name} = !{{" + ", ".join(text(n).strip() for n in kids(nodes)) + "}"
     storage = node.get("storage")
@@ -1306,8 +1310,8 @@ def convert(root) -> tuple[str, int]:
                     continue
                 emit(lines, uselistorder(u), trail_comments(u))
         elif tag in ("unparsed", "summary"):
-            # Module-level unparsed lines and module summary entries (section
-            # 13.5) are kept verbatim.
+            # Module-level unparsed lines (section 18.1) and module summary entries
+            # (chapter 17) are kept verbatim.
             for l in node:
                 if cmt(l, lines):
                     continue
@@ -1324,28 +1328,48 @@ def convert(root) -> tuple[str, int]:
 # that the converter understands; 2 any other error: the command line is
 # wrong (argparse itself exits with 2), the input cannot be read, the
 # output cannot be written, or the converter itself failed; 3 element-level
-# <unparsed> fragments could not be restored (as llvmir2xml.py, section 14.5).
+# <unparsed> fragments could not be restored (IMPL-xml2llvmir.md 1.3; the same
+# numbering as llvmir2xml.py).
 EXIT_OK, EXIT_INPUT_ERROR, EXIT_OTHER_ERROR, EXIT_UNRESTORED = 0, 1, 2, 3
+
+
+def output_path(input_path, output, ext):
+    """The file to write, or None for stdout: `-o PATH` as given, `-o -` or
+    an input read from stdin (`-`) -> stdout, otherwise the input path with
+    its extension replaced by `ext` (`a/b.xml` -> `a/b.ll`).  The derived
+    path must not be the input itself (the same rule as llvmir2xml.py)."""
+    if output == "-" or (output is None and input_path == "-"):
+        return None
+    if output is not None:
+        return output
+    derived = os.path.splitext(input_path)[0] + ext
+    if os.path.exists(derived) and os.path.samefile(derived, input_path):
+        raise ValueError(f"the default output path is the input itself: "
+                         f"{derived} (use -o)")
+    return derived
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Convert LLVM-IRML XML back to .ll.")
-    ap.add_argument("input", help="path to an LLVM-IRML XML file")
-    ap.add_argument("-o", "--output", help="output path (default: stdout)")
+    ap.add_argument("input", help="path to an LLVM-IRML XML file, or - for stdin")
+    ap.add_argument("-o", "--output",
+                    help="output path (default: the input path with its "
+                         "extension replaced by .ll; - for stdout)")
     args = ap.parse_args(argv)
     try:
         try:
-            tree = etree.parse(args.input)
+            tree = etree.parse(sys.stdin.buffer if args.input == "-" else args.input)
             ll, lost = convert(tree.getroot())
         except (ReverseError, etree.XMLSyntaxError, IndexError,
                 AttributeError, TypeError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return EXIT_INPUT_ERROR
-        if args.output:
-            with open(args.output, "w", encoding="utf-8") as fh:
-                fh.write(ll)
-        else:
+        output = output_path(args.input, args.output, ".ll")
+        if output is None:
             sys.stdout.write(ll)
+        else:
+            with open(output, "w", encoding="utf-8") as fh:
+                fh.write(ll)
     except Exception as exc:   # noqa: BLE001 -- reported as exit code 2
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_OTHER_ERROR

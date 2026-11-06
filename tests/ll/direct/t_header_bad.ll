@@ -1,5 +1,5 @@
-; Header lines that are not of the form `name = "string"` (4 章): each one is
-; kept as a module-level <unparsed> line (14.1 節).
+; Header lines that are not of the form `name = "string"` (chapter 4): each one is
+; kept as a module-level <unparsed> line (section 18.1).
 source_filename ; no value
 target triple ; no value
 target datalayout = e-m:e

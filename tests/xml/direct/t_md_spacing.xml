@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <comment> Metadata written in place with spacing that the IR printer does not</comment>
-  <comment> write (14.6 節): the IR printer's spacing in &lt;value&gt;.</comment>
+  <comment> write (section 18.6): the IR printer's spacing in &lt;value&gt;.</comment>
   <define>
     <type>void</type>
     <func_name>@f</func_name>

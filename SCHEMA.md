@@ -23,7 +23,7 @@ $ python3 schema/validate.py schema/LLVM-IRML.xsd out.xml
 1/1 valid
 ```
 
-IR のコメントの `<comment>` 要素を取り除いてから検査する（仕様書 18 章）。妥当でないファイルがあれば終了コード 1 を返す。`<body>` の子は任意の要素（`xs:any`、`processContents="lax"`）として受け付け、既知の opcode とデバッグレコードはグローバルな要素宣言に対して検査する。これは、仕様書 10.15 節の未定義の命令（opcode がそのまま要素名になるので、名前を列挙できない）を XML Schema 1.0 で受け付けるためである。`<metadata_def>` の子も同じ方式で、`<name>`・`<mdtuple>`・`<value>`・`<unparsed>` はグローバルな要素宣言に対して検査し、特殊なメタデータノード（仕様書 13.2 節。`!` の後の識別子がそのまま要素名になるので、名前を列挙できない）はそのまま受け付ける。そのため、宣言の無い名前の要素は XSD では中身を検査されず、未定義の命令の形は Schematron の規則 `undefined-instruction`（3 章）で、`<metadata_def>` の定義要素が 1 つだけであることは Schematron の規則（`metadata`）で検査する。変換器の出力をそのまま `xmllint --schema` で検査すると、`<comment>` がある場合は失敗する。
+IR のコメントの `<comment>` 要素を取り除いてから検査する（仕様書 22 章）。妥当でないファイルがあれば終了コード 1 を返す。`<body>` の子は任意の要素（`xs:any`、`processContents="lax"`）として受け付け、既知の opcode とデバッグレコードはグローバルな要素宣言に対して検査する。これは、仕様書 10.15 節の未定義の命令（opcode がそのまま要素名になるので、名前を列挙できない）を XML Schema 1.0 で受け付けるためである。`<metadata_def>` の子も同じ方式で、`<name>`・`<mdtuple>`・`<value>`・`<unparsed>` はグローバルな要素宣言に対して検査し、特殊なメタデータノード（仕様書 14.2 節。`!` の後の識別子がそのまま要素名になるので、名前を列挙できない）はそのまま受け付ける。そのため、宣言の無い名前の要素は XSD では中身を検査されず、未定義の命令の形は Schematron の規則 `undefined-instruction`（3 章）で、`<metadata_def>` の定義要素が 1 つだけであることは Schematron の規則（`metadata`）で検査する。変換器の出力をそのまま `xmllint --schema` で検査すると、`<comment>` がある場合は失敗する。
 
 ## 3. Schematron（`check_sch.py`）
 
@@ -32,7 +32,7 @@ $ python3 schema/check_sch.py schema/LLVM-IRML.sch out.xml
 1/1 files without errors
 ```
 
-フェーズ `structure`（`<comment>` を除いた XML の構造の規則）と、フェーズ `comments`（`<comment>` 自体の規則）の両方を検査する（仕様書 18.1 節）。誤りがあれば終了コード 1 を返す。規則 `undefined-instruction` は、`<body>` の子のうち既知の opcode でもデバッグレコードでもない要素（未定義の命令、仕様書 10.15 節）について、子要素が `<output>`・`<input>` または `<input1>`〜`<inputN>`（欠番と重複なし。1 つなら `<input>`）・`<align>`（10 進の数 1 つ）・`<metadata>` だけで、各オペランドが `<type>` と `<value>` を持つことを検査する（XSD はこれらの要素の中身を検査しないため）。`<unparsed>` などは誤りではなく警告として表示する。
+フェーズ `structure`（`<comment>` を除いた XML の構造の規則）と、フェーズ `comments`（`<comment>` 自体の規則）の両方を検査する（仕様書 22.1 節）。誤りがあれば終了コード 1 を返す。規則 `undefined-instruction` は、`<body>` の子のうち既知の opcode でもデバッグレコードでもない要素（未定義の命令、仕様書 10.15 節）について、子要素が `<output>`・`<input>` または `<input1>`〜`<inputN>`（欠番と重複なし。1 つなら `<input>`）・`<align>`（10 進の数 1 つ）・`<metadata>` だけで、各オペランドが `<type>` と `<value>` を持つことを検査する（XSD はこれらの要素の中身を検査しないため）。`<unparsed>` などは誤りではなく警告として表示する。
 
 ## 4. Schematron の規則のテスト（`neg_tests.py`）
 
@@ -42,7 +42,7 @@ $ python3 schema/neg_tests.py out.xml
 31/31 mutations detected
 ```
 
-誤りの無い XML ファイルを 1 つ渡すと、それを 31 通りに書き換え、それぞれ該当する規則が誤りを報告するか確かめる。渡す XML ファイルには、分岐や大域変数などを含むものを使う。たとえば `tests/xml/clang/c_basic_O2_fprofile-generate.xml`（`c_basic.c` を `-O2 -fprofile-generate` でコンパイルした `.ll` を変換したもの）では 29 個すべてを試せる。含まない要素を書き換える項目は SKIP と表示され、その分、検出数は 29 より少なくなる。検出されなかった項目（FAIL）があれば終了コード 1 を返す。SKIP は FAIL として扱わない。
+誤りの無い XML ファイルを 1 つ渡すと、それを 31 通りに書き換え、それぞれ該当する規則が誤りを報告するか確かめる。渡す XML ファイルには、分岐や大域変数などを含むものを使う。たとえば `tests/xml/clang/c_basic_O2_fprofile-generate.xml`（`c_basic.c` を `-O2 -fprofile-generate` でコンパイルした `.ll` を変換したもの）では 31 個すべてを試せる。含まない要素を書き換える項目は SKIP と表示され、その分、検出数は 31 より少なくなる。検出されなかった項目（FAIL）があれば終了コード 1 を返す。SKIP は FAIL として扱わない。
 
 ## 5. XSD の生成（`gen_xsd.py`）
 
@@ -55,9 +55,9 @@ written
 
 ## 6. 実行時間の目安
 
-テスト用の XML 1,875 個（`tests/xml/clang/` と `tests/xml/direct/`。`tests/xml/cxx/` を加える前）を検査した時間である。[TESTS.md](TESTS.md) 6 章の作業環境で測った。
+テスト用の XML 1,994 個（`tests/xml/clang/`、`tests/xml/cxx/`、`tests/xml/direct/`）を検査した時間である。[TESTS.md](TESTS.md) 6 章の作業環境で測った。
 
 | 検査 | 時間 |
 |---|---|
-| `validate.py` | 約 25 秒 |
-| `check_sch.py` | 約 7 分 |
+| `validate.py` | 約 28 秒 |
+| `check_sch.py` | 約 4 分 40 秒 |

@@ -4,7 +4,7 @@
   <declarations>
     <comment> Function attributes written directly (not as #N) on a define, declare</comment>
     <comment> and call: the IR printer never writes them, so they are reported in</comment>
-    <comment> &lt;unparsed&gt; (6.3 節、10.7 節、14 章).</comment>
+    <comment> &lt;unparsed&gt; (section 6.3, section 10.7, chapter 18).</comment>
     <declare>
       <type>i32</type>
       <func_name>@__gxx_personality_v0</func_name>

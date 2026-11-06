@@ -1,5 +1,5 @@
 ; Constant expressions with keywords before '(' in prefix, personality,
-; prologue and landingpad clauses (6.3, 9.5, 10.12)
+; prologue and landingpad clauses (6.3, 9.5, 10.14)
 @g = global i8 0
 @ti = constant i8 0
 declare i32 @__gxx_personality_v0(...)

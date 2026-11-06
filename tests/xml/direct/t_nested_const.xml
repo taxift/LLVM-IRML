@@ -2,7 +2,7 @@
 <LLVM-IRML>
   <header/>
   <comment> Struct constants as operands, with a struct member written with its type</comment>
-  <comment> (9.5 節).</comment>
+  <comment> (section 9.5).</comment>
   <define>
     <type>
       <structure>

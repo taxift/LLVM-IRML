@@ -4,7 +4,7 @@
   <globals>
     <comment> String attributes written directly on a global variable: the IR printer</comment>
     <comment> writes them as a group #N instead, so they are reported in &lt;unparsed&gt;</comment>
-    <comment> (11 章).</comment>
+    <comment> (chapter 11).</comment>
     <global>
       <name>@g1</name>
       <kind>global</kind>

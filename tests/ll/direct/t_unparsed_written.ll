@@ -1,5 +1,5 @@
 ; <unparsed> keeps the text as written, before the spacing and name
-; rewrites (14.2, 14.6).
+; rewrites (section 18.2, section 18.6).
 declare void @"h"()
 @g = global i32 0, section".x"  "a"  =  "b"
 define void @f() {

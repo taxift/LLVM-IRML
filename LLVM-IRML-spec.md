@@ -1,17 +1,12 @@
 # LLVM-IRML 仕様書
 
-- 版: 18.1_irml2
+- 版: 18.1_irml3
 - 対象 LLVM: 18.1
-- 対象実装: `llvmir2xml.py`
-- 入力: LLVM 18.1 のテキスト形式 IR (`.ll`)
-- 出力: XML (UTF-8)
-
-
 
 ## 目次
 
 - [1. 概要](#1-概要)
-    - [1.1 対象とする LLVM の版](#11-対象とする-llvm-の版)
+    - [1.1 対象とする LLVM の版と変換を保証する範囲](#11-対象とする-llvm-の版と変換を保証する範囲)
     - [1.2 記述の確認状態](#12-記述の確認状態)
     - [1.3 参照資料](#13-参照資料)
 - [2. 変換の原則](#2-変換の原則)
@@ -20,7 +15,8 @@
     - [2.3 値を持たないキーワードは空要素である](#23-値を持たないキーワードは空要素である)
     - [2.4 `<type>` は opcode 直後の型である](#24-type-は-opcode-直後の型である)
     - [2.5 要素の順序は IR の行内の出現順である](#25-要素の順序は-ir-の行内の出現順である)
-- [3. 文書構造](#3-文書構造)
+    - [2.6 変換は可逆である](#26-変換は可逆である)
+- [3. XML の構造](#3-xml-の構造)
     - [3.1 IR のコメント](#31-ir-のコメント)
     - [3.2 要素の内容](#32-要素の内容)
 - [4. `<header>`](#4-header)
@@ -69,64 +65,69 @@
     - [10.12 集約操作](#1012-集約操作)
     - [10.13 アトミック操作](#1013-アトミック操作)
     - [10.14 例外処理](#1014-例外処理)
-    - [10.15 未定義の命令](#1015-未定義の命令)
+    - [10.15 汎用の形（`freeze`・`resume`・未定義の命令）](#1015-汎用の形freezeresume未定義の命令)
     - [10.16 デバッグレコード](#1016-デバッグレコード)
     - [10.17 `va_arg`](#1017-va_arg)
 - [11. `<globals>`](#11-globals)
     - [11.1 `<value_info>`](#111-value_info)
 - [12. `<declarations>`](#12-declarations)
-- [13. `<attribute_groups>` と `<metadata_defs>`](#13-attribute_groups-と-metadata_defs)
-    - [13.1 `<named_metadata>`](#131-named_metadata)
-    - [13.2 `<metadata_def>`](#132-metadata_def)
-    - [13.3 `<module_asms>`](#133-module_asms)
-    - [13.4 `<comdats>`](#134-comdats)
-    - [13.5 モジュールのサマリー](#135-モジュールのサマリー)
-- [14. `<unparsed>`](#14-unparsed)
-    - [14.1 モジュールレベル](#141-モジュールレベル)
-    - [14.2 要素レベル](#142-要素レベル)
-    - [14.3 判定方法](#143-判定方法)
-    - [14.4 `<unparsed>` の報告](#144-unparsed-の報告)
-    - [14.5 エラーによる中止](#145-エラーによる中止)
-    - [14.6 LLVM 18.1 の IR出力処理が出力しない書き方](#146-llvm-181-の-ir出力処理が出力しない書き方)
-- [15. 要素名の生成規則](#15-要素名の生成規則)
-- [16. 完全な例](#16-完全な例)
-- [17. XPath による問い合わせ例](#17-xpath-による問い合わせ例)
-- [18. XML スキーマ](#18-xml-スキーマ)
-    - [18.1 Schematron による検査](#181-schematron-による検査)
-- [19. 制限事項](#19-制限事項)
-
----
+- [13. 属性グループ](#13-属性グループ)
+- [14. メタデータ](#14-メタデータ)
+    - [14.1 `<named_metadata>`](#141-named_metadata)
+    - [14.2 `<metadata_def>`](#142-metadata_def)
+- [15. `<module_asms>`](#15-module_asms)
+- [16. `<comdats>`](#16-comdats)
+- [17. モジュールのサマリー](#17-モジュールのサマリー)
+- [18. 保証範囲外の入力の扱い](#18-保証範囲外の入力の扱い)
+    - [18.1 モジュールレベル](#181-モジュールレベル)
+    - [18.2 要素レベル](#182-要素レベル)
+    - [18.3 判定方法](#183-判定方法)
+    - [18.4 `<unparsed>` の報告](#184-unparsed-の報告)
+    - [18.5 エラーによる中止](#185-エラーによる中止)
+    - [18.6 LLVM 18.1 の IR出力処理が出力しない書き方](#186-llvm-181-の-ir出力処理が出力しない書き方)
+- [19. 要素名の生成規則](#19-要素名の生成規則)
+- [20. 完全な例](#20-完全な例)
+- [21. XPath による問い合わせ例](#21-xpath-による問い合わせ例)
+- [22. XML スキーマ](#22-xml-スキーマ)
+    - [22.1 Schematron による検査](#221-schematron-による検査)
+- [23. 制限事項](#23-制限事項)
 
 ## 1. 概要
 
-LLVM-IRML は、LLVM のテキスト形式 IR を XML形式で表現するための中間言語である。IR の 1 行 1 行を、命令の意味に沿った要素の木に変換する。
+LLVM-IRML は、LLVM のテキスト形式 IR（`.ll`）を XML形式で表現するための中間言語である。IR の 1 行 1 行を、命令の意味に沿った要素の木に変換する。XML の文字符号化は UTF-8 とする。
 
 用途として想定するのは、XPath / XSLT による IR の問い合わせと変換である。したがって次の 2 点を特徴とする。
 
 - 命令の種類が要素名として直接現れる
 - オペランドが属性ではなく子要素として現れる
 
-### 1.1 対象とする LLVM の版
+本仕様では、LLVM のテキスト形式 IR から LLVM-IRML（XML形式）を作ることを**変換**、LLVM-IRML から LLVM のテキスト形式 IR を作ることを**逆変換**と呼び、変換を行うプログラムを**変換器**、逆変換を行うプログラムを**逆変換器**と呼ぶ。本仕様が定めるのは、変換の結果である LLVM-IRML の構造（2 章から 17 章、19 章、22 章）と、変換・逆変換が満たすべき性質、すなわち変換を保証する IR の範囲（1.1 節）、保証範囲外の入力の扱い（18 章）、可逆性（1.1 節、2.6 節）である。変換器・逆変換器の実装（プログラムの構成、使い方、報告の形式、終了コード）は本仕様では定めず、実装側で定義するものとする。
+
+本仕様の版は `18.1_irml1` の形で表す。前半の `18.1` は、本仕様が対象とする LLVM の版である。後半の `irml` に続く数字は、同じ LLVM の版を対象とする本仕様の中での版の番号で、1 から始まり、版を改めるたびに 1 ずつ増やす。対象とする LLVM の版を変えた場合は、前半をその LLVM の版にし、番号を 1 に戻す。
+
+### 1.1 対象とする LLVM の版と変換を保証する範囲
 
 本仕様は **LLVM 18.1**（2024 年 3 月にリリースされた 18.1.x 系列［公式資料で確認済み：LLVM Discourse の LLVM 18.1.0 リリース告知］）が出力するテキスト形式 IR を対象とする。本文で LLVM の構文と言うときは、特に断りのない限り LLVM 18.1 の構文を指す。また、LLVM 18.1 について述べるときは、仕様にあたる文書（LangRef など）と実装（ソース）を書き分ける。仕様は「LLVM 18.1.3 の LangRef」のように文書名で、実装は「LLVM 18.1 の IRパーサ」（`.ll` を読む処理。`llvm/lib/AsmParser/LLLexer.cpp` と `LLParser.cpp`）、「LLVM 18.1 の IR出力処理」（`.ll` を書く処理。`llvm/lib/IR/AsmWriter.cpp`）のように処理の名前で書く。Clang については、Clang であることを明記する。
 
-本仕様が変換を保証するのは、LLVM 18.1 の IR出力処理が出力する形の IR である。すなわち、`llvm-as` と `llvm-dis` に通した `.ll`、および Clang 18.1 が `-S -emit-llvm` で出力する `.ll` である。この形の入力は、すべての要素に変換され、`<unparsed>` を出さず、逆変換した IR が元と同じ意味になる（14 章、18 章）。IR出力処理が出力しない書き方（複数の行に分かれた文、字句の間の空白の違いなど）も、できる限り変換する（14.6 節）。変換できない部分は `<unparsed>` として残すか、誤った入力としてエラーにする（14.1 節、14.2 節、14.5 節）。`<unparsed>` が 1 箇所でもあれば、変換器は既定では XML を出力せず、箇所の一覧を報告して止まる。`<unparsed>` を含む XML を出力するよう指定したときだけ、それを出力する（14.4 節）。ここで言う「IR出力処理が出力する形」とは構文の形のことであり、LLVM 18.1 より後の版の命令や語が、この構文の形からはみ出さずに現れる `.ll` も含む。そうした命令や語は、既存の要素に当てはめた形に変換されるか、少なくとも `<unparsed>` として残る。既存の要素のテキストに入り込む形になった場合は、区切り文字の検査（3.2 節）が行われ、違反があれば XML を出さずに止まる（14.5 節）。
+本仕様が変換を保証するのは、LLVM 18.1 の IR出力処理が出力する形の IR である。すなわち、`llvm-as` と `llvm-dis` に通した `.ll`、および Clang 18.1 が `-S -emit-llvm` で出力する `.ll` である。この形の入力は、すべての要素に変換され、`<unparsed>` を出さない（18 章、22.1 節）。IR出力処理が出力しない書き方（複数の行に分かれた文、字句の間の空白の違いなど）も、できる限り変換する（18.6 節）。変換できない部分は `<unparsed>` として残すか、誤った入力としてエラーにする（18.1 節、18.2 節、18.5 節）。`<unparsed>` の扱いは 18.4 節のとおりである。
+
+変換は可逆である（2.6 節）。本仕様が可逆性を定めるのは、LLVM 18.1 の `llvm-as` が受け付ける IR のうち、IR出力処理が出力する形の IR と、18.6 節で変換すると定めた形である。可逆とは、XML から戻した IR と元の IR を、それぞれ `llvm-as` と `llvm-dis` に通した結果が一致することをいう。LLVM 18.1 の `llvm-as` が受け付けない IR、18.6 節で `<unparsed>` として報告すると定めた形（古い書き方など）、および下の準備としての定義の構文（LLVM 18.1 の IR出力処理が出力しないことを、表に記した根拠で確認したもの）は、可逆性の対象外である。
+
+ここで言う「IR出力処理が出力する形」とは構文の形のことであり、LLVM 18.1 より後の版の命令や語が、この構文の形からはみ出さずに現れる `.ll` も含む。そうした命令や語は、既存の要素に当てはめた形に変換されるか、少なくとも `<unparsed>` として残る。既存の要素のテキストに入り込む形になった場合は、区切り文字の検査（3.2 節）が行われ、違反があれば XML を出さずに止まる（18.5 節）。
 
 ただし、LLVM 18.1 より後の版で導入された構文のうちいくつかは、新しい版で出力された IR が入力された場合に備えて、**準備として**定義している。これらは LLVM 18.1 が出力する IR には現れないため、LLVM 18.1 の IR を変換する限り出力には影響しない。準備としての定義は次のとおりである。
 
 | 構文 | 定義している節 | LLVM 18.1 の範囲外と判断した根拠 |
 |---|---|---|
 | 呼び出し規約 `preserve_nonecc` | 6.3 節 | ［18.1 ソース確認済み：`LLLexer.cpp` のキーワードにも `AsmWriter.cpp` の出力にも無い］。導入は LLVM 19 である［公式資料で確認済み：GitHub の `llvm/llvm-project` の `llvm/lib/AsmParser/LLLexer.cpp`。LLVM 18.1 系の最終版のタグ `llvmorg-18.1.8` には `preserve_nonecc` のキーワードが無く、`llvmorg-19.1.0` にある］ |
-| `getelementptr` の `nuw` / `nusw` | 9.2 節 | ［18.1 ソース確認済み：`parseGetElementPtr` が受け付けるフラグは `inbounds` のみ］。導入版は ［公式資料で確認済み：LLVM 19.1.0 リリースノート］ |
+| `getelementptr` の `nuw` / `nusw` | 9.2 節 | ［18.1 ソース確認済み：`parseGetElementPtr` が受け付けるフラグは `inbounds` のみ］。導入は LLVM 19 である［公式資料で確認済み：LLVM 19.1.0 リリースノート］ |
 | `trunc` の `nuw` / `nsw` | 9.2 節 | ［18.1 ソース確認済み：命令の `nuw` / `nsw` を受け付けるのは `add` `sub` `mul` `shl` のみで、`trunc` はフラグを読まずにキャストとして解析される］。導入は LLVM 19 である［公式資料で確認済み：GitHub の `llvm/llvm-project` の `llvm/test/Assembler/flags.ll`。タグ `llvmorg-18.1.8` には `trunc` の行が無く、`llvmorg-19.1.0` には `trunc nuw` `trunc nsw` を読み書きするテストがある］ |
 | `icmp` の `samesign` | 9.2 節 | ［18.1 ソース確認済み：IRパーサと IR出力処理のソースファイルのいずれにも `samesign` が現れない］。導入は LLVM 20 である［公式資料で確認済み：GitHub の `llvm/llvm-project` の `llvm/lib/AsmParser/LLLexer.cpp`。タグ `llvmorg-19.1.0` と `llvmorg-19.1.7` には `samesign` のキーワードが無く、`llvmorg-20.1.0` にある］ |
-| 定数 `splat (...)` | 9.5 節 | ［18.1 ソース確認済み：`LLParser.cpp` は受け付けるが、`AsmWriter.cpp` に出力する処理が無い］。LLVM 18.1 の IRパーサは読み込めるが、IR出力処理は出力しない |
-| `ptrtoaddr` 命令 | 10.2 節 | ［18.1 ソース確認済み：IRパーサと IR出力処理のソースファイルのいずれにも現れない］。導入版は ［公式資料で確認済み：LLVM 22.1.0 リリースノート］ |
+| 定数 `splat (...)` | 9.5 節 | ［18.1 ソース確認済み：`LLParser.cpp` は受け付けるが、`AsmWriter.cpp` に出力する処理が無い］。LLVM 18.1 の IRパーサは読み込めるが、IR出力処理は出力しない。LLVM 18.1.3 の LangRef には記載がある［公式資料で確認済み：LLVM 18.1.3 LangRef（Vector constants の「the preferred syntax is `splat (<Ty> Val)`」）］。IRパーサへの導入は LLVM 18 の分岐より前（2023 年 12 月のコミット 9c6693f。IRパーサと LangRef だけの変更で、IR出力処理は変更していない）で、IR出力処理が出力するのは LLVM 19 からである［公式資料で確認済み：GitHub の `llvm/llvm-project` のプルリクエスト #74620 と、タグ `llvmorg-19.1.0` の `AsmWriter.cpp`。`llvmorg-19.1.0` の `WriteConstantInternal` にはベクトル型の `ConstantInt`・`ConstantFP` を `splat (` の形で出力する処理があり、`llvmorg-18.1.3` には無い］ |
+| `ptrtoaddr` 命令 | 10.2 節 | ［18.1 ソース確認済み：IRパーサと IR出力処理のソースファイルのいずれにも現れない］。導入は LLVM 22 である［公式資料で確認済み：LLVM 22.1.0 リリースノート］ |
 | デバッグレコード `#dbg_*` | 10.16 節 | ［18.1 ソース確認済み：IRパーサと IR出力処理のソースファイルにデバッグレコードの解析・出力の処理が無い］。10.16 節も参照 |
 
-`splat` を除き、いずれも LLVM 18.1 に存在しないことは LLVM 18.1 のソースで確認している。`splat` は LLVM 18.1 の IRパーサが受け付けるが IR出力処理が出力しないことを、LLVM 18.1 のソースで確認している。
-
-本仕様の版は `18.1_irml1` の形で表す。前半の `18.1` は、本仕様が対象とする LLVM の版である。後半の `irml` に続く数字は、同じ LLVM の版を対象とする本仕様の中での版の番号で、1 から始まり、版を改めるたびに 1 ずつ増やす。対象とする LLVM の版を変えた場合は、前半をその LLVM の版にし、番号を 1 に戻す。
+`splat` は LLVM 18.1 の IRパーサが受け付けるが IR出力処理が出力しないため、本節の基準（IR出力処理が出力する形）により準備としての定義に含める。
 
 ### 1.2 記述の確認状態
 
@@ -138,23 +139,22 @@ LLVM-IRML は、LLVM のテキスト形式 IR を XML形式で表現するため
 | ［18.1 ソース確認済み］ | LLVM 18.1.3 のソース（`clang/` 以下の Clang のソースを含む）で確認した。主に IRパーサの `llvm/lib/AsmParser/LLLexer.cpp` と `llvm/lib/AsmParser/LLParser.cpp`、IR出力処理の `llvm/lib/IR/AsmWriter.cpp` の 3 つのソースファイルを用い、それ以外のファイルを用いた場合は参照表記の中にファイル名を記す |
 | ［Clang 18.1.3 で確認済み］ | 作業環境の Ubuntu パッケージの `clang` / `llvm-as` / `llvm-dis`（版 `1:18.1.3-1ubuntu1`）を実際に実行して確認した |
 
-版を LLVM 18.1.3 と記した［公式資料で確認済み］と、［18.1 ソース確認済み］に用いた文書とソースファイルは、LLVM 18.1.3（タグ `llvmorg-18.1.3`）のものである。それ以外の版の資料を用いた記述では、参照表記の中にその版を記している。参照した資料の一覧は 1.3 節に示す。作業環境の `clang` / `llvm-as` / `llvm-dis` も LLVM 18.1.3（Clang 18.1.3）である（上表）。10.14 節の Exception Handling in LLVM と 10.16 節の Source Level Debugging も、LLVM 18.1.3 の `llvm/docs/ExceptionHandling.rst` と `llvm/docs/SourceLevelDebugging.rst` で確認した。
+版を LLVM 18.1.3 と記した［公式資料で確認済み］と、［18.1 ソース確認済み］に用いた文書とソースファイルは、LLVM 18.1.3（タグ `llvmorg-18.1.3`）のものである。それ以外の版の資料を用いた記述では、参照表記の中にその版を記している。参照した資料の一覧は 1.3 節に示す。
 
 LLVM 18.1.8（タグ `llvmorg-18.1.8`）は LLVM 18.1 系の最終版である。`llvm/docs/LangRef.rst` の LLVM 18.1.3 と LLVM 18.1.8 の違いは、インラインアセンブリの文字列で使う SPARC 向けの修飾子 `L` `H` の説明 2 行が LLVM 18.1.8 で加わっていることだけで、`.ll` の構文に関わる違いは無い。`llvm/docs/ExceptionHandling.rst` と `llvm/docs/SourceLevelDebugging.rst` は、LLVM 18.1.3 と LLVM 18.1.8 とでバイト単位で同一である（SHA-256 が一致）。IR の主な処理のソースファイル、すなわち IRパーサの `llvm/lib/AsmParser/LLLexer.cpp` と `llvm/lib/AsmParser/LLParser.cpp`、IR出力処理の `llvm/lib/IR/AsmWriter.cpp` は、LLVM 18.1.3 と LLVM 18.1.8 とでバイト単位で同一である（両方の版のファイルの SHA-256 が一致）。したがって、本仕様の［18.1 ソース確認済み］の記述は LLVM 18.1.8 にもそのまま当てはまる。作業環境のツールは Ubuntu 24.04（noble）のパッケージ（版 `1:18.1.3-1ubuntu1`）である。この版は Debian 系の規則に従い、`1:` がエポック、`18.1.3` が公式の版、`-1` が Debian でのパッケージの 1 回目の改訂、`ubuntu1` が Ubuntu が Debian 版に加えた 1 回目の変更を表す。したがって公式の LLVM 18.1.3 との差分は、「公式の LLVM 18.1.3 → Debian の `1:18.1.3-1`」と「Debian 版 → Ubuntu の `ubuntu1`」の 2 段階からなる。
 
-- **Ubuntu の `ubuntu1` の変更**：Ubuntu 24.04 のパッケージの changelog によれば、mold を無効にして gold プラグインがビルドされるようにしたこと（LP: #2064187）と、`llvm-18-linker-tools` に gold が常に含まれるよう同梱物を明示したことの 2 点である。パッケージの構成の修正であり、コンパイラの挙動や IR の形式には関係しないため、本仕様と実装に影響しない。
+- **Ubuntu の `ubuntu1` の変更**：Ubuntu 24.04 のパッケージの changelog によれば、mold を無効にして gold プラグインがビルドされるようにしたこと（LP: #2064187）と、`llvm-18-linker-tools` に gold が常に含まれるよう同梱物を明示したことの 2 点である。パッケージの構成の修正であり、コンパイラの挙動や IR の形式には関係しないため、本仕様に影響しない。
 - **Debian の `-1` の変更**：Debian のパッケージは公式のソースに `debian/patches/` のパッチ群を当ててビルドされる。Ubuntu のパッケージのリポジトリ（1.3 節）のタグ `import/1%18.1.3-1ubuntu1`（パッチを当てる前）と `applied/1%18.1.3-1ubuntu1`（すべてのパッチを当てた後）で、作業環境と同じ版 `1:18.1.3-1ubuntu1` を確認した。
   - パッチを当てる前の `llvm/` と `clang/` は、公式の `llvmorg-18.1.3` と全ファイルが同一である。違いは、公式にある `clang/www`（ウェブサイト用の文書）が無いことだけである。
   - `debian/patches/series` のパッチは 86 個である。これらを当てても、次の部分は 1 バイトも変わらない：`llvm/lib/AsmParser` と `llvm/include/llvm/AsmParser`（`LLLexer.cpp`・`LLParser.cpp` を含む）、`llvm/lib/IR` と `llvm/include/llvm/IR`（`AsmWriter.cpp` を含む）、`llvm/lib/Bitcode`、`llvm/lib/IRReader`、`llvm/lib/IRPrinter`、`clang/lib/CodeGen` と `clang/include/clang/CodeGen`。
-  - 生成される IR の中身に影響しうるパッチは、32 ビット x86 の既定 CPU を `pentium4` から `i686` にするもの（`clang-baseline-fix-i386.patch`）、`pentium4` の機能から SSE2 を除くもの（`disable-sse2-old-x86.diff`）、ARM の EABI の既定の浮動小数点 ABI を softfp から soft にするもの（`26-set-correct-float-abi.diff`）、MIPS 向けのもの（`mips/mips-force-nomadd4.patch` ほか）、`strlcpy`/`strlcat` を組み込み関数として扱わないもの（`23-strlcpy_strlcat_warning_removed.diff`）である。いずれも特定のターゲットで付く属性の値（`"target-cpu"` など）や呼び出しの扱いを変えるだけで、`.ll` の構文は変えない。64 ビット x86 の既定 CPU は公式でも `x86-64` であり、実装のテストに用いた x86-64 向けの入力には関係しない。
+  - 生成される IR の中身に影響しうるパッチは、32 ビット x86 の既定 CPU を `pentium4` から `i686` にするもの（`clang-baseline-fix-i386.patch`）、`pentium4` の機能から SSE2 を除くもの（`disable-sse2-old-x86.diff`）、ARM の EABI の既定の浮動小数点 ABI を softfp から soft にするもの（`26-set-correct-float-abi.diff`）、MIPS 向けのもの（`mips/mips-force-nomadd4.patch` ほか）、`strlcpy`/`strlcat` を組み込み関数として扱わないもの（`23-strlcpy_strlcat_warning_removed.diff`）である。いずれも特定のターゲットで付く属性の値（`"target-cpu"` など）や呼び出しの扱いを変えるだけで、`.ll` の構文は変えない。64 ビット x86 の既定 CPU は公式でも `x86-64` であり、本仕様の記述には関係しない。
   - 残りのパッチは、Python スクリプトの `#!` の行、ビルドの設定、ドライバのパス（Linux と WebAssembly）などの変更である。
 
-  したがって、`.ll` の構文を扱う部分と Clang の IR 生成の部分は公式の LLVM 18.1.3 のソース（Clang を含む）と同一であり、Debian の変更は本仕様と実装に影響しない。
+  したがって、`.ll` の構文を扱う部分と Clang の IR 生成の部分は公式の LLVM 18.1.3 のソース（Clang を含む）と同一であり、Debian の変更は本仕様に影響しない。
 
 なお、本仕様で［Clang 18.1.3 で確認済み］とした事項は、いずれも同じ版の公式のソース（［18.1 ソース確認済み］）から予想される動作と一致しており、作業環境のツールが公式の LLVM 18.1.3 と異なる動作をした例は見つかっていない。
 
-本仕様に掲載した IR の記述例は、`llvm-as` 18.1.3 で検証している。命令 1 行などの断片は、関数の枠や値の宣言などの周囲を補って検証した。ただし次の例は、意図的に誤った入力か LLVM 18.1 に無い構文であり、`llvm-as` を通らない：6.3 節の未知の語 `newcc_2030`、14.1 節の `=` の無い `source_filename` の行、9.2 節の `getelementptr inbounds nuw`、10.16 節のデバッグレコード、13.2 節の `!2 = !"..."`。また、実装のテストに用いている入力は、LLVM 18.1 より後の版の構文と、未知の語や変換できない行の報告を試すための意図的に誤った入力を除き、すべて `llvm-as` 18.1.3 で検証している。さらにそれらを `llvm-as` と `llvm-dis` に通して得た LLVM 18.1.3 の実際の出力を変換し、`<unparsed>` が出ないことを確認している。
-
+本仕様に掲載した IR の記述例は、`llvm-as` 18.1.3 で検証している。命令 1 行などの断片は、関数の枠や値の宣言などの周囲を補って検証した。ただし次の例は、意図的に誤った入力か LLVM 18.1 に無い構文であり、`llvm-as` を通らない：6.3 節の未知の語 `newcc_2030`、18.1 節の `=` の無い `source_filename` の行、9.2 節の `getelementptr inbounds nuw`、10.16 節のデバッグレコード、14.2 節の `!2 = !"..."`。
 
 ### 1.3 参照資料
 
@@ -167,7 +167,7 @@ LLVM 18.1.8（タグ `llvmorg-18.1.8`）は LLVM 18.1 系の最終版である�
 | `llvm/docs/LangRef.rst` | LLVM Language Reference Manual |
 | `llvm/docs/ExceptionHandling.rst` | Exception Handling in LLVM |
 | `llvm/docs/SourceLevelDebugging.rst` | Source Level Debugging with LLVM |
-| `llvm/docs/Passes.rst` | LLVM's Analysis and Transform Passes（`verify` の項、14.5 節） |
+| `llvm/docs/Passes.rst` | LLVM's Analysis and Transform Passes（`verify` の項、18.5 節） |
 
 **LLVM のソース（GitHub の `llvm/llvm-project`、タグ `llvmorg-18.1.3`。Clang のソースを含む）**
 
@@ -179,11 +179,11 @@ LLVM 18.1.8（タグ `llvmorg-18.1.8`）は LLVM 18.1 系の最終版である�
 | `llvm/include/llvm/IR/Attributes.td` | 属性名の一覧（6.3 節） |
 | `llvm/lib/IR/Attributes.cpp` | 属性の文字列化（13 章） |
 | `llvm/include/llvm/IR/CallingConv.h` | 呼び出し規約の番号（6.3 節） |
-| `llvm/include/llvm/IR/Metadata.h` | メタデータの `StorageType`（13.2 節） |
+| `llvm/include/llvm/IR/Metadata.h` | メタデータの `StorageType`（14.2 節） |
 | `llvm/tools/llvm-dis/llvm-dis.cpp` ほか | `-preserve-ll-uselistorder`（6.5 節） |
-| `llvm/lib/IR/Verifier.cpp`、`llvm/tools/llvm-as/llvm-as.cpp` | `llvm-as` が行う IR の検証（14.5 節） |
+| `llvm/lib/IR/Verifier.cpp`、`llvm/tools/llvm-as/llvm-as.cpp` | `llvm-as` が行う IR の検証（18.5 節） |
 | `clang/lib/CodeGen/CodeGenTypes.cpp`、`clang/lib/AST/Type.cpp` | Clang の型名の付け方（5 章） |
-| `clang/include/clang/Driver/Options.td`、`clang/lib/Driver/ToolChains/Clang.cpp`、`clang/lib/CodeGen/BackendUtil.cpp` | Clang の `-emit-llvm-uselists`（6.5 節）、LTO のサマリーの出力（13.5 節） |
+| `clang/include/clang/Driver/Options.td`、`clang/lib/Driver/ToolChains/Clang.cpp`、`clang/lib/CodeGen/BackendUtil.cpp` | Clang の `-emit-llvm-uselists`（6.5 節）、LTO のサマリーの出力（17 章） |
 | `clang/lib/CodeGen/CGOpenMPRuntime.cpp`、`clang/lib/CodeGen/CGCall.cpp` | Clang が付ける文字列属性のキー（13 章） |
 
 **版の比較に用いた資料（タグ `llvmorg-18.1.8`）**
@@ -239,7 +239,8 @@ XML の属性は次の箇所でのみ用いる。それ以外の情報は全て�
 | `<header>` | `ModuleID` など | 4 章 |
 | `<Function_Attrs>` | `description` | 6.1 節 |
 | `<len>` | `type` `dynamic` `vscale` | 7.2 節、7.4 節 |
-| `<metadata_def>` | `storage` | 13.2 節 |
+| `<metadata_def>` | `storage` | 14.2 節 |
+| `<comment>` | `line` | 3.1 節 |
 
 ### 2.3 値を持たないキーワードは空要素である
 
@@ -255,6 +256,19 @@ XML の属性は次の箇所でのみ用いる。それ以外の情報は全て�
 | `icmp slt i32 %a, %b` | `i32`（オペランドの型） |
 | `call void @f()` | `void`（戻り値型） |
 | `ret void` | `void` |
+
+```xml
+<!-- %r = sext i32 %a to i64 -->
+<sext>
+  <output>%r</output>
+  <type>i32</type>
+  <input>%a</input>
+  <to>
+    <type>i64</type>
+  </to>
+  <metadata/>
+</sext>
+```
 
 この原則には例外がある。`alloca`、`getelementptr`、`load`、`store` では、opcode の直後の型を `<type>` で囲まず、コア型要素を命令の要素の直下に置く。`<len_info>` を伴う要素では、その中の `<type>` は次元を剥がした後の要素の型となる（7.2 節）。
 
@@ -276,9 +290,60 @@ XML の属性は次の箇所でのみ用いる。それ以外の情報は全て�
 | 呼び出しの `<attrs>` と `<bundles>` | `#N` が bundle より前（`call ptr @g(i32 1) #0 [ "deopt"(i32 1) ]`）［18.1 ソース確認済み］ | `<bundles>` の後に `<attrs>` と `<metadata>`（9 章、10.7 節） |
 | `load` `store` の `align` | `load atomic i32, ptr %p syncscope("agent") seq_cst, align 4` のように最後 | ポインタオペランドの要素の中の `<ptr>` の直後（`<syncscope>` と順序のキーワードより前、10.4 節、10.5 節） |
 
+```xml
+<!-- define internal i64 @f(i32 %a) { ... }  （修飾 internal は戻り値型より前に書かれるが、<args> の後に置く） -->
+<define>
+  <type>i64</type>
+  <func_name>@f</func_name>
+  <args>
+    <arg>
+      <type>i32</type>
+      <value>%a</value>
+    </arg>
+  </args>
+  <internal/>
+  <attrs/>
+  <metadata/>
+  <block>...</block>
+  <Function_Attrs/>
+</define>
+
+<!-- %v = call ptr @g(i32 1) #0 [ "deopt"(i32 1) ]  （#0 は bundle より前に書かれるが、<bundles> の後に置く） -->
+<call>
+  <output>%v</output>
+  <type>ptr</type>
+  <func_name>@g</func_name>
+  <args>
+    <arg>
+      <type>i32</type>
+      <value>1</value>
+    </arg>
+  </args>
+  <bundles>
+    <bundle>
+      <tag>deopt</tag>
+      <args>
+        <arg>
+          <type>i32</type>
+          <value>1</value>
+        </arg>
+      </args>
+    </bundle>
+  </bundles>
+  <attrs>
+    <attribute>#0</attribute>
+  </attrs>
+  <metadata/>
+</call>
+```
+
+### 2.6 変換は可逆である
+
+XML から、元の IR と同じ意味の IR に戻せる。可逆性の定義と対象は 1.1 節のとおりである。可逆性を定める理由の一つは、XML が IR の情報を失っていないことを、逆変換した IR と元の IR を比べて確かめられるようにするためである。手元の `.ll` を変換し、逆変換して `llvm-as` と `llvm-dis` に通した結果を元と比べれば、変換の回帰テストになる。なお、要素レベルの `<unparsed>`（18.2 節）の中身は IR に戻らない。
+
 ---
 
-## 3. 文書構造
+## 3. XML の構造
 
 ルート要素は `<LLVM-IRML>` である。`<header>` と `<summary>` を除き、子要素は入力ファイルにおける出現順に並ぶ。
 
@@ -296,7 +361,7 @@ XML の属性は次の箇所でのみ用いる。それ以外の情報は全て�
     <metadata_defs>
     <uselistorders>
     <unparsed>
-  <summary>                  0 個か 1 個（ある場合は常に最後、13.5 節）
+  <summary>                  0 個か 1 個（ある場合は常に最後、17 章）
 </LLVM-IRML>
 ```
 
@@ -322,11 +387,11 @@ XML の属性は次の箇所でのみ用いる。それ以外の情報は全て�
 
 該当する項目が 1 つも無いセクション要素は出力されない。
 
-モジュールのサマリーの行（13.5 節）は、入力のどこにあっても、ルート要素の最後の子要素 `<summary>` に 1 行ずつ `<line>` としてまとめる。サマリー以外の行との前後関係は残らないが、サマリーの行が参照する IR の本体の名前はその行より前に定義されていればよいため、サマリーの行を最後にまとめても問題は発生しない（13.5 節）。
+モジュールのサマリーの行（17 章）は、入力のどこにあっても、ルート要素の最後の子要素 `<summary>` に 1 行ずつ `<line>` としてまとめる。サマリー以外の行との前後関係は残らないが、サマリーの行が参照する IR の本体の名前はその行より前に定義されていればよいため、サマリーの行を最後にまとめても問題は発生しない（17 章）。
 
 ### 3.1 IR のコメント
 
-IR のコメント（`;` から行末まで）のうち、他の要素や属性に変換するもの（`; ModuleID = ...`（4 章）、`; Function Attrs: ...`（6.1 節））を除くすべてを、`<comment>` 要素として残す。`<comment>` の内容は `;` の後ろの文字列である（下記）。ただし、モジュールのサマリーの行の末尾のコメントと、サマリーの行の前後のコメントだけの行（下記）は、`<comment>` にせず、行のまま `<summary>` の `<line>` に残す（13.5 節）。
+IR のコメント（`;` から行末まで）のうち、他の要素や属性に変換するもの（`; ModuleID = ...`（4 章）、`; Function Attrs: ...`（6.1 節））を除くすべてを、`<comment>` 要素として残す。`<comment>` の内容は `;` の後ろの文字列である（下記）。ただし、モジュールのサマリーの行の末尾のコメントと、サマリーの行の前後のコメントだけの行（下記）は、`<comment>` にせず、行のまま `<summary>` の `<line>` に残す（17 章）。
 
 **行の末尾のコメントの位置**：コードの行の末尾に書かれたコメントは、その行を変換した要素のうち最後のものの後に置く。変換した要素が 1 つであれば、その要素の閉じタグの直前（最後の子要素の後）になる。複数の行を含む要素では、その行から作られた子要素の後に置く。同じ位置に複数のコメントが入る場合は、入力の順に並べる。
 
@@ -366,12 +431,12 @@ IR のコメント（`;` から行末まで）のうち、他の要素や属性�
 
 - 関数の最後の命令と `}` の間にあるもの：`<define>` の中の最後の `<block>`（`<uselistorders>` があればその後）の後、`<Function_Attrs>` の前に置く
 - 複数行にまたがる命令の途中にあるもの：その命令の要素の中の、最初の子要素の前に置く
-- モジュールのサマリーの行（13.5 節）の直前にあるもの：`<comment>` にせず、行のまま `<summary>` の `<line>` として、その行の `<line>` の前に置く
+- モジュールのサマリーの行（17 章）の直前にあるもの：`<comment>` にせず、行のまま `<summary>` の `<line>` として、その行の `<line>` の前に置く
 - ファイルの末尾にあって次のコードの行が無いもの：最後のコードの行がサマリーの行であれば、行のまま `<summary>` の最後の `<line>` とする。そうでなければルート要素の最後（`<summary>` があればその後）に置く
 
-モジュールレベルの `<unparsed>` の `<line>`（14.1 節）と `<summary>` の `<line>`（13.5 節）は元の行をコメントごと保持するため、`<comment>` は出力しない。
+モジュールレベルの `<unparsed>` の `<line>`（18.1 節）と `<summary>` の `<line>`（17 章）は元の行をコメントごと保持するため、`<comment>` は出力しない。
 
-`<Function_Attrs>` を最後の子要素とする規則（6.1 節）など、子要素の位置や数についての規定は、`<comment>` を除いた子要素について述べる。`<header>` を常に先頭とする規則（3 章）も同じで、`<header>` の前に header の行のコメントの `<comment>` が来ることがある。XPath で要素を数えたり位置で選んだりする場合は、`*[not(self::comment)]` のように `<comment>` を除く（17 章）。
+`<Function_Attrs>` を最後の子要素とする規則（6.1 節）など、子要素の位置や数についての規定は、`<comment>` を除いた子要素について述べる。`<header>` を常に先頭とする規則（3 章）も同じで、`<header>` の前に header の行のコメントの `<comment>` が来ることがある。XPath で要素を数えたり位置で選んだりする場合は、`*[not(self::comment)]` のように `<comment>` を除く（21 章）。
 
 **内容**：`;` の後ろの文字列を、空白も含めて書かれたとおりに `<comment>` の内容とする。`--` などを含んでいても変えないため、元のコメントの文字列に完全に戻せる。
 
@@ -449,12 +514,12 @@ entry:                 ; a label note
 
 | 場合 | 例 | 節 |
 |---|---|---|
-| 引用符で囲まれた文字列・名前（`%` `@` `$` `!` `c` の接頭辞を含む） | `<name>%"class.std::type_info"</name>` | 5 章、14.6 節 |
-| 引用符を除いて文字列を入れる要素：`<string_attr>` の `<key>` と `<value>`、`<asm_string>`、`<constraints>`、`<module_asm>`、`<section>`、`<partition>`、`<gc>`、`<code_model>`、`<syncscope>`、operand bundle の `<tag>`、ターゲット拡張型の `<name>` | `<asm_string>movl $1, $0</asm_string>` | 6.3 節、7.3 節、9 章、10.7 節、11 章、13.3 節 |
-| メタデータの中身：`<metadata_def>` `<named_metadata>` の中、`DI` で始まる要素の中、`<metadata>` の `<data>` の `<value>`、`!` で始まる内容（`metadata !{i32 0, i32 1}` などのオペランド、9.5 節）、`<summary>` の中 | `<flags>DIFlagTypePassByValue \| DIFlagNonTrivial</flags>` | 13 章 |
-| 入力を書かれたとおりに残す要素：`<comment>`、`<unparsed>` | | 3.1 節、14 章 |
+| 引用符で囲まれた文字列・名前（`%` `@` `$` `!` `c` の接頭辞を含む） | `<name>%"class.std::type_info"</name>` | 5 章、18.6 節 |
+| 引用符を除いて文字列を入れる要素：`<string_attr>` の `<key>` と `<value>`、`<asm_string>`、`<constraints>`、`<module_asm>`、`<section>`、`<partition>`、`<gc>`、`<code_model>`、`<syncscope>`、operand bundle の `<tag>`、ターゲット拡張型の `<name>` | `<asm_string>movl $1, $0</asm_string>` | 6.4 節、7.3 節、9 章、10.7 節、10.13 節、11 章、13 章、15 章 |
+| メタデータの中身：`<metadata_def>` `<named_metadata>` の中、`DI` で始まる要素の中、`<metadata>` の `<data>` の `<value>`、`!` で始まる内容（`metadata !{i32 0, i32 1}` などのオペランド、9.5 節）、`<summary>` の中 | `<flags>DIFlagTypePassByValue \| DIFlagNonTrivial</flags>` | 9.4 節、14 章、17 章 |
+| 入力を書かれたとおりに残す要素：`<comment>`、`<unparsed>` | | 3.1 節、18 章 |
 
-これ以外の要素の内容に区切り文字があれば、構文の誤りとする。変換器はこのような内容を出力しない。変換の結果がこのような内容を含むことになった場合は、変換器の誤りとして、XML を出力せずに中止する（14.5 節）。Schematron（18.1 節）はこれを誤りとして報告する。ただし、内容が空白だけの要素は対象としない（`<comment>` を取り除いた後の `<header>` など）。
+これ以外の要素の内容に区切り文字があれば、構文の誤りとする。変換器はこのような内容を出力しない。変換の結果がこのような内容を含むことになった場合は、変換器の誤りとして、XML を出力せずに中止する（18.5 節）。Schematron（22.1 節）はこれを誤りとして報告する。ただし、内容が空白だけの要素は対象としない（`<comment>` を取り除いた後の `<header>` など）。
 
 ---
 
@@ -480,9 +545,9 @@ entry:                 ; a label note
 
 値を囲む引用符は取り除く。`target <名前> = ...` は一般に `target_<名前>` という属性名に変換されるため、将来 LLVM が新しい `target` 行を導入しても属性が増えるだけで済む。
 
-変換するのは、`source_filename = "..."` と `target <名前> = "..."` の形の行に限る。ここで `<名前>` は英字か `_` で始まり英数字と `_` からなる語、値は引用符で囲んだ 1 つの文字列である。LLVM 18.1.3 の IRパーサも、これらの行の値として文字列定数 1 つだけを受け付ける［18.1 ソース確認済み：`parseSourceFileName` と `parseTargetDefinition` は `=` の後に `parseStringConstant` を呼ぶ］。`=` や値が欠けている行など、この形に当てはまらない行は `<header>` に入れず、モジュールレベルの `<unparsed>`（14.1 節）に残す。
+変換するのは、`source_filename = "..."` と `target <名前> = "..."` の形の行に限る。ここで `<名前>` は英字か `_` で始まり英数字と `_` からなる語、値は引用符で囲んだ 1 つの文字列である。LLVM 18.1.3 の IRパーサも、これらの行の値として文字列定数 1 つだけを受け付ける［18.1 ソース確認済み：`parseSourceFileName` と `parseTargetDefinition` は `=` の後に `parseStringConstant` を呼ぶ］。`=` や値が欠けている行など、この形に当てはまらない行は `<header>` に入れず、モジュールレベルの `<unparsed>`（18.1 節）に残す。
 
-これらの行は、モジュールの先頭（コメントと空行を除いて、ほかのどの文よりも前）にだけ書ける。LLVM 18.1 の IRパーサは、先頭にあるこれらの行だけを読み、ほかの文より後にあるものは誤りとする［18.1 ソース確認済み：`LLParser::Run` は `parseTargetDefinitions` で先頭のこれらの行を読んでから `parseTopLevelEntities` に移り、`parseTopLevelEntities` はこれらの行を `expected top-level entity` のエラーとする］。ほかの文より後にある `source_filename`・`target` の行は、誤った入力として変換を中止する（14.5 節）。同じ種類の行が 2 つ以上あれば、後の行の値が使われる［18.1 ソース確認済み：`parseTargetDefinitions` は値をそのつど設定する］。
+これらの行は、モジュールの先頭（コメントと空行を除いて、ほかのどの文よりも前）にだけ書ける。LLVM 18.1 の IRパーサは、先頭にあるこれらの行だけを読み、ほかの文より後にあるものは誤りとする［18.1 ソース確認済み：`LLParser::Run` は `parseTargetDefinitions` で先頭のこれらの行を読んでから `parseTopLevelEntities` に移り、`parseTopLevelEntities` はこれらの行を `expected top-level entity` のエラーとする］。ほかの文より後にある `source_filename`・`target` の行は、誤った入力として変換を中止する（18.5 節）。同じ種類の行が 2 つ以上あれば、後の行の値が使われる［18.1 ソース確認済み：`parseTargetDefinitions` は値をそのつど設定する］。
 
 ---
 
@@ -497,7 +562,7 @@ entry:                 ; a label note
 | 不透明型 `opaque` | `<opaque/>` を持つ `<ident_struct>` | 5.3 節 |
 | それ以外（`i64` など） | 誤った入力として変換を中止する | 5.4 節 |
 
-`<name>` には `%` を含む型名をそのまま入れる。名前が引用符で囲まれている場合（`%"class.std::type_info" = type { ptr, ptr }`）は、引用符も含めて書かれたとおりに入れる（`<name>%"class.std::type_info"</name>`）。ただし、引用符が要らない名前を引用符で囲んだもの（`%"foo"`）は、IR出力処理と同じく引用符を除いた形にする（14.6 節）。Clang 18.1.3 は C++ の名前空間を含む型名をこの形で出力する［Clang 18.1.3 で確認済み］。`%class.` や `%struct.` という接頭辞は Clang が付ける命名規約にすぎず［18.1 ソース確認済み：`clang/lib/CodeGen/CodeGenTypes.cpp` の `addRecordTypeName` が、`RD->getKindName()` の種別名とピリオドを型名の先頭に付ける。種別名は `clang/lib/AST/Type.cpp` の `TypeWithKeyword::getKeywordName` による `class` `struct` `union` `__interface` `enum` のいずれか］、LLVM の型定義の構文には class と struct を区別する記述が無い［18.1 ソース確認済み：`parseNamedType` は `%名前 = type` の後に構造体本体または型を読むのみ］ため、接頭辞で要素を分けることはしない。
+`<name>` には `%` を含む型名をそのまま入れる。名前が引用符で囲まれている場合（`%"class.std::type_info" = type { ptr, ptr }`）は、引用符も含めて書かれたとおりに入れる（`<name>%"class.std::type_info"</name>`）。ただし、引用符が要らない名前を引用符で囲んだもの（`%"foo"`）は、IR出力処理と同じく引用符を除いた形にする（18.6 節）。Clang 18.1.3 は C++ の名前空間を含む型名をこの形で出力する［Clang 18.1.3 で確認済み］。`%class.` や `%struct.` という接頭辞は Clang が付ける命名規約にすぎず［18.1 ソース確認済み：`clang/lib/CodeGen/CodeGenTypes.cpp` の `addRecordTypeName` が、`RD->getKindName()` の種別名とピリオドを型名の先頭に付ける。種別名は `clang/lib/AST/Type.cpp` の `TypeWithKeyword::getKeywordName` による `class` `struct` `union` `__interface` `enum` のいずれか］、LLVM の型定義の構文には class と struct を区別する記述が無い［18.1 ソース確認済み：`parseNamedType` は `%名前 = type` の後に構造体本体または型を読むのみ］ため、接頭辞で要素を分けることはしない。
 
 型定義の型名を他の箇所で参照するときの表し方は、5.5 節に定める。
 
@@ -574,9 +639,14 @@ LLVM 18.1.3 の LangRef と公式の LLVM 18.1.3 の IR出力処理では、`%�
 
 この状態は、LLVM 3.0 での型システムの書き換えによるものである。それ以前は型名が型とは別のハッシュ表で管理されていたが、3.0 からは型名が型そのものの一部となり、名前を持てる型は identified な構造体型だけになった［公式資料で確認済み：LLVM Project Blog「LLVM 3.0 Type System Rewrite」（2011 年 11 月）］。
 
-LLVM 3.0 以降、名前を持てる型は identified な構造体型だけであり、右辺が構造体型（`{ ... }`、`<{ ... }>`、`opaque`）でない型定義（`%int = type i64` など）は LLVM IR の型として存在しない。本仕様ではこれを誤った入力とし、変換器はエラーとして変換を中止する（14.5 節）。
+右辺が構造体型（`{ ... }`、`<{ ... }>`、`opaque`）でない型定義（`%int = type i64` など）は LLVM IR の型として存在しない。本仕様ではこれを誤った入力とし、変換器はエラーとして変換を中止する（18.5 節）。
 
 なお、LLVM 18.1 の IRパーサはこの形を、古いファイルとの互換のための型の別名として受け付け、読み込むときに右辺の型に置き換える［18.1 ソース確認済み：`parseStructDefinition` は構造体でない右辺を「a random type alias, which we accept for compatibility with old files」として読み、前方参照と再帰を禁じる］。IR出力処理は型の別名を出力しない（上記）ため、本仕様ではこの形を扱わない。
+
+```llvm
+%int = type i64        ; 右辺が構造体型でない：誤った入力として変換を中止する
+%S = type { i32, i8 }  ; 構造体型：5.1 節のとおり変換する
+```
 
 ### 5.5 型名の参照
 
@@ -649,7 +719,7 @@ LLVM 3.0 以降、名前を持てる型は identified な構造体型だけで�
 
 `<attrs>` と `<metadata>` は内容が空でも必ず出力する。
 
-`<attrs>` と `<metadata>` は修飾より後に置く。この並びは `<declare>` でも `<global>` でも同じで、修飾の数に関わらず `<attrs>` `<metadata>` の順で隣接する。`<declare>` はブロックを持たないため、結果として `<metadata>` が `<Function_Attrs>` の 1 つ前、すなわち最後から 2 番目の子要素になる。
+`<attrs>` と `<metadata>` は修飾より後に置く。この並びは `<declare>` でも `<global>` でも同じで、修飾の数に関わらず `<attrs>` `<metadata>` の順で隣接する。`<declare>` はブロックを持たないため、結果として `<metadata>` が `<Function_Attrs>` の 1 つ前、すなわち最後から 2 番目の子要素になる（要素レベルの `<unparsed>` を除く。18.2 節）。
 
 **戻り値属性**（`define noundef i32 @main()` の `noundef` など）は `<type>` の直後に `<ret_attrs>` としてまとめる。中身は `<arg>` の引数属性と同じ形で、値を持たないものは空要素、値を持つものは `<align>8</align>` のように内容を持つ要素とする。文字列の戻り値属性（`define "rk" ptr @f()` の `"rk"` など）も、6.4 節と同じく `<string_attr>` として `<ret_attrs>` に入れる。戻り値属性を持たない関数には `<ret_attrs>` を出力しない。戻り値属性が呼び出し規約の後、戻り値型の前に出力されることは［18.1 ソース確認済み］。
 
@@ -664,7 +734,7 @@ LLVM 18.1 の `AsmWriter.cpp`（`printFunction`）は、引数リストの後の
 [comdat [($name)]] [align N] [gc "name"] [prefix 定数] [prologue 定数] [personality 定数]
 ```
 
-関数属性は属性グループ参照 `#N` として出力され、属性を 1 つずつ書き並べる形では出力されない［18.1 ソース確認済み：`printFunction` は関数属性を `" #" << getAttributeGroupSlot(...)` としてだけ出力する］。一方 LLVM 18.1.3 の LangRef の文法は、引数リストの後に関数属性を直接書くこと（`[fn Attrs]`）を認めている［公式資料で確認済み：LLVM 18.1.3 LangRef（Functions）］。このように直接書かれた関数属性（`define void @f() minsize "frame-pointer"="all" {`）は、LLVM 18.1 の IR出力処理が出力しない形であり、Clang 18.1 の出力には現れない。IR出力処理はこれらを 1 つの属性グループにまとめて `#N` と出力する［Clang 18.1.3 で確認済み：`llvm-as` と `llvm-dis` に通すと `#0` と `attributes #0 = { minsize "frame-pointer"="all" }` になる］。本仕様では、直接書かれた関数属性は要素にせず、書かれたとおりに `<unparsed>` として報告する（14 章）。文字列の属性（`"k"="v"`）、文字列でない属性（`nounwind`、`memory(read)` など）、古い書き方の属性（`readnone` など、14.6 節）のいずれも同じである。
+関数属性は属性グループ参照 `#N` として出力され、属性を 1 つずつ書き並べる形では出力されない［18.1 ソース確認済み：`printFunction` は関数属性を `" #" << getAttributeGroupSlot(...)` としてだけ出力する］。一方 LLVM 18.1.3 の LangRef の文法は、引数リストの後に関数属性を直接書くこと（`[fn Attrs]`）を認めている［公式資料で確認済み：LLVM 18.1.3 LangRef（Functions）］。このように直接書かれた関数属性（`define void @f() minsize "frame-pointer"="all" {`）は、LLVM 18.1 の IR出力処理が出力しない形であり、Clang 18.1 の出力には現れない。IR出力処理はこれらを 1 つの属性グループにまとめて `#N` と出力する［Clang 18.1.3 で確認済み：`llvm-as` と `llvm-dis` に通すと `#0` と `attributes #0 = { minsize "frame-pointer"="all" }` になる］。本仕様では、直接書かれた関数属性は要素にせず、書かれたとおりに `<unparsed>` として報告する（18 章）。文字列の属性（`"k"="v"`）、文字列でない属性（`nounwind`、`memory(read)` など）、古い書き方の属性（`readnone` など、18.6 節）のいずれも同じである。
 
 ```xml
 <!-- define void @f() minsize "frame-pointer"="all" { ret void } -->
@@ -753,9 +823,9 @@ LLVM 18.1 の `AsmWriter.cpp`（`printFunction`）は、引数リストの後の
 </attribute_group>
 ```
 
-形が誤っている引数（`memory(argmem: read, read)` のように既定の種類が後にあるもの、未知の名前など）は、LLVM 18.1 の IRパーサも受け付けない［18.1 ソース確認済み：上記の解析関数がエラーにする］。本仕様ではこれらを誤った入力とし、変換を中止する（14.5 節）。
+形が誤っている引数（`memory(argmem: read, read)` のように既定の種類が後にあるもの、未知の名前など）は、LLVM 18.1 の IRパーサも受け付けない［18.1 ソース確認済み：上記の解析関数がエラーにする］。本仕様ではこれらを誤った入力とし、変換を中止する（18.5 節）。
 
-値を持たない修飾として扱うのは、リンケージ・可視性・`unnamed_addr` 類に限る。関数属性かどうかは、`llvm/include/llvm/IR/Attributes.td` の定義と照合した属性名の一覧で判断する［18.1 ソース確認済み：実装の関数属性・引数属性の一覧は、同ファイルで関数（`FnAttr`）、引数（`ParamAttr`）、戻り値（`RetAttr`）に付くとされる属性と一致する］。**これらの規則のいずれにも当てはまらない記述は要素にせず、14 章の `<unparsed>` として報告する。** 未知の語を空要素にすると、`@__gxx_personality_v0` のような値がタグ名になってしまうためである。
+値を持たない修飾として扱うのは、リンケージ・可視性・`unnamed_addr` 類に限る。本仕様で関数属性と呼ぶのは、`llvm/include/llvm/IR/Attributes.td` の定義で関数（`FnAttr`）に付くとされる属性であり、引数属性・戻り値属性と呼ぶのは、同ファイルで引数（`ParamAttr`）・戻り値（`RetAttr`）に付くとされる属性である［18.1 ソース確認済み］。**これらの規則のいずれにも当てはまらない記述は要素にせず、18 章の `<unparsed>` として報告する。** 未知の語を空要素にすると、`@__gxx_personality_v0` のような値がタグ名になってしまうためである。
 
 戻り値型より前に未知の語がある場合も、その語だけを `<unparsed>` とし、後続の戻り値型・関数名・引数は通常どおり解析する。
 
@@ -822,7 +892,7 @@ LLVM 18.1 の `AsmWriter.cpp`（`printFunction`）は、引数リストの後の
 
 引数の `<type>` は 7.10 節の規則で記述する。`ptr addrspace(1)` は `<type>ptr</type><addrspace>1</addrspace>` となり、構造体や配列の型は `<type>` の中にコア型要素を置く。
 
-型を 1 つ取る引数属性 `byval` `byref` `elementtype` `inalloca` `preallocated` `sret` は、括弧の中が必ず型 1 つである［18.1 ソース確認済み：`llvm/include/llvm/IR/Attributes.td` で `TypeAttr` と定義され、`LLParser.cpp` の `parseRequiredTypeAttr` が `(` の後に型を 1 つだけ読む］。その型は、7.10 節の規則（`<type>` 以外の要素名で型を表す位置）に従い、属性の要素の中に `<type>` を置いて記述する。型が関数型（`elementtype(void ())` など）の場合は、`alias` の値の型（11 章）と同じく `<type>` の中に `<function>` を置く［llvm/test で確認済み：`CodeGen/X86/statepoint-ra.ll` などの `elementtype(i32 (i32, ptr addrspace(1), i32))` を LLVM 18.1.3 の `llvm-as` が受け付ける］。
+型を 1 つ取る引数属性 `byval` `byref` `elementtype` `inalloca` `preallocated` `sret` は、括弧の中が必ず型 1 つである［18.1 ソース確認済み：`llvm/include/llvm/IR/Attributes.td` で `TypeAttr` と定義され、`LLParser.cpp` の `parseRequiredTypeAttr` が `(` の後に型を 1 つだけ読む］。その型は、7.10 節の規則（`<type>` 以外の要素名で型を表す位置）に従い、属性の要素の中に `<type>` を置いて記述する。型が関数型（`elementtype(void ())` など）の場合は、`alias` の値の型（11 章）と同じく `<type>` の中に `<function>` を置く［Clang 18.1.3 で確認済み：LLVM 18.1.3 の `llvm/test/CodeGen/X86/statepoint-ra.ll` などの `elementtype(i32 (i32, ptr addrspace(1), i32))` を `llvm-as` が受け付ける］。
 
 ```xml
 <!-- ptr byval(<8 x i32>) %a -->
@@ -840,8 +910,8 @@ LLVM 18.1 の `AsmWriter.cpp`（`printFunction`）は、引数リストの後の
 </arg>
 ```
 
-
 `define` の引数に名前が無い場合（`define void @f(ptr)`）は、その番号を名前として `<value>%0</value>` を置く。LLVM 18.1 の IR出力処理は、名前の無い引数を `%0` のように番号で出力する［18.1 ソース確認済み：`printArgument` は名前の無い引数に `" %" << Slot` を出力する］ので、XML は IR出力処理が出力する形の場合と同じになる。`declare` の名前の無い引数には `<value>` を置かない。
+
 ### 6.5 `<uselistorders>`
 
 `uselistorder` と `uselistorder_bb` は、値の use list の順序を指定する行である。use list の指定は命令ではなく、IR の意味には影響しない。関数内では最後の基本ブロックの終端命令より後に置かれる［公式資料で確認済み：LLVM 18.1.3 LangRef（Use-list Order Directives）］。`uselistorder_bb` は、`blockaddress()` でアドレスを取られた基本ブロックの use list を、その関数の外から並べ替えるためのものである［公式資料で確認済み：LLVM 18.1.3 LangRef（同上）］。
@@ -916,7 +986,7 @@ LangRef の構文の行は `uselistorder_bb @function, %block { <order-indexes> 
 
 停止した時点で残った型が**コア型**であり、記録した次元の列を**次元列**と呼ぶ。
 
-名前付きの型（`%class.bm1` など）は定義に置き換えず、そのままコア型とする。コア型が名前付きの型であれば `<structure><type>%class.bm1</type></structure>` となり、その型がパック構造体であれば `<packed_structure><type>…</type></packed_structure>` となる（5.5 節）。名前の無い構造体（`{ ... }`）はフィールドの数に関わらず中に進まず、`<structure>` の中にメンバーを並べる。パック構造体（`<{ ... }>`）は、整列が 1 バイトで要素の間に詰め物が無く、通常の構造体とレイアウトが異なるため、ベクトルと同じく別のコア型要素 `<packed_structure>` とし、その中にメンバーを並べる。ベクトル `<N x T>` も繰り返しの対象ではないため、そこで停止してコア型となる。
+名前付きの型（`%class.bm1` など）は定義に置き換えず、そのままコア型とする。コア型が名前付きの型であれば `<structure><type>%class.bm1</type></structure>` となり、その型がパック構造体であれば `<packed_structure><type>…</type></packed_structure>` となる（5.5 節）。名前の無い構造体（`{ ... }`）はフィールドの数に関わらず中に進まず、`<structure>` の中にメンバーを並べる。パック構造体（`<{ ... }>`）は別のコア型要素 `<packed_structure>` とし（5.2 節）、その中にメンバーを並べる。ベクトル `<N x T>` も繰り返しの対象ではないため、そこで停止してコア型となる。
 
 次元列が空でなければ配列であり、7.2 節の形を取る。空であればコア型そのものが 7.3 から 7.5 節のいずれかの形を取る。
 
@@ -972,7 +1042,7 @@ LangRef の構文の行は `uselistorder_bb @function, %block { <order-indexes> 
 
 属性が無い `<len>` は整数リテラルである。LLVM の配列型 `[N x T]` の `N` は必ず符号なし整数リテラルである［18.1 ソース確認済み：`parseArrayVectorType`］ため、`dynamic="true"` が現れるのは `alloca` の要素数オペランドに由来する最外次元のみである。
 
-整数リテラルは 10 進で書かれたものも 16 進で書かれたもの（`u0x10`）も、書かれたとおりに `<len>` に入れる（14.6 節）。
+整数リテラルは 10 進で書かれたものも 16 進で書かれたもの（`u0x10`）も、書かれたとおりに `<len>` に入れる（18.6 節）。
 
 `alloca` の要素数オペランドは、他のオペランドと同じく値である。LLVM 18.1 の IRパーサは要素数を `parseTypeAndValue` で読み、整数型であることだけを確かめる［18.1 ソース確認済み：`parseAlloc` の `element count must have integer type`］ため、定数式も書ける。要素数が定数式の場合は、`<len>` の中身を 9.5 節の規則で記述し、定数式の要素を置く。`ConstantInt` でない要素数を持つ `alloca` は大きさが実行時に決まる alloca と同じに扱われる［18.1 ソース確認済み：`AllocaInst::isStaticAlloca` は要素数が `ConstantInt` でなければ false を返す］ので、`dynamic="true"` を付ける。
 
@@ -1024,7 +1094,7 @@ LangRef の構文の行は `uselistorder_bb @function, %block { <order-indexes> 
 
 型の引数には任意の型を書ける［18.1 ソース確認済み：`parseTargetExtType` は型の引数を `parseType(TypeParam, /*AllowVoid=*/true)` で読む］。型の引数はコア型要素で表すため、アドレス空間（本節）、配列（7.2 節）、名前付きの型（5.5 節）の規則がそのまま当てはまる。`void` は `<var><type>void</type></var>` とする。
 
-名前が引用符で囲まれた文字列でないもの、型の引数が整数の引数より後にあるもの、型としても符号なし整数としても読めない引数を持つものは、LLVM 18.1 の IRパーサが受け付けない［18.1 ソース確認済み：`parseTargetExtType` は名前を `parseStringConstant` で読み、整数の引数の後に型が来ると `expected uint32 param` のエラーとし、それ以外の引数は `parseType` で読む］。本仕様ではこれらを誤った入力とし、変換器はエラーとして変換を中止する（14.5 節）。たとえば LLVM 18.1 の IR出力処理は、型の引数が名前付きの型であるとき `target("x", %struct.S = type { i32 })` のように型の定義の形で出力するが、この出力は LLVM 18.1 の IRパーサが受け付けない［Clang 18.1.3 で確認済み：`llvm-as` と `llvm-dis` で往復させた出力を `llvm-as` に通すと `expected ')' in target extension type` のエラーになる］ため、誤った入力となる。
+名前が引用符で囲まれた文字列でないもの、型の引数が整数の引数より後にあるもの、型としても符号なし整数としても読めない引数を持つものは、LLVM 18.1 の IRパーサが受け付けない［18.1 ソース確認済み：`parseTargetExtType` は名前を `parseStringConstant` で読み、整数の引数の後に型が来ると `expected uint32 param` のエラーとし、それ以外の引数は `parseType` で読む］。本仕様ではこれらを誤った入力とし、変換器はエラーとして変換を中止する（18.5 節）。たとえば LLVM 18.1 の IR出力処理は、型の引数が名前付きの型であるとき `target("x", %struct.S = type { i32 })` のように型の定義の形で出力するが、この出力は LLVM 18.1 の IRパーサが受け付けない［Clang 18.1.3 で確認済み：`llvm-as` と `llvm-dis` で往復させた出力を `llvm-as` に通すと `expected ')' in target extension type` のエラーになる］ため、誤った入力となる。
 
 ```xml
 <!-- target("spirv.Image", i8, 1) -->
@@ -1072,7 +1142,7 @@ LangRef の構文の行は `uselistorder_bb @function, %block { <order-indexes> 
 </var>
 ```
 
-**型付きポインタ**（`i8*`、`[4 x i32]*`、`%T addrspace(1)*` のように、指す先の型を書いたポインタ型）は、LLVM 18.1 の IR に含まれない。LLVM 18.1.3 の LangRef は、型付きポインタを LLVM 15 より前のポインタ型の書き方として説明している［公式資料で確認済み：LLVM 18.1.3 LangRef（Pointer Type）の「Prior to LLVM 15, pointer types also specified a pointee type, such as `i8*` …」］。LLVM 18.1 の IRパーサは、古いファイルのためにこれを受け付けて `ptr` として読む［18.1 ソース確認済み：`parseType` は `Type '*'` を `PointerType::getUnqual` で読む］が、本仕様は LLVM 18.1 の IR だけを対象とするため、型付きポインタを誤った入力とし、変換器はエラーとして変換を中止する（14.5 節）。LLVM 18.1 の IR では、文字列とコメントの外にある `*` は型付きポインタの `*` だけである［18.1 ソース確認済み：`LLLexer.cpp` が `*` を字句 `lltok::star` とし、`LLParser.cpp` がこれを受け付けるのは `parseType` の型付きポインタの箇所だけである（`ptr*` はエラーとする）］。そこで変換器は、文字列とコメントの外に `*` がある入力をエラーとする。
+**型付きポインタ**（`i8*`、`[4 x i32]*`、`%T addrspace(1)*` のように、指す先の型を書いたポインタ型）は、LLVM 18.1 の IR に含まれない。LLVM 18.1.3 の LangRef は、型付きポインタを LLVM 15 より前のポインタ型の書き方として説明している［公式資料で確認済み：LLVM 18.1.3 LangRef（Pointer Type）の「Prior to LLVM 15, pointer types also specified a pointee type, such as `i8*` …」］。LLVM 18.1 の IRパーサは、古いファイルのためにこれを受け付けて `ptr` として読む［18.1 ソース確認済み：`parseType` は `Type '*'` を `PointerType::getUnqual` で読む］が、本仕様は LLVM 18.1 の IR だけを対象とするため、型付きポインタを誤った入力とし、変換器はエラーとして変換を中止する（18.5 節）。LLVM 18.1 の IR では、文字列とコメントの外にある `*` は型付きポインタの `*` だけである［18.1 ソース確認済み：`LLLexer.cpp` が `*` を字句 `lltok::star` とし、`LLParser.cpp` がこれを受け付けるのは `parseType` の型付きポインタの箇所だけである（`ptr*` はエラーとする）］。そこで変換器は、文字列とコメントの外に `*` がある入力をエラーとする。
 
 ### 7.4 ベクトル
 
@@ -1241,7 +1311,7 @@ LangRef の構文の行は `uselistorder_bb @function, %block { <order-indexes> 
 
 ### 7.8 変換例
 
-以下は `alloca` に与えた型と、そこから生成される記述の対応である。いずれも実際の変換結果である。
+以下は `alloca` に与えた型と、そこから生成される記述の対応である。いずれも本仕様に従った変換結果である。
 
 **スカラ** — `alloca double`
 
@@ -1521,6 +1591,8 @@ LangRef の構文の行は `uselistorder_bb @function, %block { <order-indexes> 
 
 呼び出しの明示的な関数型 `(ptr, ...)` は、`<func_type>` の中の `<args>` に、引数の型ごとの `<arg>` と可変長引数の `<vararg/>` を並べる（10.7 節）。各 `<arg>` の型も本節の規則で記述する。
 
+---
+
 ## 8. 基本ブロック
 
 `<define>` の直下に `<block>` が並ぶ。
@@ -1539,12 +1611,14 @@ LangRef の構文の行は `uselistorder_bb @function, %block { <order-indexes> 
 
 `<label>` は必ず存在する。ラベルを持たない暗黙の entry ブロックでは `<label/>` と空になる。
 
-関数の定義は `{`、1 つ以上の基本ブロック、`}` からなり、各基本ブロックは終端命令（`ret` `br` `switch` など、10 章）で終わる。関数内の `uselistorder`（6.5 節）は、最後の基本ブロックの終端命令より後に置く。LangRef は、関数の定義が基本ブロックの並びを含み、各基本ブロックが終端命令で終わること、`uselistorder` が最後の基本ブロックの終端命令の後に現れなければならないことを定めている［公式資料で確認済み：LLVM 18.1.3 LangRef（Functions、Terminator Instructions、Use-list Order Directives）］。LLVM 18.1 の IRパーサも同じである［18.1 ソース確認済み：`parseFunctionBody` は 1 つ以上のブロックを要求し（`function body requires at least one basic block`）、ブロックを読んだ後は `}` まで `uselistorder` だけを読む（`expected uselistorder directive`）。`parseBasicBlock` は終端命令まで命令を読む（`expected instruction opcode`）。ファイルの末尾に達すれば `found end of file when expecting more instructions`］。次の形は、誤った入力として変換を中止する（14.5 節）。
+関数の定義は `{`、1 つ以上の基本ブロック、`}` からなり、各基本ブロックは終端命令（`ret` `br` `switch` など、10 章）で終わる。関数内の `uselistorder`（6.5 節）は、最後の基本ブロックの終端命令より後に置く。LangRef は、関数の定義が基本ブロックの並びを含み、各基本ブロックが終端命令で終わること、`uselistorder` が最後の基本ブロックの終端命令の後に現れなければならないことを定めている［公式資料で確認済み：LLVM 18.1.3 LangRef（Functions、Terminator Instructions、Use-list Order Directives）］。LLVM 18.1 の IRパーサも同じである［18.1 ソース確認済み：`parseFunctionBody` は 1 つ以上のブロックを要求し（`function body requires at least one basic block`）、ブロックを読んだ後は `}` まで `uselistorder` だけを読む（`expected uselistorder directive`）。`parseBasicBlock` は終端命令まで命令を読む（`expected instruction opcode`）。ファイルの末尾に達すれば `found end of file when expecting more instructions`］。次の形は、誤った入力として変換を中止する（18.5 節）。
 
 - 終端命令で終わらないブロック（終端命令の前にラベルの行があるもの、最後のブロックが終端命令で終わらないもの）
 - ブロックの無い関数（`define void @f() {` と `}` の間に命令が無いもの）
 - 関数内の `uselistorder` の後にある命令・ラベル
-- `}` の無い関数LLVM 18.1 の IR出力処理がラベルの行に付ける `; preds = ...`（前のブロックの一覧）は、ほかのコメントと同じく `<comment>` として `<label>` の直後に置く（3.1 節）［18.1 ソース確認済み：`printBasicBlock` は、entry ブロック以外のラベルの行に `;` と ` preds = ` に続けて前のブロックを出力する。前のブロックが無ければ ` No predecessors!` を出力する］。LLVM はコメントを読まないため、このコメントは IR の意味に関わらず、手で書いた `.ll` では実際の前のブロックと食い違うこともある。前のブロックは、分岐命令（10.8 節）の分岐先から求める。
+- `}` の無い関数
+
+LLVM 18.1 の IR出力処理がラベルの行に付ける `; preds = ...`（前のブロックの一覧）は、ほかのコメントと同じく `<comment>` として `<label>` の直後に置く（3.1 節）［18.1 ソース確認済み：`printBasicBlock` は、entry ブロック以外のラベルの行に `;` と ` preds = ` に続けて前のブロックを出力する。前のブロックが無ければ ` No predecessors!` を出力する］。LLVM はコメントを読まないため、このコメントは IR の意味に関わらず、手で書いた `.ll` では実際の前のブロックと食い違うこともある。前のブロックは、分岐命令（10.8 節）の分岐先から求める。
 
 entry ブロック以外でラベル行が無いブロックは、終端命令の次の命令から始まる。LLVM 18.1.3 の LangRef は、ラベル名が書かれていないブロックには、名前の無い値と同じ番号の列から次の番号が暗黙のラベルとして付くとしている［公式資料で確認済み：LLVM 18.1.3 LangRef（Functions）］。LLVM 18.1 の IR出力処理は、名前の無いブロックのうち entry ブロック以外に `2:` のような番号のラベルを出力する［18.1 ソース確認済み：`printBasicBlock` は名前の無いブロックのうち entry ブロック以外に `Slot << ":"` を出力する］。そこで、ラベル行が無いブロックの `<name>` には、この暗黙の番号を入れる。番号は、名前の無い引数、ラベルの無い entry ブロック、`%N =` の命令と名前を書かずに値を作る命令（9.1 節）、番号のラベルの順に数える。XML は、IR出力処理が出力する形の場合と同じになる。古い形式の `; <label>:N` は、コメントとして扱う（3.1 節）。
 
@@ -1559,12 +1633,12 @@ entry ブロック以外でラベル行が無いブロックは、終端命令�
 ```
 <opcode>
   <output/>          結果レジスタ（結果の値を持つ命令のみ。store では書き込み先、10.5 節）
-  <flag/>            nuw / nsw とその他のフラグ（第 9.2 節、書かれている場合のみ、IR出力処理の出力順）
+  <flag/>            nuw / nsw とその他のフラグ（9.2 節、書かれている場合のみ、IR出力処理の出力順）
   ...opcode 固有の要素...
   <syncscope/>       同期スコープ（該当命令のみ）
   <seq_cst/>         アトミック順序（該当命令のみ）
-  <attrs/>           属性グループ参照（第 9.3 節）
-  <metadata/>        メタデータ添付（第 9.4 節）
+  <attrs/>           属性グループ参照（9.3 節）
+  <metadata/>        メタデータ添付（9.4 節）
 </opcode>
 ```
 
@@ -1573,6 +1647,18 @@ entry ブロック以外でラベル行が無いブロックは、終端命令�
 原則として `%3 = ...` の左辺、すなわち命令の結果を入れるレジスタである。結果の値を持たない命令、すなわち `%x =` の左辺を持たない命令（`store`［公式資料で確認済み：LLVM 18.1.3 LangRef（`store` の構文に `yields void` とある）］、`ret`、`br` など）では、左辺としての `<output>` は出力しない。型が `void` の命令に左辺を書くことはできない［18.1 ソース確認済み：`LLParser.cpp` は `instructions returning void cannot have a name` というエラーにする］。
 
 値を作る命令が `%x =` を書かずに書かれている場合（`add i32 %0, %1` だけの行など）、その結果には名前の無い値の次の番号が付く。LLVM 18.1 の IR出力処理はこれを `%3 = add i32 %0, %1` のように番号で出力する［Clang 18.1.3 で確認済み：`llvm-as` と `llvm-dis` で往復させると番号付きの左辺が出力される］ので、その番号を `<output>` に入れる（8 章）。
+
+```xml
+<!-- define i32 @f(i32 %0, i32 %1) { の最初のブロックにある  add i32 %0, %1
+     ラベルの無い最初のブロックが %2 なので、結果は %3 になる -->
+<add>
+  <output>%3</output>
+  <type>i32</type>
+  <input1>%0</input1>
+  <input2>%1</input2>
+  <metadata/>
+</add>
+```
 
 ここでいう「結果の値」は命令自身の結果であり、関数の戻り値とは別である。`ret i32 %8` は呼び出し元に `%8` を返すが、命令としての結果は持たないので `<output>` は出力しない。
 
@@ -1609,7 +1695,7 @@ entry ブロック以外でラベル行が無いブロックは、終端命令�
 | `inbounds` | `getelementptr` |
 | `nneg` | `zext` |
 
-`trunc` の `nuw` / `nsw`、`getelementptr` の `nuw` と `nusw`、`icmp` の `samesign` は、LLVM 18.1 より後の版で導入された構文に対する**準備としての定義**である（1.1 節）。これらも最適化の情報であり、同じく `<flag>` に入れる。順序は、導入された版の IR出力処理の順とする。LLVM 19.1.0 と 20.1.0 の `WriteOptimizationInfo` は、`getelementptr` に `inbounds` か `nusw` のどちらか、続けて `nuw` を、`trunc` に `nuw` `nsw` の順を、`icmp` に `samesign` を出力する［19.1.0・20.1.0 ソース確認済み：GitHub の `llvmorg-19.1.0` と `llvmorg-20.1.0` の `llvm/lib/IR/AsmWriter.cpp`］。`inbounds` は `nusw` を含む［20.1.0 ソース確認済み：`GEPNoWrapFlags.h` の `inBounds()` は `InBoundsFlag | NUSWFlag`］ため、両方が書かれていれば IR出力処理と同じく `<inbounds/>` だけにする。`getelementptr` は `nsw` を取らない。LLVM 18.1 の IR では、これらは出力されない。
+`trunc` の `nuw` / `nsw`、`getelementptr` の `nuw` と `nusw`、`icmp` の `samesign` は、LLVM 18.1 より後の版で導入された構文に対する**準備としての定義**である（1.1 節）。これらも最適化の情報であり、同じく `<flag>` に入れる。順序は、導入された版の IR出力処理の順とする。LLVM 19.1.0 と 20.1.0 の `WriteOptimizationInfo` は、`getelementptr` に `inbounds` か `nusw` のどちらか、続けて `nuw` を、`trunc` に `nuw` `nsw` の順を、`icmp` に `samesign` を出力する［公式資料で確認済み：GitHub の `llvm/llvm-project` のタグ `llvmorg-19.1.0` と `llvmorg-20.1.0` の `llvm/lib/IR/AsmWriter.cpp`］。`inbounds` は `nusw` を含む［公式資料で確認済み：GitHub の `llvm/llvm-project` のタグ `llvmorg-20.1.0` の `llvm/include/llvm/IR/GEPNoWrapFlags.h`。`inBounds()` は `InBoundsFlag | NUSWFlag`］ため、両方が書かれていれば IR出力処理と同じく `<inbounds/>` だけにする。`getelementptr` は `nsw` を取らない。LLVM 18.1 の IR では、これらは出力されない。
 
 `volatile`、`atomic`、`weak`（`cmpxchg`）、`tail` `musttail` `notail`、`inalloca`、`swifterror` は、命令の種類や性質を表す語であり、最適化の情報ではない。IR出力処理も `WriteOptimizationInfo` ではなく命令ごとの処理で出力する［18.1 ソース確認済み］。これらは `<flag>` に包まず、それぞれ同名の空要素として出力する［18.1 ソース確認済み：列挙した語はすべて `LLLexer.cpp` のキーワード］。
 
@@ -1688,9 +1774,7 @@ entry ブロック以外でラベル行が無いブロックは、終端命令�
 
 `<name>` には `!` を含めた種別名を、`<value>` にはメタデータノードへの参照を入れる。
 
-LLVM 18.1 の IRパーサは、参照の代わりにノードをその場に書いた添付（`!prof !{!"branch_weights", i32 1, i32 2}`、`!dbg !DILocation(line: 1, scope: !4)`）も受け付ける［18.1 ソース確認済み：`parseMetadataAttachment` は `parseMDNode` を呼び、`parseMDNode` は `!{...}` と `!DILocation(...)` のようなノードをその場で読む］。IR出力処理はこれを `!N` の参照として出力し、ノードを別の行に出力する［Clang 18.1.3 で確認済み：`llvm-as` と `llvm-dis` に通すと `!prof !0` になる］。その場に書かれたノードは、`<value>` に文字列として入れる。このとき、字句の間の空白は、IR出力処理がノードを書く形にそろえる（14.6 節）。`define` と `declare` のメタデータ添付（6.3 節）と、グローバル変数のメタデータ添付（11 章）も同じである。
-
----
+LLVM 18.1 の IRパーサは、参照の代わりにノードをその場に書いた添付（`!prof !{!"branch_weights", i32 1, i32 2}`、`!dbg !DILocation(line: 1, scope: !4)`）も受け付ける［18.1 ソース確認済み：`parseMetadataAttachment` は `parseMDNode` を呼び、`parseMDNode` は `!{...}` と `!DILocation(...)` のようなノードをその場で読む］。IR出力処理はこれを `!N` の参照として出力し、ノードを別の行に出力する［Clang 18.1.3 で確認済み：`llvm-as` と `llvm-dis` に通すと `!prof !0` になる］。その場に書かれたノードは、`<value>` に文字列として入れる。このとき、字句の間の空白は、IR出力処理がノードを書く形にそろえる（18.6 節）。`define` と `declare` のメタデータ添付（6.3 節）と、グローバル変数のメタデータ添付（11 章）も同じである。
 
 ### 9.5 値の記述
 
@@ -1736,7 +1820,7 @@ LLVM 18.1 の IRパーサは、参照の代わりにノードをその場に書�
 </input1>
 ```
 
-構造体の定数は、グローバル変数の初期化子と同じく構造体の型と照合し、一致しなければエラーとする（11 章、14.5 節）。
+構造体の定数は、グローバル変数の初期化子と同じく構造体の型と照合し、一致しなければエラーとする（11 章、18.5 節）。
 
 **定数式**は、同じ名前の命令と同じ子要素を持つ要素とする。ただし結果を持たないので `<output>` は出力しない。LLVM 18.1.3 の IRパーサが定数式として受け付けるのは `getelementptr` `trunc` `bitcast` `addrspacecast` `inttoptr` `ptrtoint` `icmp` `fcmp` `add` `sub` `mul` `shl` `xor` `extractelement` `insertelement` `shufflevector` である［18.1 ソース確認済み：`parseValID`。その他の命令名は `... constexprs are no longer supported` のエラーになる］。
 
@@ -1776,7 +1860,7 @@ LLVM 18.1 の IRパーサは、参照の代わりにノードをその場に書�
 定数式の書式は命令と次の点が異なり、それぞれ次のように扱う。
 
 - オペランドを `( )` で囲む。括弧は出力しない
-- `icmp` `fcmp` と二項演算（`add` `sub` `mul` `shl` `xor`）は、2 つのオペランドをそれぞれ型付きで書く［18.1 ソース確認済み：いずれも `parseGlobalTypeAndValue` で 2 回読む］。LLVM 18.1.3 の IRパーサは 2 つの型が同じでなければエラーとする［18.1 ソース確認済み：`compare operands must have the same type`、`operands of constexpr must have same type`］。そこで命令と同じく型を `<type>` に 1 回だけ書き、`<input1>` `<input2>` は値のみとする。型が異なる場合は誤った入力としてエラーで変換を中止する（14.5 節）
+- `icmp` `fcmp` と二項演算（`add` `sub` `mul` `shl` `xor`）は、2 つのオペランドをそれぞれ型付きで書く［18.1 ソース確認済み：いずれも `parseGlobalTypeAndValue` で 2 回読む］。LLVM 18.1.3 の IRパーサは 2 つの型が同じでなければエラーとする［18.1 ソース確認済み：`compare operands must have the same type`、`operands of constexpr must have same type`］。そこで命令と同じく型を `<type>` に 1 回だけ書き、`<input1>` `<input2>` は値のみとする。型が異なる場合は誤った入力としてエラーで変換を中止する（18.5 節）
 - `getelementptr` の添字には `inrange` が付くことがある［18.1 ソース確認済み：`parseGlobalValueVector` が添字の前の `inrange` を受け付け、`AsmWriter.cpp` は `inrange ` を出力する］。`inrange` は、その添字の `<index>` の先頭に空要素 `<inrange/>` として置く
 
 定数式のオペランドが定数式であれば、同じ規則で入れ子になる。
@@ -1792,7 +1876,7 @@ LLVM 18.1 の IRパーサは、参照の代わりにノードをその場に書�
 
 書式は［18.1 ソース確認済み：解析は `parseValID`、出力は `WriteConstantInternal`］。`blockaddress` の第 1 引数は関数名、第 2 引数は基本ブロック名でなければならない［18.1 ソース確認済み：`expected function name in blockaddress`、`expected basic block name in blockaddress`］。基本ブロックへの参照は `uselistorder_bb`（6.5 節）と同じく `<block_ref>` とする。`dso_local_equivalent` の対象は関数、関数への alias、ifunc に限られる［18.1 ソース確認済み：`expected a function, alias to function, or ifunc in dso_local_equivalent`］ため `<func_name>` とし、`no_cfi` の対象はグローバル値の名前である［18.1 ソース確認済み：`expected global value name in no_cfi`］ため `<global>` と同じ `<name>` とする。
 
-`splat` は、LLVM 18.1.3 の IRパーサは受け付けるが、`AsmWriter.cpp` には `splat` を出力する処理が無い［18.1 ソース確認済み］。したがって LLVM 18.1 が出力する IR には現れず、`splat` の変換は**準備としての定義**である（1.1 節）。
+`splat` は、LLVM 18.1.3 の LangRef に記載があり［公式資料で確認済み：LLVM 18.1.3 LangRef（Vector constants）］、LLVM 18.1.3 の IRパーサも受け付けるが、`AsmWriter.cpp` には `splat` を出力する処理が無い［18.1 ソース確認済み］。したがって LLVM 18.1 が出力する IR には現れず、`splat` の変換は**準備としての定義**である（1.1 節）。
 
 ```xml
 <!-- @ba = global ptr blockaddress(@f, %bb) の初期化子 -->
@@ -1833,7 +1917,7 @@ LLVM 18.1 の IRパーサは、参照の代わりにノードをその場に書�
 | 中身 | LLVM 18.1.3 の書式 | `<value>` の中身 |
 |---|---|---|
 | 値 | `i32 %n` のように型付き | 値の型のコア型要素。その中に値（`<var><type>i32</type><value>%n</value></var>`） |
-| `DIExpression` | `!DIExpression(...)` をその場に展開 | `<DIExpression>` の中に引数ごとの `<value>`（13.2 節の定義と同じ形） |
+| `DIExpression` | `!DIExpression(...)` をその場に展開 | `<DIExpression>` の中に引数ごとの `<value>`（14.2 節の定義と同じ形） |
 | `DIArgList` | `!DIArgList(i32 %a, ...)` をその場に展開 | `<DIArgList>` の中に引数ごとの `<arg>`（`<type>` と `<value>`） |
 | その他のノード | `!3` のような参照 | 書かれたとおりの文字列 |
 | 文字列 | `!"..."` | 書かれたとおりの文字列 |
@@ -1896,9 +1980,11 @@ LLVM 18.1 の IRパーサは、参照の代わりにノードをその場に書�
 </arg>
 ```
 
+---
+
 ## 10. 命令ごとの定義
 
-以下の例の XML は、`<flag>` `<attrs>` `<metadata>` など第 9 節の共通要素も含めて、変換器が出力するとおりに示す。`...` と書いた箇所は省略を表す。
+以下の例の XML は、`<flag>` `<attrs>` `<metadata>` など 9 章の共通要素も含めて、本仕様に従った変換結果を示す。`...` と書いた箇所は省略を表す。
 
 ### 10.1 二項演算
 
@@ -2058,7 +2144,7 @@ LLVM 18.1 の IRパーサは、参照の代わりにノードをその場に書�
 
 #### フラグとアドレス空間
 
-LLVM 18.1.3 の LangRef の構文の行は `alloca [inalloca] <type> [, <ty> <NumElements>] [, align <alignment>] [, addrspace(<num>)]` で、`swifterror` を含まない［公式資料で確認済み：LLVM 18.1.3 LangRef（`alloca` Instruction）］。一方、実装は `swifterror` も出力する。
+LLVM 18.1.3 の LangRef の構文の行は `alloca [inalloca] <type> [, <ty> <NumElements>] [, align <alignment>] [, addrspace(<num>)]` で、`swifterror` を含まない［公式資料で確認済み：LLVM 18.1.3 LangRef（`alloca` Instruction）］。
 
 LLVM 18.1 の IR出力処理は `alloca` の直後に `inalloca` と `swifterror` を、末尾に `, addrspace(N)` を出力する［18.1 ソース確認済み：`AsmWriter.cpp` の `alloca` の出力処理］。`inalloca` と `swifterror` は他の命令のフラグと同じく `<output>` の直後に空要素として置き、アドレス空間は呼び出し命令（10.7 節）と同じく `<addrspace>` とする。
 
@@ -2137,7 +2223,7 @@ LLVM 18.1 の IR出力処理は `alloca` の直後に `inalloca` と `swifterror
 
 #### ポインタオペランドのアドレス空間
 
-`load` の `<input>`、`store` の `<output>`、`getelementptr` と `atomicrmw` の `<input>` はポインタオペランドを表し、型 `ptr` は書かずに値だけを `<ptr>` に入れる。ただしポインタがアドレス空間を持つ場合（`ptr addrspace(1)`）は、それも型の一部なので `<addrspace>` として `<ptr>` の前に置く。IR 上でも `addrspace(1)` は値より前に書かれる。
+`load` の `<input>`、`store` の `<output>`、`getelementptr`・`atomicrmw`・`cmpxchg` の `<input>` はポインタオペランドを表し、型 `ptr` は書かずに値だけを `<ptr>` に入れる。ただしポインタがアドレス空間を持つ場合（`ptr addrspace(1)`）は、それも型の一部なので `<addrspace>` として `<ptr>` の前に置く。IR 上でも `addrspace(1)` は値より前に書かれる。
 
 ```xml
 <!-- %v = load i32, ptr addrspace(1) %p, align 4 -->
@@ -2364,13 +2450,13 @@ LLVM 18.1 の IR出力処理は呼び出しを `call [呼び出し規約] [戻�
 </call>
 ```
 
-型より前に、呼び出し規約などとして認識できない語がある場合は、その語の後ろが「戻り値属性・`addrspace(N)`・型・呼び出し先」として読める場合に限ってその語を読み飛ばす。読み飛ばした語は出力に反映されないので `<unparsed>` として報告される（14 章）。`<define>` の場合（6.3 節）と同じく、未知の語が `<func_name>` などに紛れ込むことを防ぐためである。
+型より前に、呼び出し規約などとして認識できない語がある場合は、その語の後ろが「戻り値属性・`addrspace(N)`・型・呼び出し先」として読める場合に限ってその語を読み飛ばす。読み飛ばした語は出力に反映されないので `<unparsed>` として報告される（18 章）。`<define>` の場合（6.3 節）と同じく、未知の語が `<func_name>` などに紛れ込むことを防ぐためである。
 
 修飾は `<bundles>` や `<normal>` / `<unwind>`、`<fallthrough>` / `<indirects>` より後に来る。修飾は `<args>` より後、`<attrs>` より前という `<define>` の規則と、`<bundles>` は `<args>` の直後という規則を、両方満たす位置である。
 
 #### 引数の後の関数属性
 
-LLVM 18.1.3 の LangRef の文法は、呼び出しの引数リストの後に関数属性を直接書くこと（`[fn attrs]`）を認めている［公式資料で確認済み：LLVM 18.1.3 LangRef（`call`、`invoke`、`callbr` の Syntax）］。LLVM 18.1 の IR出力処理はこれらを出力せず、属性グループ `#N` にまとめて出力する［18.1 ソース確認済み：`printInstruction` は呼び出しの関数属性を `" #" << getAttributeGroupSlot(...)` としてだけ出力する］［Clang 18.1.3 で確認済み：`call i32 @g() nounwind "a"="b"` を `llvm-as` と `llvm-dis` に通すと `call i32 @g() #0` と `attributes #0 = { nounwind "a"="b" }` になる］。直接書かれた関数属性は、`<define>` と同じく（6.3 節）要素にせず、`<unparsed>` として報告する（14 章）。`#N` は `<attrs>` に入れる。
+LLVM 18.1.3 の LangRef の文法は、呼び出しの引数リストの後に関数属性を直接書くこと（`[fn attrs]`）を認めている［公式資料で確認済み：LLVM 18.1.3 LangRef（`call`、`invoke`、`callbr` の Syntax）］。LLVM 18.1 の IR出力処理はこれらを出力せず、属性グループ `#N` にまとめて出力する［18.1 ソース確認済み：`printInstruction` は呼び出しの関数属性を `" #" << getAttributeGroupSlot(...)` としてだけ出力する］［Clang 18.1.3 で確認済み：`call i32 @g() nounwind "a"="b"` を `llvm-as` と `llvm-dis` に通すと `call i32 @g() #0` と `attributes #0 = { nounwind "a"="b" }` になる］。直接書かれた関数属性は、`<define>` と同じく（6.3 節）要素にせず、`<unparsed>` として報告する（18 章）。`#N` は `<attrs>` に入れる。
 
 ```xml
 <!-- %c = call i32 @g() nounwind "a"="b" #0 -->
@@ -2647,7 +2733,7 @@ IR 上の記述順は「引数リスト → `#N` → bundle → `to label ...`�
 
 値はすべて `<type>` の型を持つので、`<incoming>` の中に型は置かない。LLVM 18.1 の IRパーサは、各組の値を `phi` の型の値として読み、ラベルを `label` 型の値として読む［18.1 ソース確認済み：`LLParser.cpp` の `parsePHI` は `parseValue(Ty, ...)` と `parseValue(Type::getLabelTy(Context), ...)` で読む］。IR出力処理も、型を 1 回だけ出力し、組の値とラベルは型を付けずに出力する［18.1 ソース確認済み：`AsmWriter.cpp` の `phi` の出力処理は、組ごとに `writeOperand(..., false)` で値とブロックを出力する］。
 
-`<label>` の中身は、分岐先の `<dest>` などと同じく、`%` を付けたブロックの名前である（8 章）。名前の無いブロックは番号で書く。上の例の `%2` は、引数 `%0` と `%1` の次に番号が付く、ラベル行の無い entry ブロックである［Clang 18.1.3 で確認済み：`define i32 @f(i32 %0, i32 %1)` の中で、entry ブロックから `%then` と、この `phi` を持つブロックに分岐する関数を `llvm-as` が受け付ける］。`<label>` がその関数のブロックを指すことは Schematron で検査する（18.1 節）。
+`<label>` の中身は、分岐先の `<dest>` などと同じく、`%` を付けたブロックの名前である（8 章）。名前の無いブロックは番号で書く。上の例の `%2` は、引数 `%0` と `%1` の次に番号が付く、ラベル行の無い entry ブロックである［Clang 18.1.3 で確認済み：`define i32 @f(i32 %0, i32 %1)` の中で、entry ブロックから `%then` と、この `phi` を持つブロックに分岐する関数を `llvm-as` が受け付ける］。`<label>` がその関数のブロックを指すことは Schematron で検査する（22.1 節）。
 
 値には定数式も書ける（9.5 節）。組が 1 つも無い `phi` も、LLVM 18.1 の IRパーサは受け付ける［18.1 ソース確認済み：`parsePHI` は型の後に `[` が無ければ組を読まずに終わる］［Clang 18.1.3 で確認済み：前のブロックの無いブロックの `%z = phi i32` を `llvm-as` が受け付ける］。この場合は空の `<incomings/>` となる。
 
@@ -2948,7 +3034,7 @@ LLVM 18.1.3 の IR出力処理は、`syncscope("...")`、順序のキーワー�
 | `unwind label %bb` | `<unwind>%bb</unwind>`（`invoke` と同じ） |
 | `unwind to caller` | `<unwind><caller/></unwind>` |
 
-`unwind to caller` は 1 つのキーワードではなく、`unwind` `to` `caller` の 3 つのキーワードの並びである［18.1 ソース確認済み：`LLLexer.cpp` で別々のキーワード］。LLVM 18.1.3 の IRパーサは `unwind` の後に、`to` があれば必ず `caller` を読み、無ければ型付きの基本ブロックを読む。`to caller` の場合は巻き戻し先のブロックを持たない命令になる［18.1 ソース確認済み：`parseCatchSwitch` と `parseCleanupRet` は `to` の後に `caller` が無ければ `expected 'caller' in ...` のエラーとし、巻き戻し先を `nullptr` とする］。`to` の後は `caller` に確定するので、`<unwind>` の中の空要素 `<caller/>` で表す。`unwind` の後が `to caller` でも `label %bb` でもない場合（`unwind to nowhere` など）は、誤った入力としてエラーで変換を中止する（14.5 節）。
+`unwind to caller` は 1 つのキーワードではなく、`unwind` `to` `caller` の 3 つのキーワードの並びである［18.1 ソース確認済み：`LLLexer.cpp` で別々のキーワード］。LLVM 18.1.3 の IRパーサは `unwind` の後に、`to` があれば必ず `caller` を読み、無ければ型付きの基本ブロックを読む。`to caller` の場合は巻き戻し先のブロックを持たない命令になる［18.1 ソース確認済み：`parseCatchSwitch` と `parseCleanupRet` は `to` の後に `caller` が無ければ `expected 'caller' in ...` のエラーとし、巻き戻し先を `nullptr` とする］。`to` の後は `caller` に確定するので、`<unwind>` の中の空要素 `<caller/>` で表す。`unwind` の後が `to caller` でも `label %bb` でもない場合（`unwind to nowhere` など）は、誤った入力としてエラーで変換を中止する（18.5 節）。
 
 分岐先を保持する `<handler>` `<dest>` `<unwind>` からは、他の分岐先と同じく `label` キーワードを除く。
 
@@ -3011,7 +3097,7 @@ LLVM 18.1.3 の IR出力処理は、`syncscope("...")`、順序のキーワー�
 </cleanupret>
 ```
 
-### 10.15 未定義の命令
+### 10.15 汎用の形（`freeze`・`resume`・未定義の命令）
 
 上記のいずれにも該当しない opcode は、opcode を要素名とし、`<output>` の後にオペランドを `<input1>` `<input2>` …（1 つの場合は `<input>`）として並べる。各オペランドは `<type>` と `<value>` を持つ。`align N` は `<align>` として取り出す。
 
@@ -3040,6 +3126,40 @@ LLVM 18.1.3 の IR出力処理は、`syncscope("...")`、順序のキーワー�
   <metadata/>
 </frob2>
 ```
+
+LLVM 18.1 の命令のうち、本節の形で変換するのは `freeze` と `resume` の 2 つだけである。どちらもオペランドが `型 値` 1 つであり［公式資料で確認済み：LLVM 18.1.3 LangRef（`freeze` Instruction の `<result> = freeze ty <val>`、`resume` Instruction の `resume <type> <value>`）］、LLVM 18.1 の IR出力処理もこの形で出力する。それ以外の LLVM 18.1 の命令は、10.1 節から 10.14 節と 10.17 節に固有の形を定めている。
+
+```xml
+<!-- %y = freeze i32 %x -->
+<freeze>
+  <output>%y</output>
+  <input>
+    <type>i32</type>
+    <value>%x</value>
+  </input>
+  <metadata/>
+</freeze>
+
+<!-- resume { ptr, i32 } %e -->
+<resume>
+  <input>
+    <type>
+      <structure>
+        <var>
+          <type>ptr</type>
+        </var>
+        <var>
+          <type>i32</type>
+        </var>
+      </structure>
+    </type>
+    <value>%e</value>
+  </input>
+  <metadata/>
+</resume>
+```
+
+`resume` は結果の値を持たないので `<output>` が無い。
 
 ### 10.16 デバッグレコード
 
@@ -3121,7 +3241,7 @@ LLVM 18.1 が実際に出力するデバッグ情報は `call void @llvm.dbg.val
 
 型は 7 章のコア型要素で記述し、初期化子はそのコア型要素の**中**に置く。スカラのグローバルであれば `<var>` の中に入る。
 
-グローバル変数（`<kind>` が `global` か `constant`）は、リンケージが `external` か `extern_weak` でなければ初期化子を持つ。LangRef は、グローバル変数の定義は初期化されなければならないとしている［公式資料で確認済み：LLVM 18.1.3 LangRef（Global Variables）］。LLVM 18.1 の IRパーサも、リンケージが `external` か `extern_weak` でないときは必ず初期化子を読む［18.1 ソース確認済み：`LLParser.cpp` の `parseGlobal` と `GlobalValue::isValidDeclarationLinkage`］。`@v = dllimport global i32` のように初期化子の無い入力は、誤った入力として変換を中止する（14.5 節）。初期化子の有無は、変換した結果の `<global>` に、`<metadata>` と `<attrs>` の外にある `<value>` か `<value_info>` があるかどうかで判定する。Schematron（18.1 節）も同じ判定で誤りとする。
+グローバル変数（`<kind>` が `global` か `constant`）は、リンケージが `external` か `extern_weak` でなければ初期化子を持つ。LangRef は、グローバル変数の定義は初期化されなければならないとしている［公式資料で確認済み：LLVM 18.1.3 LangRef（Global Variables）］。LLVM 18.1 の IRパーサも、リンケージが `external` か `extern_weak` でないときは必ず初期化子を読む［18.1 ソース確認済み：`LLParser.cpp` の `parseGlobal` と `GlobalValue::isValidDeclarationLinkage`］。`@v = dllimport global i32` のように初期化子の無い入力は、誤った入力として変換を中止する（18.5 節）。初期化子の有無は、変換した結果の `<global>` に、`<metadata>` と `<attrs>` の外にある `<value>` か `<value_info>` があるかどうかで判定する。Schematron（22.1 節）も同じ判定で誤りとする。
 
 ```xml
 <!-- @counter = dso_local local_unnamed_addr global i32 0, align 4 -->
@@ -3161,7 +3281,7 @@ LLVM 18.1 の IR出力処理は初期化子の後に、`section`、`partition`�
 
 LLVM 18.1 の IRパーサは、グローバル変数の後ろに属性を直接書いた形も、関数と同じ `parseFnAttributeValuePairs` で読む［18.1 ソース確認済み：`parseGlobal`］。文字列の属性（`@g = global i32 7 "key"="value"`）も、文字列でない属性を `,` を付けずに書いたもの（`@g = external global i32 align 4`、`@a = global i32 0 align 4`）も属性として読まれる。後者の `align 4` は `, align 4`（グローバル変数の配置）とは別のもので、グローバル変数の属性の集合に入り、配置の欄には移されない［18.1 ソース確認済み：関数の場合と異なり、`parseGlobal` と `validateEndOfModule` はグローバル変数の `Alignment` の属性を配置に移さない］［Clang 18.1.3 で確認済み：`@a = global i8 0 align 16` を `llvm-as` と `llvm-dis` に通すと `@a = global i8 0 #0` と `attributes #0 = { align=16 }` になり、llc（x86_64）の出力に `.p2align` が付かない］。
 
-LLVM 18.1 の IR出力処理はグローバル変数の属性を必ず `#N` として出力する［18.1 ソース確認済み：`printGlobal` の `Out << " #" << Machine.getAttributeGroupSlot(Attrs)`］ため、直接書いた形は IR出力処理が出力しない形であり、Clang 18.1 の出力には現れない。本仕様では、関数（6.3 節）と同じく、直接書かれた属性は要素にせず、書かれたとおりに `<unparsed>` として報告する（14 章）。変換器はこれらの語を初期化子として読まない。宣言（`external`・`extern_weak`）は初期化子を持たない［18.1 ソース確認済み：`parseGlobal` は宣言のリンケージでは初期化子を読まない］ため、型の後の語はすべて属性である。
+LLVM 18.1 の IR出力処理はグローバル変数の属性を必ず `#N` として出力する［18.1 ソース確認済み：`printGlobal` の `Out << " #" << Machine.getAttributeGroupSlot(Attrs)`］ため、直接書いた形は IR出力処理が出力しない形であり、Clang 18.1 の出力には現れない。本仕様では、関数（6.3 節）と同じく、直接書かれた属性は要素にせず、書かれたとおりに `<unparsed>` として報告する（18 章）。変換器はこれらの語を初期化子として読まない。宣言（`external`・`extern_weak`）は初期化子を持たない［18.1 ソース確認済み：`parseGlobal` は宣言のリンケージでは初期化子を読まない］ため、型の後の語はすべて属性である。
 
 ```xml
 <!-- @g = global i32 7, align 4 "key"="value" -->
@@ -3195,7 +3315,7 @@ LLVM 18.1 の IR出力処理はグローバル変数の属性を必ず `#N` と�
 </global>
 ```
 
-これら以外の項目は出力せず、`<unparsed>` として報告する（14 章）。
+これら以外の項目は出力せず、`<unparsed>` として報告する（18 章）。
 
 `global` / `constant` より前の修飾のうち、括弧付きの引数を取るものは引数を内容とする要素にする［18.1 ソース確認済み：`thread_local(...)` と `addrspace(N)` は `global` / `constant` より前に出力される］。
 
@@ -3226,11 +3346,11 @@ LLVM 18.1 の IR出力処理はグローバル変数の属性を必ず `#N` と�
 
 グローバル変数の初期化子は、コア型要素の中に置く。構造体の初期化子（`{ ... }`、パック構造体なら `<{ ... }>`）は、この規則をメンバーごとに当てはめて分解する。
 
-分解の前に、初期化子を構造体の型と照合する。要素の数、パック構造体かどうか、各要素の型がメンバーの型と一致しなければ、誤った入力としてエラーで変換を中止する（14.5 節）。これは LLVM 18.1.3 の IRパーサが行う確認と同じである［18.1 ソース確認済み：`LLParser.cpp` は `initializer with struct type has wrong # elements`、`packed'ness of initializer and type don't match`、`element N of struct initializer doesn't match struct element type` のエラーにする］。名前付きの構造体は型定義のメンバーと照合し、型定義が無い場合や不透明型の場合もエラーとする。
+分解の前に、初期化子を構造体の型と照合する。要素の数、パック構造体かどうか、各要素の型がメンバーの型と一致しなければ、誤った入力としてエラーで変換を中止する（18.5 節）。これは LLVM 18.1.3 の IRパーサが行う確認と同じである［18.1 ソース確認済み：`LLParser.cpp` は `initializer with struct type has wrong # elements`、`packed'ness of initializer and type don't match`、`element N of struct initializer doesn't match struct element type` のエラーにする］。名前付きの構造体は型定義のメンバーと照合し、型定義が無い場合や不透明型の場合もエラーとする。
 
 - **名前の無い構造体**：型から作ったメンバーの要素それぞれの中に、そのメンバーの初期化子を置く。スカラのメンバーなら `<var>` の中に `<value>`、配列のメンバーなら `<array>` の中に `<value_info>` または `<value>`、構造体のメンバーなら同じ規則を入れ子に適用する
 - **名前付きの構造体**：参照の側にはメンバーの要素が無いので、初期化子に書かれた各要素の型と値から、メンバーの要素を作って `<type>` の後に並べる
-- **初期化子全体が構造体の形でない場合**（`zeroinitializer` など）：従来どおり `<value>` に書かれたとおり入れる
+- **初期化子が `{ ... }` の形でない場合**（`zeroinitializer` や定数式など）：メンバーには分解せず、11 章冒頭の規則どおり `<structure>` の直下に `<value>` として書かれたとおり入れる。名前の無い構造体では、型から作ったメンバーの要素（値を持たない）の後に置く
 
 ```xml
 <!-- @g2 = global { i32, double } { i32 1, double 2.0 } -->
@@ -3278,11 +3398,22 @@ LLVM 18.1 の IR出力処理はグローバル変数の属性を必ず `#N` と�
   <type>%struct.P</type>
   <value>zeroinitializer</value>
 </structure>
+
+<!-- @b = global { i32, i8 } zeroinitializer  （名前の無い構造体：メンバーの要素の後に <value>） -->
+<structure>
+  <var>
+    <type>i32</type>
+  </var>
+  <var>
+    <type>i8</type>
+  </var>
+  <value>zeroinitializer</value>
+</structure>
 ```
 
 パック構造体も同じ形で、要素名が `<packed_structure>` になる。
 
-名前の無い構造体では、メンバーの型が型（`{ i32, double }`）と初期化子（`{ i32 1, double 2.0 }`）の 2 か所に書かれるが、出力には 1 回だけ現れる。上の照合で両者が一致することを確かめたうえで、残余の検査では、初期化子側の型もメンバーの `<type>` によって反映されたものとして扱う（14.3 節）。
+名前の無い構造体では、メンバーの型が型（`{ i32, double }`）と初期化子（`{ i32 1, double 2.0 }`）の 2 か所に書かれるが、出力には 1 回だけ現れる。上の照合で両者が一致することを確かめたうえで、残余の検査では、初期化子側の型もメンバーの `<type>` によって反映されたものとして扱う（18.3 節）。
 
 #### `alias` と `ifunc`
 
@@ -3675,13 +3806,11 @@ LLVM 18.1 の IR出力処理はグローバル変数の定義を 1 行で出力�
 </declarations>
 ```
 
-`<declare>` はブロックを持たないため、末尾 3 つは常に `<attrs>` `<metadata>` `<Function_Attrs>` である。
-
-直前の行の `; Function Attrs:` コメントは、`<Function_Attrs>` として最後の子要素に置かれる（6.1 節）。
+`<declare>` はブロックを持たないため、末尾 3 つは、要素レベルの `<unparsed>`（18.2 節）を除いて常に `<attrs>` `<metadata>` `<Function_Attrs>` である。
 
 ---
 
-## 13. `<attribute_groups>` と `<metadata_defs>`
+## 13. 属性グループ
 
 ```xml
 <!-- attributes #0 = { noinline nounwind memory(argmem: readwrite) "frame-pointer"="all"
@@ -3719,11 +3848,17 @@ LLVM 18.1 の IR出力処理はグローバル変数の定義を 1 行で出力�
 
 なお LLVM 18.1.3 の IRパーサは、`"キー"` だけの形を値が空文字列の属性として登録する［18.1 ソース確認済み：`parseStringAttribute` は `=` が無いとき空の `Val` で `B.addAttribute(Attr, Val)` を呼ぶ］。したがって `"キー"` と `"キー"=""` は LLVM の内部では同じ属性になる。LLVM 18.1 の IR出力処理は、値が空の文字列属性を `"キー"` の形で出力し、`"キー"=""` の形は出力しない［18.1 ソース確認済み：`llvm/lib/IR/Attributes.cpp` の `Attribute::getAsString` は、値が空でないときだけ `="値"` を付ける］［Clang 18.1.3 で確認済み：`"key"=""` を `llvm-as` と `llvm-dis` で往復させると `"key"` と出力される］。本仕様では書かれた形を区別して残す。
 
-これらのいずれにも当てはまらない記述は要素にせず、`<unparsed>` として報告する（14 章）。
+これらのいずれにも当てはまらない記述は要素にせず、`<unparsed>` として報告する（18 章）。
 
-### 13.1 `<named_metadata>`
+---
 
-`!llvm.module.flags` のように名前を持つメタデータである。値は必ず `!{ ... }` の形である［18.1 ソース確認済み：`parseNamedMetadata`］。それ以外の値（`!llvm.foo = !"bar"` など）は、誤った入力として変換を中止する（14.5 節）。中身は他のメタデータノードへの参照 `!N` の並びであるが、LLVM 18.1 の IRパーサは `!DIExpression(...)` の直接記述も受け付ける［18.1 ソース確認済み］。`<nodes>` の中に、トップレベルのカンマで区切った各要素を `<node>` として並べる。
+## 14. メタデータ
+
+モジュールレベルのメタデータの行は、名前付き（`!llvm.module.flags = !{...}` など、14.1 節）と番号付き（`!0 = ...`、14.2 節）の 2 種類があり、どちらもセクション要素 `<metadata_defs>`（3 章）の中に、入力の順に並べる。命令や関数に添付するメタデータ（`!dbg !5` など）は 9.4 節の `<metadata>` である。
+
+### 14.1 `<named_metadata>`
+
+`!llvm.module.flags` のように名前を持つメタデータである。値は必ず `!{ ... }` の形である［18.1 ソース確認済み：`parseNamedMetadata`］。それ以外の値（`!llvm.foo = !"bar"` など）は、誤った入力として変換を中止する（18.5 節）。中身は他のメタデータノードへの参照 `!N` の並びであるが、LLVM 18.1 の IRパーサは `!DIExpression(...)` の直接記述も受け付ける［18.1 ソース確認済み］。`<nodes>` の中に、トップレベルのカンマで区切った各要素を `<node>` として並べる。
 
 ```xml
 <!-- !llvm.module.flags = !{!0, !1} -->
@@ -3738,7 +3873,7 @@ LLVM 18.1 の IR出力処理はグローバル変数の定義を 1 行で出力�
 
 参照が 1 つも無い `!llvm.dbg.cu = !{}` は `<nodes/>` となる。
 
-### 13.2 `<metadata_def>`
+### 14.2 `<metadata_def>`
 
 `!0 = ...` のように番号で識別されるメタデータの定義である。
 
@@ -3795,7 +3930,7 @@ LLVM 18.1.3 の IR出力処理が要素の位置にノードを直接書くの�
 </metadata_def>
 ```
 
-**`!識別子( ... )`** — 識別子を要素名とする（先頭の `!` は XML の要素名に使えないため除く）。括弧の中はトップレベルのカンマで区切り、`key: value` の形であればキーを要素名、値を内容とする。キーを持たない位置引数は `<value>` とする。［18.1 ソース確認済み：特殊ノードのフィールドは `名前: 値` の形で、`DIExpression` の引数は位置引数として出力される］
+**`!識別子( ... )`** — 識別子を要素名とする（先頭の `!` は XML の要素名に使えないため除く）。ここでいう識別子は、英字または `_` で始まり、英数字と `_` からなる並びである［18.1 ソース確認済み：`llvm/include/llvm/IR/Metadata.def` に定義された特殊ノードの名前 31 個（`DILocation` から `DIGenericSubrange` まで）はすべて英字のみからなり、`LLParser.cpp` の `parseSpecializedMDNode` はこの一覧に無い名前を `expected metadata type` のエラーとして受け付けない］。`!DISubprogram(...)` の識別子は `DISubprogram` である。括弧の中はトップレベルのカンマで区切り、`key: value` の形であればキーを要素名、値を内容とする。キーを持たない位置引数は `<value>` とする。［18.1 ソース確認済み：特殊ノードのフィールドは `名前: 値` の形で、`DIExpression` の引数は位置引数として出力される］
 
 名前が `value` のフィールド（`!DIEnumerator(name: "A", value: 0)` の `value: 0` など）も、キーを要素名とする規則により `<value>` となるため、位置引数と同じ要素名になる。ただし両者はノードの種類によって区別できる。位置引数を取る特殊ノードは `DIExpression` と `DIArgList` だけであり、どちらも `名前: 値` の形のフィールドを持たない。それ以外の特殊ノードは `名前: 値` の形のフィールドだけを取り、位置引数を持たない［18.1 ソース確認済み：`LLParser.cpp` の特殊ノードの解析関数 31 個のうち、`parseDIExpression` と `parseDIArgList` は値をカンマ区切りで読むだけで、`parseDIAssignID` は引数を取らず、残りの 28 個はすべて `PARSE_MD_FIELDS()` で `名前: 値` の形だけを読む］。したがって `<DIExpression>` の中の `<value>` は位置引数、それ以外の特殊ノードの中の `<value>` は `value:` フィールドである。`DIArgList` は関数内のメタデータ引数にだけ現れ、その引数は `<value>` ではなく `<arg>` とする（9.5 節）。
 
@@ -3827,7 +3962,7 @@ LLVM 18.1.3 の IR出力処理が要素の位置にノードを直接書くの�
 
 ---
 
-### 13.3 `<module_asms>`
+## 15. `<module_asms>`
 
 `module asm "..."` は、モジュール全体に付くインラインアセンブリである。LLVM 18.1.3 の IR出力処理はモジュールのアセンブリ文字列を改行で区切り、1 行ずつ `module asm "..."` として、`target` の行の後、型定義より前に出力する［18.1 ソース確認済み：`printModule`］。
 
@@ -3842,9 +3977,11 @@ LLVM 18.1.3 の IR出力処理が要素の位置にノードを直接書くの�
 </module_asms>
 ```
 
-### 13.4 `<comdats>`
+---
 
-comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を `<name>`、選択種別を `<selection>` に入れる。`<comdat>` はセクション要素 `<comdats>` にまとめる。選択種別は `any` `exactmatch` `largest` `nodeduplicate` `samesize` の 5 つである［18.1 ソース確認済み：`Comdat::print`］。5 つのうち必ず 1 つだけが入る値なので、空要素ではなく `<selection>` の内容とする。これら以外の選択種別を持つ行は変換せず、モジュールレベルの `<unparsed>` に残す（14.1 節）。
+## 16. `<comdats>`
+
+comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を `<name>`、選択種別を `<selection>` に入れる。`<comdat>` はセクション要素 `<comdats>` にまとめる。選択種別は `any` `exactmatch` `largest` `nodeduplicate` `samesize` の 5 つである［18.1 ソース確認済み：`Comdat::print`］。5 つのうち必ず 1 つだけが入る値なので、空要素ではなく `<selection>` の内容とする。これら以外の選択種別を持つ行は変換せず、モジュールレベルの `<unparsed>` に残す（18.1 節）。
 
 ```xml
 <!-- $c = comdat any -->
@@ -3858,11 +3995,13 @@ comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を 
 
 関数やグローバル変数の `comdat($c)`（6.3 節、11 章）は、この `<name>` を参照する。
 
-### 13.5 モジュールのサマリー
+---
+
+## 17. モジュールのサマリー
 
 `^0 = module: (...)` のように `^番号 = ` で始まる行は、モジュールのサマリー（`ModuleSummaryIndex`）の項目である。LLVM 18.1.3 の IR出力処理はこれらを `printModuleSummaryIndex` で出力し、項目の種類は `module:`、`gv:`、`typeid:`、`typeidCompatibleVTable:`、`flags:`、`blockcount:` の 6 つである［18.1 ソース確認済み：`AsmWriter.cpp` の `printModuleSummaryIndex`。解析は `LLParser.cpp` の `parseSummaryEntry`］。`printModuleSummaryIndex` を呼ぶのは `ModuleSummaryIndex::print` のみで、IR のモジュールを出力する `Module::print`（`printModule`）からは呼ばれない［18.1 ソース確認済み］。Clang 18.1.3 は、`-S -emit-llvm` に `-flto=thin` または `-flto=full` を付けた場合に、これらの行を `.ll` の末尾に出力する。付けない場合は出力しない［Clang 18.1.3 で確認済み］［18.1 ソース確認済み：`clang/lib/CodeGen/BackendUtil.cpp` は `.ll` を出力する場合（`Backend_EmitLL`）、ThinLTO の準備時と、`shouldEmitRegularLTOSummary`（LTO の準備時で、ターゲットのベンダーが Apple でない場合）が真の場合に、`PrintModulePass` にサマリーの出力を指示する］。`gv:`、`typeid:`、`typeidCompatibleVTable:` の行には `; guid = ...` というコメントが付く［18.1 ソース確認済み：`printModuleSummaryIndex` は `typeid:` と `typeidCompatibleVTable:` の行の末尾に、`printSummaryInfo` は `gv:` の行の末尾に、`; guid = ` と GUID を出力する。`gv:` の行では、値の名前が分かっている場合に付く］。
 
-サマリーは IR のモジュールそのものではないため、項目の中身は要素に変換しない。入力に含まれていた場合は、ルート要素の最後の子要素として `<summary>` を 1 つ置き、その中に各行を `<line>` として入力の順に並べる。`<line>` には、行を末尾のコメント（`; guid = ...` など）も含めて入れる。コメントは書かれたとおりに残す。コードの部分は、字句の間の空白を IR出力処理の形（`, ` と `: ` で区切り、括弧の内側に空白を入れず、`=` の前後に空白 1 つ、コメントの前に空白 1 つ）にそろえ、行頭の空白を除く（14.6 節）。サマリーの行の直前にあるコメントだけの行と、最後のサマリーの行の後ろでファイルの末尾にあるコメントだけの行も、`<comment>` にせず、行頭の空白を除いて `<line>` とする（3.1 節）。したがって `<summary>` の `<line>` は、`^番号 = ` で始まる行か、`;` で始まるコメントだけの行のどちらかである。サマリーの行が無ければ `<summary>` は出力しない。
+サマリーは IR のモジュールそのものではないため、項目の中身は要素に変換しない。入力に含まれていた場合は、ルート要素の最後の子要素として `<summary>` を 1 つ置き、その中に各行を `<line>` として入力の順に並べる。`<line>` には、行を末尾のコメント（`; guid = ...` など）も含めて入れる。コメントは書かれたとおりに残す。コードの部分は、字句の間の空白を IR出力処理の形（`, ` と `: ` で区切り、括弧の内側に空白を入れず、`=` の前後に空白 1 つ、コメントの前に空白 1 つ）にそろえ、行頭の空白を除く（18.6 節）。サマリーの行の直前にあるコメントだけの行と、最後のサマリーの行の後ろでファイルの末尾にあるコメントだけの行も、`<comment>` にせず、行頭の空白を除いて `<line>` とする（3.1 節）。したがって `<summary>` の `<line>` は、`^番号 = ` で始まる行か、`;` で始まるコメントだけの行のどちらかである。サマリーの行が無ければ `<summary>` は出力しない。
 
 サマリーの行が入力の途中にあっても、`<summary>` はルート要素の最後に置き、すべてのサマリーの行をその中に集める。LLVM 18.1.3 の IR出力処理はサマリーの行を常にモジュールの後ろに出力する（上記）ため、この扱いで位置が変わるのは、途中にサマリーの行を書いた入力だけである。なお LLVM 18.1.3 の IRパーサは、`gv:` の行の `name:` を、その行より前に定義された大域変数・関数に対応付けるため、名前の定義より前に書かれた `gv:` の行を誤りとする［18.1 ソース確認済み：`LLParser.cpp` の `Reference to undefined global` のエラー］［Clang 18.1.3 で確認済み：`llvm-as` がこのエラーを報告する］。したがって、サマリーの行をすべてモジュールの後ろに集めても、`gv:` の行は参照する名前の定義より後ろになるため、LLVM 18.1.3 の IRパーサが受け付ける入力は受け付けられたままである。
 
@@ -3885,15 +4024,17 @@ comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を 
 
 `summaries: (...)` は省略である。行の末尾の `; guid = ...` は `<line>` の中に行の一部として残り、コメントだけの行（`; a note`）は `;` から始まる別の `<line>` になるため、両者は区別できる。`<line>` は要素の内容なので、`--` を含む行（ファイル名に `--` を含む場合など）も、空白を入れずにそのまま入れられる。`14740650423002898831` は、Clang 18.1.3 が関数 `f` に対して出力した値である［Clang 18.1.3 で確認済み：`void f(void){}` を `-O1 -flto=thin -S -emit-llvm` で変換した出力］。
 
-## 14. `<unparsed>`
+---
 
-変換しきれなかった入力を表す。`<unparsed>` はモジュールレベルと要素レベルの 2 つの形で現れる。
+## 18. 保証範囲外の入力の扱い
+
+本章は、変換を保証する範囲（1.1 節）の外の入力の扱いを定める。変換器が対応していない箇所は `<unparsed>` として XML に残す（18.1 節から 18.4 節）。本仕様で誤りと定めた入力は、変換を中止する（18.5 節）。IR出力処理が出力しない書き方は、できる限り変換する（18.6 節）。
+
+`<unparsed>` は、変換しきれなかった入力を表す。`<unparsed>` はモジュールレベルと要素レベルの 2 つの形で現れる。
 
 **この要素がどこにも出力されないことが、入力を取りこぼしなく変換できたことの確認になる。** 逆に言えば、`<unparsed>` が出た箇所は変換器の未対応箇所である。
 
-`<unparsed>` を含む XML が出力されるのは、それを出力するよう変換器に指定したときだけである。指定しなければ、`<unparsed>` が 1 箇所でもあれば変換器は XML を出力せず、箇所の一覧を報告して止まる（14.4 節）。
-
-### 14.1 モジュールレベル
+### 18.1 モジュールレベル
 
 いずれの規則にも該当しなかった行を、ルート直下のセクション要素に保持する。
 
@@ -3906,13 +4047,13 @@ comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を 
 
 この例は、`=` が欠けているために 4 章の形に当てはまらない `source_filename` の行である。
 
-`<line>` は `.ll` の 1 行をそのまま保持する。コメント、字下げ、行内の空白のいずれも取り除かず、14.6 節の空白や名前の書き換えも行わない。したがって `<line>` の内容と元の行は完全に一致する。ただし、14.6 節により複数の行をつないだ文や、1 行から分けた文は、つないだ後・分けた後の 1 文を `<line>` とする。また、文字列や名前の中の生の制御文字と XML 1.0 に書けない文字は、14.6 節のとおり `\XX` と書く。
+`<line>` は `.ll` の 1 行をそのまま保持する。コメント、字下げ、行内の空白のいずれも取り除かず、18.6 節の空白や名前の書き換えも行わない。したがって `<line>` の内容と元の行は完全に一致し、モジュールレベルの `<unparsed>` の `<line>` は、逆変換でそのまま IR の行に戻る。ただし、18.6 節により複数の行をつないだ文や、1 行から分けた文は、つないだ後・分けた後の 1 文を `<line>` とする。また、文字列や名前の中の生の制御文字と XML 1.0 に書けない文字は、18.6 節のとおり `\XX` と書く。
 
-### 14.2 要素レベル
+### 18.2 要素レベル
 
-行としては認識できたが、その中に出力へ反映されなかった部分が残った場合、その要素の子として `<unparsed>` を置き、**反映されなかった部分を元のテキストのまま**入れる。
+行としては認識できたが、その中に出力へ反映されなかった部分が残った場合、その要素の子として `<unparsed>` を置き、**反映されなかった部分を元のテキストのまま**入れる。要素レベルの `<unparsed>` の中身は、どの要素に当たるかが決まっていないため、逆変換で IR に戻らない（1.1 節の可逆性の対象外）。
 
-元のテキストとは、14.6 節の空白や名前の書き換えを行う前のテキストである。たとえば `memory ( none )` は `memory ( none )` のまま、`@"h"` は `@"h"` のまま入れる。ただし、14.1 節と同じく、複数の行をつないだ文は、つないだ後のテキストから取り出す。文字列や名前の中の生の制御文字と XML 1.0 に書けない文字も、14.1 節と同じく `\XX` と書く。
+元のテキストとは、18.6 節の空白や名前の書き換えを行う前のテキストである。たとえば `memory ( none )` は `memory ( none )` のまま、`@"h"` は `@"h"` のまま入れる。ただし、18.1 節と同じく、複数の行をつないだ文は、つないだ後のテキストから取り出す。文字列や名前の中の生の制御文字と XML 1.0 に書けない文字も、18.1 節と同じく `\XX` と書く。
 
 ```xml
 <!-- call void @h() readonly -->
@@ -3926,7 +4067,7 @@ comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を 
 </call>
 ```
 
-この例の `readonly` は、呼び出しの引数の後に直接書いた関数属性であり（10.7 節）、しかも古い書き方である（14.6 節）。`llvm-as` 18.1.3 はこの形を受け付けて `memory(read)` に置き換え、属性グループにまとめるが、LLVM 18.1 の IR出力処理はこの形を出力しないため、`<unparsed>` として報告される。
+この例の `readonly` は、呼び出しの引数の後に直接書いた関数属性であり（10.7 節）、しかも古い書き方である（18.6 節）。`llvm-as` 18.1.3 はこの形を受け付けて `memory(read)` に置き換え、属性グループにまとめるが、LLVM 18.1 の IR出力処理はこの形を出力しないため、`<unparsed>` として報告される。
 
 反映されなかった部分が離れた位置に複数ある場合は、連続した部分ごとに `<unparsed>` を 1 つずつ、入力での出現順に並べる。
 
@@ -3947,11 +4088,11 @@ comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を 
 
 この例の `"a"="1"` と `"b"="2"` は関数に直接書いた文字列属性であり（6.3 節）、間にある `#0` は `<attrs>` に反映されるので、`<unparsed>` は 2 つになる。`llvm-as` 18.1.3 はこの形を受け付けるが、LLVM 18.1 の IR出力処理は属性を属性グループにまとめて出力する［Clang 18.1.3 で確認済み］。
 
-`<unparsed>` を持ち得るのは、命令（10.15 節の未定義の命令を含む）・デバッグレコード（10.16 節）・`<define>`・`<declare>`・`<global>`・`<ident_struct>`・`<ident_packed_struct>`・`<attribute_group>`・`<metadata_def>`・`<named_metadata>`・`<uselistorder>`・`<uselistorder_bb>` である。`<module_asm>` と `<comdat>` は、定めた形（13.3 節、13.4 節）に合わない行が 14.1 節のモジュールレベルの `<unparsed>` になるため、要素レベルの `<unparsed>` を持たない。位置は常に最後の子要素群だが、`<define>` と `<declare>` では `<Function_Attrs>` を末尾に保つため、その直前になる。
+`<unparsed>` を持ち得るのは、命令（10.15 節の未定義の命令を含む）・デバッグレコード（10.16 節）・`<define>`・`<declare>`・`<global>`・`<ident_struct>`・`<ident_packed_struct>`・`<attribute_group>`・`<metadata_def>`・`<named_metadata>`・`<uselistorder>`・`<uselistorder_bb>` である。`<module_asm>` と `<comdat>` は、定めた形（15 章、16 章）に合わない行が 18.1 節のモジュールレベルの `<unparsed>` になるため、要素レベルの `<unparsed>` を持たない。位置は常に最後の子要素群だが、`<define>` と `<declare>` では `<Function_Attrs>` を末尾に保つため、その直前になる。
 
 検査の単位は構文要素である。複数行にまたがる命令は結合した 1 つの命令として検査し、`<define>` はヘッダだけを検査する（本体の命令はそれぞれ個別に検査される）。コメントは検査の対象外である。
 
-### 14.3 判定方法
+### 18.3 判定方法
 
 入力のテキストのうち、出力のどこにも対応する記述が無い部分を「消費されなかった部分」とする。
 
@@ -3972,15 +4113,13 @@ comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を 
 
 この判定は欠落の検出であり、変換結果の正しさの保証ではない。入力の各部分が出力のどこかに対応していることを確かめるだけなので、値が誤った要素に入っていても検出されない。
 
-### 14.4 `<unparsed>` の報告
+### 18.4 `<unparsed>` の報告
 
-`<unparsed>` が 1 箇所でもある場合、変換器は既定では XML を出力せず、箇所の一覧を報告して止まる。モジュールレベルの `<line>` は 1 行ずつ報告する。`<unparsed>` を含む XML を出力するよう指定したときは、報告せずに `<unparsed>` を含む XML を出力する。指定の方法と報告の形式は、実装の文書（`IMPL-llvmir2xml.md`）に記す。
+`<unparsed>` が 1 箇所でもある場合、変換器は既定では XML を出力せず、箇所の一覧を報告して止まる。`<unparsed>` を含む XML を出力するよう指定したときは、報告せずに `<unparsed>` を含む XML を出力する。指定の方法と報告の形式は、実装側で定義するものとする。
 
-既定の動作で実行すれば、手元の `.ll` に対する回帰テストとして使える。
+### 18.5 エラーによる中止
 
-### 14.5 エラーによる中止
-
-`<unparsed>` は、入力の一部を変換できなくても処理を続け、その箇所を XML に残す仕組みである（14.4 節）。これとは別に、本仕様で誤りと定めた入力を受け取った場合は、変換そのものを中止する。現在これに当たるのは、次のものである。
+`<unparsed>` は、入力の一部を変換できなくても処理を続け、変換できなかった全箇所を報告する仕組みである（18.1 節から 18.4 節）。これとは別に、本仕様で誤りと定めた入力を受け取った場合は、変換そのものを中止する。現在これに当たるのは、次のものである。
 
 - 右辺が構造体型でない型定義（5.4 節）
 - 構造体の型と一致しない構造体の初期化子・構造体の定数（11 章、9.5 節）
@@ -3992,13 +4131,15 @@ comdat 定義 `$名前 = comdat 選択種別` を `<comdat>` とし、名前を 
 - ほかの文より後にある `source_filename`・`target` の行（4 章）
 - 終端命令で終わらないブロック、ブロックの無い関数、関数内の `uselistorder` の後の命令・ラベル、`}` の無い関数（8 章）
 - 初期化子の無いグローバル変数（11 章）
-- 値が `!{ ... }` の形でない名前付きメタデータ（13.1 節）
+- 値が `!{ ... }` の形でない名前付きメタデータ（14.1 節）
 
-誤った入力を受け取った変換器は、XML を出力せずに中止する。変換の結果の要素の内容に 3.2 節の例外の外で区切り文字が入ることになった場合も、変換器の誤りとして同じく中止する。中止の報告のしかた（終了コード、メッセージの形式、ライブラリとして使うときの例外）は本仕様では定めず、実装の文書（`IMPL-llvmir2xml.md`）に記す。
+誤った入力を受け取った変換器は、XML を出力せずに中止する。
 
-本節で誤りと定めた入力と、18 章のスキーマの規則以外の LLVM の制約は、変換器もスキーマも検査しない。ここでいう制約とは、LangRef が各命令・各構文に定める意味の制約（オペランドの型の整合、値の範囲、組み合わせの可否、必須のフィールド、未定義動作となる条件など）であり、LLVM がそれをどの段階で検査するかを問わない。LLVM の `llvm-as` は、IRパーサ（`LLParser`）が `.ll` を解析する中で意味の制約の一部を検査して拒否し（キャストの型の組み合わせ、使用側と定義側の型の不一致、`!DICompileUnit(...)` などの必須フィールド、`align` の上限、`cmpxchg` の順序の組み合わせ、データレイアウト文字列の値など）、解析の後に Verifier（`llvm/lib/IR/Verifier.cpp` の `verifyModule`）で残りを検査して、落ちた入力を `assembly parsed, but does not verify as correct!` として終了コード 1 で拒否する［18.1 ソース確認済み：`llvm/tools/llvm-as/llvm-as.cpp` は解析の後に `verifyModule` を呼ぶ。`Verifier.cpp` の冒頭と `llvm/docs/Passes.rst` の「`verify`: Module Verifier」に Verifier の検査項目が列挙されている：二項演算の両オペランドの型が同じこと、`phi` が各先行ブロックに対応する組を持つこと、ブロックが終端命令で終わること、組み込み関数の引数・戻り値の型など］。IRパーサが解析中に検査するもの、Verifier が検査するもの、どちらも検査しないもの（`llvm-as` が受け付けるが意味上は誤りまたは未定義動作となる IR）のいずれも、本仕様の検査対象外である。本仕様は IR の構文を XML の構造に写すものであり、これらの制約に反する入力も、構文の形どおりに変換され、18 章のスキーマに妥当となりうる。逆変換した IR は元の入力と同じ制約違反を持つ。IR が LLVM として正しいかは、変換の前後に `llvm-as` で確かめることとする（19 章）。
+また、変換の結果の要素の内容に 3.2 節の例外の外で区切り文字が入ることになった場合も、変換器の誤りとして同じく中止する。
 
-### 14.6 LLVM 18.1 の IR出力処理が出力しない書き方
+本節で誤りと定めた入力と、22 章のスキーマの規則以外の LLVM の制約は、変換器もスキーマも検査しない。ここでいう制約とは、LangRef が各命令・各構文に定める意味の制約（オペランドの型の整合、値の範囲、組み合わせの可否、必須のフィールド、未定義動作となる条件など）であり、LLVM がそれをどの段階で検査するかを問わない。LLVM の `llvm-as` は、IRパーサ（`LLParser`）が `.ll` を解析する中で意味の制約の一部を検査して拒否し（キャストの型の組み合わせ、使用側と定義側の型の不一致、`!DICompileUnit(...)` などの必須フィールド、`align` の上限、`cmpxchg` の順序の組み合わせ、データレイアウト文字列の値など）、解析の後に Verifier（`llvm/lib/IR/Verifier.cpp` の `verifyModule`）で残りを検査して、落ちた入力を `assembly parsed, but does not verify as correct!` として終了コード 1 で拒否する［18.1 ソース確認済み：`llvm/tools/llvm-as/llvm-as.cpp` は解析の後に `verifyModule` を呼ぶ。`Verifier.cpp` の冒頭と `llvm/docs/Passes.rst` の「`verify`: Module Verifier」に Verifier の検査項目が列挙されている：二項演算の両オペランドの型が同じこと、`phi` が各先行ブロックに対応する組を持つこと、ブロックが終端命令で終わること、組み込み関数の引数・戻り値の型など］。IRパーサが解析中に検査するもの、Verifier が検査するもの、どちらも検査しないもの（`llvm-as` が受け付けるが意味上は誤りまたは未定義動作となる IR）のいずれも、本仕様の検査対象外である。本仕様は IR の構文を XML の構造に写すものであり、これらの制約に反する入力も、構文の形どおりに変換され、22 章のスキーマに妥当となりうる。逆変換も同じく構文の形どおりに IR に戻すので、制約違反はそのまま残る（1.1 節の可逆性は、LLVM 18.1 の `llvm-as` が受け付ける IR についてだけ定める）。IR が LLVM として正しいかは、変換の前後に `llvm-as` で確かめることとする（23 章）。
+
+### 18.6 LLVM 18.1 の IR出力処理が出力しない書き方
 
 本節は、IR出力処理が出力しない書き方の扱いを定める。変換を保証する範囲は 1.1 節のとおりである。
 
@@ -4016,7 +4157,7 @@ LLVM 18.1 の IRパーサは改行を空白と同じに扱う［18.1 ソース�
 | 関数の中で、1 行に命令が 2 つ以上あるもの（`%a = ... %b = ...`、`store ... align 4 ret void`） | 命令ごとの行に分ける。`%x =` の無い命令は opcode の語から始まるとみなす。ただし `atomicrmw` の後の演算名（`add` など）と、`(` が続く定数式（`getelementptr (...)` など）は、命令の始まりとしない |
 | 関数の外で、1 行にメタデータの定義（`!9 = !{null}!10 = ...`）やグローバル変数の定義が 2 つ以上あるもの | 定義ごとの行に分ける |
 
-初期値の前で終わるグローバル変数の行とは、`global` か `constant` の語の後に何も無い行、または語の後に型だけがあり、リンケージが `external` でも `extern_weak` でもない行である（`@g = global i32`）。型は常に必要であり、初期値はリンケージが `external` か `extern_weak` のときだけ省ける［18.1 ソース確認済み：`LLParser.cpp` の `parseGlobal` は、リンケージが `isValidDeclarationLinkage`（`external` か `extern_weak`）でないとき初期値を読む］。ただし、次のコードのある行（コメントだけの行と空行は飛ばす）が文の始まり（`define` などの語か、`@名前 =` などの名前と `=`）であるときは、つながない［18.1 ソース確認済み：`parseTopLevelEntities` と、名前の後に `=` を求める `parseNamedGlobal` など］。この場合、つながなかった行は初期化子の無いグローバル変数となり、誤った入力として変換を中止する（11 章、14.5 節）。名前だけの行（`@` `%` `$` `!` `^` の名前）も、それだけでは文にならないので次の行とつなぐ。関数の外で表のどれにも当てはまらない行は、次の行とつながない。そのため、次の行が正しい IR の続きであっても、表に無い形（`@g = external global i32` の次の行が `align 4` など）では、次の行は 14.1 節の `<unparsed>` になる。
+初期値の前で終わるグローバル変数の行とは、`global` か `constant` の語の後に何も無い行、または語の後に型だけがあり、リンケージが `external` でも `extern_weak` でもない行である（`@g = global i32`）。型は常に必要であり、初期値はリンケージが `external` か `extern_weak` のときだけ省ける［18.1 ソース確認済み：`LLParser.cpp` の `parseGlobal` は、リンケージが `isValidDeclarationLinkage`（`external` か `extern_weak`）でないとき初期値を読む］。ただし、次のコードのある行（コメントだけの行と空行は飛ばす）が文の始まり（`define` などの語か、`@名前 =` などの名前と `=`）であるときは、つながない［18.1 ソース確認済み：`parseTopLevelEntities` と、名前の後に `=` を求める `parseNamedGlobal` など］。この場合、つながなかった行は初期化子の無いグローバル変数となり、誤った入力として変換を中止する（11 章、18.5 節）。名前だけの行（`@` `%` `$` `!` `^` の名前）も、それだけでは文にならないので次の行とつなぐ。関数の外で表のどれにも当てはまらない行は、次の行とつながない。そのため、次の行が正しい IR の続きであっても、表に無い形（`@g = external global i32` の次の行が `align 4` など）では、次の行は 18.1 節の `<unparsed>` になる。
 
 つないだ行の途中にあったコメントは、その文の前のコメントだけの行として扱う（3.1 節）。
 
@@ -4027,27 +4168,106 @@ LLVM 18.1 の IRパーサは改行を空白と同じに扱う［18.1 ソース�
 | opcode の直後に空白が無いもの（`fmul<4 x float>`、`ret{ i32 } ...`、`alloca[4 x i32]`） | opcode と続く部分を分けて読む |
 | 文字列や名前の中の生の制御文字 | IR出力処理と同じく `\XX`（16 進 2 桁）と書く［18.1 ソース確認済み：`printEscapedString` は表示できない文字を `\` と 16 進 2 桁で出力する］。XML 1.0 に書けない制御文字は、コメントの中のものも同じく書き換える |
 | 要素の無い集約定数 | 7.6 節 |
-| 字句の間の空白の有無や数が IR出力処理と違うもの（`<16x i16>`、`[4x i8]`、`i16-1`、`fmul nsz<4 x double>`、`@g=global i32 0`、`%x=tail call i32@f(i32%a)`、`ptrtoint(ptr @g)to i64`、`, !dbg!5`、`asm"nop"`、`< { i32 } >`、`syncscope ( "x" )`、`!DIExpression ( )`）、文字列の属性の `=` の前後に空白があるもの（`"key" = "value"`） | IR出力処理が書く形（`<16 x i16>`、`i16 -1`、`nsz <4 x double>`、`@g = global i32 0`、`<{ i32 }>`、`syncscope("x")`、`"key"="value"` など）と同じ XML にする。文字列の中の空白は値そのものなのでそのまま保つ［18.1 ソース確認済み：`LLLexer.cpp` の `LexDigitOrNegative` は数字の並びの後で数を終え、`LexIdentifier` は `i` と数字の並びの後で整数型を終え、英数字と `_` の並びの後でキーワードを終える。名前（`@g`、`%x`、`!dbg`）は `isLabelChar` の文字（英数字と `-` `$` `.` `_`）の並びで終わる。`<` `{` `(` `,` `=` などの記号はそれぞれ 1 つの字句であり、パック構造体の `<{` も `<` と `{` の 2 つの字句である］［Clang 18.1.3 で確認済み：`llvm/test` と tests の `.ll` の字句の間の空白を除いたものと増やしたものを `llvm-as` が受け付け、変換した XML が元の `.ll` の XML と一致する（TESTS.md 5 章）］ |
+| 字句の間の空白の有無や数が IR出力処理と違うもの（`<16x i16>`、`[4x i8]`、`i16-1`、`fmul nsz<4 x double>`、`@g=global i32 0`、`%x=tail call i32@f(i32%a)`、`ptrtoint(ptr @g)to i64`、`, !dbg!5`、`asm"nop"`、`< { i32 } >`、`syncscope ( "x" )`、`!DIExpression ( )`）、文字列の属性の `=` の前後に空白があるもの（`"key" = "value"`） | IR出力処理が書く形（`<16 x i16>`、`i16 -1`、`nsz <4 x double>`、`@g = global i32 0`、`<{ i32 }>`、`syncscope("x")`、`"key"="value"` など）と同じ XML にする。文字列の中の空白は値そのものなのでそのまま保つ［18.1 ソース確認済み：`LLLexer.cpp` の `LexDigitOrNegative` は数字の並びの後で数を終え、`LexIdentifier` は `i` と数字の並びの後で整数型を終え、英数字と `_` の並びの後でキーワードを終える。名前（`@g`、`%x`、`!dbg`）は `isLabelChar` の文字（英数字と `-` `$` `.` `_`）の並びで終わる。`<` `{` `(` `,` `=` などの記号はそれぞれ 1 つの字句であり、パック構造体の `<{` も `<` と `{` の 2 つの字句である］［Clang 18.1.3 で確認済み：`llvm/test` の `.ll` の字句の間の空白を除いたものと増やしたもの、および空白をタブにしたものを `llvm-as` が受け付け、`llvm-as` と `llvm-dis` に通した結果が元の `.ll` と一致する］ |
 | 整数を 16 進で書いたもの（`u0x10`、`s0x8000`、配列・ベクトルの要素数の `[u0x10 x i8]`） | IR出力処理は 10 進で出力する［18.1 ソース確認済み：`TypePrinting::print` は要素数を、`WriteConstantInternal` は整数の定数を 10 進で出力する］が、10 進以外で書かれた数値はそろえずに書かれたとおりに保持する（`<len>u0x10</len>`、`<value>u0x10</value>`）。16 進の整数の意味は［公式資料で確認済み：LLVM 18.1.3 LangRef（Integer constants の「`u0x8000` gives 32768」）］ |
 | `%`・`@`・`$` の名前とラベルで、引用符が要らないのに引用符で囲んだもの（`%"foo"`、`"entry":`）、引用符が要るのに囲んでいないもの（`@a$b`）、引用符の中の `\\` や `\XX` で書いた文字 | IR出力処理と同じ形（`%foo`、`entry:`、`@"a$b"`）に書き換える［18.1 ソース確認済み：`printLLVMNameWithoutPrefix` は、名前が数字で始まらず英数字と `-` `.` `_` だけからなるときに引用符を付けずに出力し、それ以外は引用符で囲んで `printEscapedString` で出力する。IRパーサは引用符の中の `\\` と `\XX` を `UnEscapeLexed` で 1 バイトに戻す］ |
 | ラベル行の無いブロック、名前の無い引数、`%x =` を書かずに値を作る命令 | 8 章、6.4 節、9.1 節 |
 | 字句の間の空白としてのタブ | 空白と同じに扱う［18.1 ソース確認済み：`LLLexer::LexToken` は `' '`、`'\t'`、`'\n'`、`'\r'` を同じく読み飛ばす］。文字列とコメントの中のタブは値の一部なので、文字列の中は `\09` と書き（上記の制御文字）、コメントの中はそのまま残す |
-| 要素に文字列のまま入れるメタデータの中身（その場に書いたノード（9.4 節）、DI ノードのフィールドの値（`DIFlagA \| DIFlagB` など）、サマリーの行（13.5 節））の字句の間の空白 | IR出力処理の形にそろえる。項目の区切りは `, `、フィールド名の後は `: `、`\|` と `=` の前後は空白 1 つ、`( )`・`[ ]`・`< >` とメタデータのノードの `!{ }` の内側は空白無し、構造体の `{ }` の内側は空白 1 つ、それ以外の字句の間は空白 1 つとする。文字列の中は変えない。この形は、IR出力処理の形の入力（tests の `.ll` と、`llvm/test` を IR出力処理の形にそろえた `.ll`）のメタデータの中身を変えないことを確かめている |
-| サマリーの行と、その前後のコメントだけの行の行頭の空白 | 取り除く（13.5 節） |
+| 要素に文字列のまま入れるメタデータの中身（その場に書いたノード（9.4 節）、DI ノードのフィールドの値（`DIFlagA \| DIFlagB` など）、サマリーの行（17 章））の字句の間の空白 | IR出力処理の形にそろえる。項目の区切りは `, `、フィールド名の後は `: `、`\|` と `=` の前後は空白 1 つ、`( )`・`[ ]`・`< >` とメタデータのノードの `!{ }` の内側は空白無し、構造体の `{ }` の内側は空白 1 つ、それ以外の字句の間は空白 1 つとする。文字列の中は変えない |
+| サマリーの行と、その前後のコメントだけの行の行頭の空白 | 取り除く（17 章） |
 
-IR出力処理が出力しない形のうち、LLVM 18.1.3 の LangRef の文法に無いもの（関数の属性としての `readonly` や `readnone`、属性グループの中の `argmemonly` や `inaccessiblememonly` など、LLVM 18.1 の IRパーサが古い書き方として受け付けて置き換えるもの［18.1 ソース確認済み：`upgradeMemoryAttr` は関数の属性の `readnone` `readonly` などを `memory(...)` に置き換える］）は、`<unparsed>` で報告する。型付きポインタ（`i8*`）も IRパーサが古い書き方として受け付けるが、LLVM 18.1 の IR に含まれないため、誤った入力として変換を中止する（7.3 節、14.5 節）。
+```xml
+<!-- 複数の行に分かれたグローバル変数の定義：
+     @g = global i32
+       7, align 4
+     は 1 つの文 `@g = global i32 7, align 4` としてつなぎ、1 つの <global> にする -->
+<global>
+  <name>@g</name>
+  <kind>global</kind>
+  <var>
+    <type>i32</type>
+    <value>7</value>
+  </var>
+  <align>4</align>
+  <attrs/>
+  <metadata/>
+</global>
+
+<!-- 字句の間の空白の違い：`<16x i16> %v` と `fmul nsz<4 x double> ...` は、
+     `<16 x i16> %v` と `fmul nsz <4 x double> ...` と同じ XML になる -->
+<arg>
+  <type>
+    <vector>
+      <len>16</len>
+      <type>i16</type>
+    </vector>
+  </type>
+  <value>%v</value>
+</arg>
+<fmul>
+  <output>%a</output>
+  <flag>
+    <nsz/>
+  </flag>
+  <type>
+    <vector>
+      <len>4</len>
+      <type>double</type>
+    </vector>
+  </type>
+  <input1>zeroinitializer</input1>
+  <input2>zeroinitializer</input2>
+  <metadata/>
+</fmul>
+
+<!-- 16 進の整数：@h = global i32 u0x10 は書かれたとおりに保持する -->
+<global>
+  <name>@h</name>
+  <kind>global</kind>
+  <var>
+    <type>i32</type>
+    <value>u0x10</value>
+  </var>
+  <attrs/>
+  <metadata/>
+</global>
+```
+
+IR出力処理が出力しない形のうち、LLVM 18.1.3 の LangRef の文法に無いもの（関数の属性としての `readonly` や `readnone`、属性グループの中の `argmemonly` や `inaccessiblememonly` など、LLVM 18.1 の IRパーサが古い書き方として受け付けて置き換えるもの［18.1 ソース確認済み：`upgradeMemoryAttr` は関数の属性の `readnone` `readonly` などを `memory(...)` に置き換える］）は、`<unparsed>` で報告する。型付きポインタ（`i8*`）も IRパーサが古い書き方として受け付けるが、LLVM 18.1 の IR に含まれないため、誤った入力として変換を中止する（7.3 節、18.5 節）。
 
 文字列定数は、最初に現れる `"` で終わる。`\` は `"` を打ち消さない［18.1 ソース確認済み：`LLLexer::ReadString` は次の `"` までを読み、その後で `UnEscapeLexed` が `\\` と `\XX` を戻す］。たとえば `directory: "C:\"` は `C:\` という文字列である。
 
 ---
 
-## 15. 要素名の生成規則
+## 19. 要素名の生成規則
 
-opcode や型名から要素名を作る際、XML の名前として使えない文字（`%`、`@`、空白など）は `_` に置換する。先頭が英字または `_` でない場合は先頭に `_` を付加する。
+opcode や型名から要素名を作る際、XML の名前として使えない文字（`%`、`@`、`$`、空白など）は `_` に置換する。先頭が英字または `_` でない場合は先頭に `_` を付加する。XML の名前に使える `.` と `-` は置き換えない。
+
+```xml
+<!-- %a = fr$ob i32 1   （未定義の命令、10.15 節。`$` を `_` に） -->
+<fr_ob>
+  <output>%a</output>
+  <input>
+    <type>i32</type>
+    <value>1</value>
+  </input>
+  <metadata/>
+</fr_ob>
+
+<!-- %b = 9frob i32 1   （先頭が数字なので `_` を付加） -->
+<_9frob>
+  <output>%b</output>
+  <input>
+    <type>i32</type>
+    <value>1</value>
+  </input>
+  <metadata/>
+</_9frob>
+```
 
 ---
 
-## 16. 完全な例
+## 20. 完全な例
 
 **入力**
 
@@ -4378,7 +4598,7 @@ attributes #0 = { mustprogress uwtable }
 
 ---
 
-## 17. XPath による問い合わせ例
+## 21. XPath による問い合わせ例
 
 ```xpath
 (: 全ての関数名 :)
@@ -4444,60 +4664,47 @@ attributes #0 = { mustprogress uwtable }
 
 ---
 
-## 18. XML スキーマ
+## 22. XML スキーマ
 
-本仕様の XML の構造を、XML Schema 1.0 のスキーマ `LLVM-IRML.xsd` として定める。スキーマが定めるのは、IR のコメントの `<comment>` 要素（3.1 節）を取り除いた XML の構造である。`<comment>` はほぼすべての要素の中の任意の位置に現れるが、XML Schema 1.0 では、そのような要素を他の要素の並びを定めたまま書くことができないためである。スキーマは、変換器 `llvmir2xml.py` が持つキーワードの集合（opcode、フラグ、属性名、リンケージなど）から `gen_xsd.py` で生成する。
+本仕様の XML の構造を、XML Schema 1.0 のスキーマ `LLVM-IRML.xsd` として定める。スキーマが定めるのは、IR のコメントの `<comment>` 要素（3.1 節）を取り除いた XML の構造である。`<comment>` はほぼすべての要素の中の任意の位置に現れるが、XML Schema 1.0 では、そのような要素を他の要素の並びを定めたまま書くことができないためである。
 
-スキーマが定めるのは、各要素が持てる子要素と属性の種類、`<kind>` や comdat の `<selection>` などの値の範囲、`<LLVM-IRML>` の先頭が `<header>` で、`<summary>` がある場合は最後であること、および子要素の並びが本文で一通りに定まっている次の要素の中の順序である：コア型要素（7 章）、関数型の `<function>`（6.3 節、11 章）、`<target_ext>`（7.3 節）、`<ident_struct>`・`<ident_packed_struct>`（5 章）、`<comdat>`（13.4 節）、`<block>`（8 章）、`<case>`・`<incoming>`・`<clause>`（10.8 節、10.10 節、10.14 節）、`<inline_asm>`・`<bundle>`（10.7 節）、`<blockaddress>`（9.5 節）、`<string_attr>` と引数を分解する属性（`<memory>`、`<nofpclass>`、`<allocsize>`、`<vscale_range>`、`<allockind>`、型を取る属性。6.3 節、13 章）、`<metadata>` の `<data>`（9.4 節）。次の点はスキーマでは定めず、本文の規定による（一部は Schematron で検査する。18.1 節）。
+スキーマが定めるのは、各要素が持てる子要素と属性の種類、`<kind>` や comdat の `<selection>` などの値の範囲、`<LLVM-IRML>` の先頭が `<header>` で、`<summary>` がある場合は最後であること、および子要素の並びが本文で一通りに定まっている次の要素の中の順序である：コア型要素（7 章）、関数型の `<function>`（6.4 節、11 章）、`<target_ext>`（7.3 節）、`<ident_struct>`・`<ident_packed_struct>`（5 章）、`<comdat>`（16 章）、`<block>`（8 章）、`<case>`・`<incoming>`・`<clause>`（10.8 節、10.10 節、10.14 節）、`<inline_asm>`・`<bundle>`（10.7 節）、`<blockaddress>`（9.5 節）、`<string_attr>` と引数を分解する属性（`<memory>`、`<nofpclass>`、`<allocsize>`、`<vscale_range>`、`<allockind>`、型を取る属性。6.3 節、6.4 節、13 章）、`<metadata>` の `<data>`（9.4 節）。次の点はスキーマでは定めず、本文の規定による（一部は Schematron で検査する。22.1 節）。
 
 - 命令・関数・グローバル変数・属性グループ・メタデータ定義の子要素の順序（本文の各節と、2.5 節）。Schematron は、最初の子要素や最後の子要素などの一部の順序を検査する
-- 特殊なメタデータノード（`<DISubprogram>` など）の中のフィールドの要素（フィールド名がそのまま要素名になるため、中身を検査しない）と、特殊なメタデータノードの要素名（識別子がそのまま要素名になるため、列挙しない。13.2 節）
+- 特殊なメタデータノード（`<DISubprogram>` など）の中のフィールドの要素（フィールド名がそのまま要素名になるため、中身を検査しない）と、特殊なメタデータノードの要素名（識別子がそのまま要素名になるため、列挙しない。14.2 節）
 - 未定義の命令の要素名と中身（10.15 節。Schematron で検査する）
 - 値の位置（`<value>`、`<input>` など）に入る要素の組み合わせ（9.5 節）
-- `<comment>` 要素（3.1 節）。検査の前に取り除く。`<comment>` 自体は Schematron で検査する（18.1 節）
+- `<comment>` 要素（3.1 節）。検査の前に取り除く。`<comment>` 自体は Schematron で検査する（22.1 節）
 
 `<header>` は、`<comment>` を取り除いた後に残る字下げの空白を許すために混合内容としているが、変換器がテキストを書くことはない。
 
-```
-$ python3 validate.py LLVM-IRML.xsd out.xml
-1/1 valid
-```
+`<comment>` を取り除いた XML であれば、`xmllint --schema` などの一般の検証器でも検査できる。
 
-`validate.py` は、`<comment>` を取り除いてから（`irml_strip.py`）スキーマで検査する。`<comment>` を取り除いた XML であれば、`xmllint --schema` などの一般の検証器でも検査できる。
+### 22.1 Schematron による検査
 
-### 18.1 Schematron による検査
-
-XML Schema では書けない条件は、ISO Schematron のスキーマ `LLVM-IRML.sch`（クエリ言語は XSLT 1.0 / XPath 1.0）で検査する。各規則の文言には、その条件を定めた本文の節を記している。規則は 2 つのフェーズに分けている。フェーズ `structure` は子要素の順序や数などの構造についての規則で、XML Schema と同じく `<comment>` を取り除いた XML を検査する。フェーズ `comments` は `<comment>` 自体についての規則で、XML をそのまま検査する。`check_sch.py` は両方のフェーズを検査する。検査する条件は次のとおりである。
+XML Schema では書けない条件は、ISO Schematron のスキーマ `LLVM-IRML.sch`（クエリ言語は XSLT 1.0 / XPath 1.0）で検査する。各規則の文言には、その条件を定めた本文の節を記している。規則は 2 つのフェーズに分けている。フェーズ `structure` は子要素の順序や数などの構造についての規則で、XML Schema と同じく `<comment>` を取り除いた XML を検査する。フェーズ `comments` は `<comment>` 自体についての規則で、XML をそのまま検査する。検査する条件は次のとおりである。
 
 | 分類 | 条件 | 節 |
 |---|---|---|
-| 文書構造 | セクション要素は空にならず、同じ名前のセクション要素は隣り合わない | 3 章 |
+| XML の構造 | セクション要素は空にならず、同じ名前のセクション要素は隣り合わない | 3 章 |
 | 関数 | 最初の子要素が `<type>`、`<func_name>` の直後に `<args>`、`<attrs>` の直後に `<metadata>`、最後の子要素が `<Function_Attrs>`、ブロックは `<metadata>` の後。`<define>` はブロックを持ち、`<declare>` は持たない | 6.1 節、6.2 節、12 章 |
 | 基本ブロック | ラベルの無いブロックは最初のブロックだけ。分岐先・`phi` の `<label>` などが、同じ関数のブロックを指す（ラベルの無い最初のブロックは、名前の無い引数の数を番号とする） | 8 章、10.8 節 |
-| 命令 | `<metadata>` を 1 つ持ち、最後の子要素である。`<attrs>` は `call`・`invoke`・`callbr` だけが持ち、これらは必ず持つ。`<output>` は最初の子要素（`store` を除く） | 9.1 節、9.3 節、9.4 節 |
+| 命令 | `<metadata>` を 1 つ持ち、`<unparsed>` を除いて最後の子要素である。`<attrs>` は `call`・`invoke`・`callbr` だけが持ち、これらは必ず持つ。`<output>` は最初の子要素（`store` を除く） | 9.1 節、9.3 節、9.4 節 |
 | フラグ | `<flag>` は空でなく、1 つの命令に 1 つまで、`<output>` と呼び出しの接頭辞と `atomic` `weak` `volatile` の後に置かれる。中身は最適化の情報のフラグだけで、IR出力処理の出力順に並び、`<fast/>` と他の fast-math フラグ、`<inbounds/>` と `<nusw/>` を同時に持たない。各フラグは 9.2 節の表の命令（と準備としての定義の命令）にだけ付き、`getelementptr` は `nsw` を持たない | 9.2 節 |
 | 個別の命令 | `store` の `<output>` が `<ptr>` を持つ、`br` の形、`cmpxchg` のオペランドと 2 つの順序、`phi` の `<incoming>`、`<unwind>` の形 | 10 章 |
 | 定数式 | `<output>`・`<metadata>`・`<attrs>` を持たない | 9.5 節 |
 | 型 | 名前付きの型の参照が `<ident_struct>`（パック構造体なら `<ident_packed_struct>`）で定義されている。型名は一度だけ定義される。`<len>` の `type` 属性は `alloca` の最初の `<len>` だけ | 5 章、7.2 節 |
 | グローバル | `<name>` と `<kind>` で始まる。グローバルの名前（関数を含む）が一意。alias は `<aliasee>`、ifunc は `<resolver>` を持つ。リンケージが `external` でも `extern_weak` でもないグローバル変数は初期化子を持つ | 11 章 |
-| メタデータ | `storage` は `distinct` のみ。番号付きメタデータは一度だけ定義され、`!N` の参照が定義されている | 9.4 節、13.1 節、13.2 節 |
-| サマリー | `<summary>` の `<line>` が `^番号 =` で始まるかコメントだけの行で、`^番号 =` の行を 1 つ以上含む | 13.5 節 |
-| IR のコメント（フェーズ `comments`） | `<comment>` は子要素を持たず、属性は `line` だけ。`line` は header の行のコメント（`<header>` の中か、`<header>` の直前）だけが持ち、値は `source_filename` か `target_` で始まる名前。`<header>` の中の `<comment>` は `line` を持つ。`<summary>` の中には `<comment>` を置かない | 3.1 節、13.5 節 |
+| メタデータ | `storage` は `distinct` のみ。番号付きメタデータは一度だけ定義され、`!N` の参照が定義されている | 9.4 節、14.1 節、14.2 節 |
+| サマリー | `<summary>` の `<line>` が `^番号 =` で始まるかコメントだけの行で、`^番号 =` の行を 1 つ以上含む | 17 章 |
+| IR のコメント（フェーズ `comments`） | `<comment>` は子要素を持たず、属性は `line` だけ。`line` は header の行のコメント（`<header>` の中か、`<header>` の直前）だけが持ち、値は `source_filename` か `target_` で始まる名前。`<header>` の中の `<comment>` は `line` を持つ。`<summary>` の中には `<comment>` を置かない | 3.1 節、17 章 |
 | 要素の内容 | 子要素を持たない要素の内容に区切り文字（空白、`,`、`;`、`\|`）があるのは、3.2 節の場合だけ | 3.2 節 |
-| 警告 | `<unparsed>` があること。定義されていない属性グループの参照（LLVM 18.1.3 の IRパーサは見つからない属性グループを無視するため［18.1 ソース確認済み：`validateEndOfModule` は見つかった属性グループだけを合わせる］、誤りではなく警告とする） | 14 章、9.3 節 |
-
-```
-$ python3 check_sch.py LLVM-IRML.sch out.xml
-1/1 files without errors
-```
+| 警告 | `<unparsed>` があること。定義されていない属性グループの参照（LLVM 18.1.3 の IRパーサは見つからない属性グループを無視するため［18.1 ソース確認済み：`validateEndOfModule` は見つかった属性グループだけを合わせる］、誤りではなく警告とする） | 18 章、9.3 節 |
 
 ---
 
-## 19. 制限事項
+## 23. 制限事項
 
-1. 特殊ノードの各フィールドの値、`DIExpression` の引数、`<mdtuple>` の要素のうち `!N`・`!"文字列"`・`null`（13.2 節）は、それ以上分解せず文字列として保持する
-2. 14.3 節の判定は欠落の検出であり、変換結果が正しいことの保証ではない
-3. 本仕様は IR から XML への変換の一方向のみを定める。XML から `.ll` への逆変換は定義しない
-4. 14.5 節で誤りと定めた入力と 18 章のスキーマの規則以外の LLVM の制約（LangRef の意味の制約。IRパーサが解析中に検査するものと Verifier が検査するものを含む）は、変換器もスキーマも検査しない（14.5 節）。IR が LLVM として正しいかは `llvm-as` で確かめることとする
-
-変換器 `llvmir2xml.py` と逆変換器 `xml2llvmir.py` の実装と、その未対応箇所は、別の文書（`IMPL-llvmir2xml.md`、`IMPL-xml2llvmir.md`）に記す。
+1. 特殊ノードの各フィールドの値、`DIExpression` の引数、`<mdtuple>` の要素のうち `!N`・`!"文字列"`・`null`（14.2 節）は、それ以上分解せず文字列として保持する
+2. 18.3 節の判定は欠落の検出であり、変換結果が正しいことの保証ではない
+3. 18.5 節で誤りと定めた入力と 22 章のスキーマの規則以外の LLVM の制約（LangRef の意味の制約。IRパーサが解析中に検査するものと Verifier が検査するものを含む）は、変換器もスキーマも検査しない（18.5 節）。IR が LLVM として正しいかは `llvm-as` で確かめることとする

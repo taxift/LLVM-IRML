@@ -46,7 +46,7 @@
             <attribute>#0</attribute>
           </attrs>
           <metadata/>
-          <comment> この行にまたがる</comment>
+          <comment> continued on this line</comment>
         </invoke>
       </body>
     </block>

@@ -6,8 +6,10 @@ Pure Python: no llvmlite, no LLVM toolchain, no third-party deps except lxml.
 
 Usage
 -----
+    python3 llvmir2xml.py input.ll                  # writes input.xml
     python3 llvmir2xml.py input.ll -o output.xml
-    cat input.ll | python3 llvmir2xml.py -
+    python3 llvmir2xml.py input.ll -o -             # to stdout
+    cat input.ll | python3 llvmir2xml.py -          # from stdin, to stdout
 
 As a library
 ------------
@@ -33,6 +35,7 @@ Schema conventions (LLVM-IRML-spec.md)
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from itertools import islice
 
@@ -524,7 +527,7 @@ def strip_param_attributes(text: str) -> tuple[list[tuple[str, object]], str]:
 
 # An element count is an unsigned integer literal: decimal, or hexadecimal
 # written `u0x...` (LangRef "Integer constants"; parseArrayVectorType).  It is
-# kept as written (section 14.6).
+# kept as written (section 18.6).
 _HEX_CHARS = "0123456789abcdefABCDEF"
 
 
@@ -936,7 +939,7 @@ def emit_target_ext(parent: etree._Element, text: str,
     Type parameters are core-type elements; each integer parameter is an
     `<int>` in `<int_params>`.  A parameter that is neither a whole type nor
     an unsigned integer, or a type parameter after an integer one, is
-    rejected as LLVM 18.1 rejects it (14.5).
+    rejected as LLVM 18.1 rejects it (18.5).
     """
     inner = target_ext_inner(text)
     parts = split_top_level(inner)
@@ -1894,7 +1897,7 @@ def unconsumed_spans(node: etree._Element, source: str,
                      implied: "list[str] | None" = None,
                      known: "list[str] | None" = None) -> list[tuple[int, int]]:
     """The bounds of the contiguous slices of `source` that no emitted
-    value accounts for (section 14.3), trimmed by `_clean_span`.  `known` is
+    value accounts for (section 18.3), trimmed by `_clean_span`.  `known` is
     what the caller wrote into `node` (the pieces _emitted_pieces would
     collect), when it can say so: then the fast path needs no walk of the
     subtree; a leftover is still decided on the subtree itself."""
@@ -2004,7 +2007,7 @@ def _type_element_before(masked: str, k: int) -> int:
 def typed_pointer_spans(source: str) -> list[tuple[int, int]]:
     """Typed pointers (`i8*`, `%T addrspace(1)*`) in a line.  LLVM 18.1 has
     only the opaque `ptr` (LangRef "Pointer Type"), so this converter rejects
-    them (section 14.5).  A `*` occurs in LLVM 18.1 IR only there, outside string
+    them (section 18.5).  A `*` occurs in LLVM 18.1 IR only there, outside string
     literals and comments."""
     if "*" not in source:
         return []
@@ -2097,8 +2100,8 @@ def written_slices(source: str, spans: list[tuple[int, int]]) -> list[str]:
     `source` is the code of the statement (the code of the lines in `_CTX`
     without their comments, stripped and joined with a space, or a part of
     that).  A slice is mapped back through the maps of `_WRITTEN` to the
-    text before the spacing and name rewrites (section 14.6), so `<unparsed>`
-    keeps the text as written (section 14.2).  When `source` cannot be found in
+    text before the spacing and name rewrites (section 18.6), so `<unparsed>`
+    keeps the text as written (section 18.2).  When `source` cannot be found in
     the statement, the slice is returned as it is.
     """
     out = [source[a:b] for a, b in spans]
@@ -2155,7 +2158,7 @@ def written_slices(source: str, spans: list[tuple[int, int]]) -> list[str]:
 
 
 # The <unparsed> elements (and the module-level <line>s) of the module being
-# converted, in document order, counted as they are made (section 14.4): the
+# converted, in document order, counted as they are made (section 18.4): the
 # converter then knows at the end whether there are any without a walk of
 # the tree.  Reset by irml_parse_module.
 _UNPARSED: list[etree._Element] = []
@@ -2181,7 +2184,7 @@ def report_unparsed(node: etree._Element, source: str,
     Each `<unparsed>` holds source text verbatim, so `//unparsed` finding
     nothing means every part of every line reached the output.  The text is
     that of the lines as written, before the spacing and name rewrites of
-    section 14.6 (`written_slices`).
+    section 18.6 (`written_slices`).
     """
     fragments = written_slices(source, unconsumed_spans(node, source, table,
                                                         implied, known))
@@ -2895,7 +2898,7 @@ def emit_signature(node: etree._Element, header: str,
         if text[i] == '"':
             # A string attribute written directly (`"frame-pointer"="all"`)
             # is not printed by the 18.1 IR printer (it writes `#N`): no
-            # element; the residual check reports it (section 6.3, chapter 14).
+            # element; the residual check reports it (section 6.3, chapter 18).
             found = string_attr_at(text, i)
             if found:
                 i = found[2]
@@ -2967,7 +2970,7 @@ def emit_signature(node: etree._Element, header: str,
             # A function attribute written directly (`nounwind`,
             # `memory(read)`): the 18.1 IR printer writes `#N` instead
             # (printFunction), so no element; the residual check reports it
-            # (section 6.3, chapter 14).
+            # (section 6.3, chapter 18).
             k = _skip_ws(text, j)
             i = match_bracket(text, k) if text.startswith("(", k) else j
             continue
@@ -3167,11 +3170,11 @@ TERMINATOR_OPCODES = {"ret", "br", "switch", "indirectbr", "invoke", "callbr",
 # instruction's grammar (LangRef / LLParser), and makes the elements as it
 # goes, with the type and value primitives (describe_type, render_type,
 # emit_value) on exact slices of the text.  Every token is read by the
-# grammar, so an instruction fully read needs no residual check (section 14.3).
+# grammar, so an instruction fully read needs no residual check (section 18.3).
 # Tokens a handler passes over (function attributes written directly on a
 # call) or leaves unread, and a statement a handler cannot read at all
 # (Fallback: only the result and <metadata> are kept), go through the
-# residual check, which reports them in <unparsed> (chapter 14).
+# residual check, which reports them in <unparsed> (chapter 18).
 
 # A token is a quoted string with its `%` `@` `!` `$` `c` prefix, a word
 # (the characters below, with a `%` `@` `!` `#` `^` `$` prefix: a prefix
@@ -3320,7 +3323,7 @@ class Toks:
         self.n = self.end = len(self.t)
         # Set when a handler passed over tokens it makes no element for
         # (function attributes written directly on a call, section 10.7): the
-        # statement then goes through the residual check (section 14.3).
+        # statement then goes through the residual check (section 18.3).
         self.skipped = False
         # Position search: token `sp_i` starts at or after `sp_pos` in
         # `src` (the tokens follow one another with only white space
@@ -4090,7 +4093,7 @@ def h_call(node, tk, result, table, opcode):
 
 def atomic_suffix(tk: Toks, j: int, atomic: list) -> int:
     """From the end `j` of an operand backwards, take the ordering words and
-    a `syncscope("...")` written after the operand (sections 10.8 to 10.12) into
+    a `syncscope("...")` written after the operand (sections 10.4, 10.5 and 10.13) into
     `atomic` (in source order) and return the operand's real end."""
     t = tk.t
     found = []
@@ -4362,15 +4365,22 @@ def h_within(node, tk) -> None:
 
 
 def h_unwind(node, tk) -> None:
+    """`unwind to caller` or `unwind label %bb`; anything else after
+    `unwind` is wrong input (sections 10.14 and 18.5), not <unparsed>."""
     if tk.peek() != "unwind":
         return
     tk.i += 1
     if tk.peek() == "to":
         tk.i += 1
-        tk.expect("caller")
+        if tk.peek() != "caller":
+            raise IRMLError("unwind to: expected 'caller' (section 10.14)")
+        tk.i += 1
         etree.SubElement(etree.SubElement(node, "unwind"), "caller")
         return
-    tk.expect("label")
+    if tk.peek() != "label":
+        raise IRMLError("unwind: expected 'to caller' or 'label %bb' "
+                        "(section 10.14)")
+    tk.i += 1
     el(node, "unwind", tk.take())
 
 
@@ -4491,12 +4501,12 @@ def emit_instruction(body_el, code: str, table, counter
             handler(node, tk, result, table)
         if tk.i != tk.end:
             # Tokens the handler did not read (`alloca i32 (i32)`): the
-            # residual check reports them (section 14.3).
+            # residual check reports them (section 18.3).
             tk.skipped = True
     except Fallback:
         # A form the grammar does not read (not one LLVM 18.1 prints: an
         # unknown type word, a missing operand): keep only the result; the
-        # residual check then reports the rest as <unparsed> (chapter 14).
+        # residual check then reports the rest as <unparsed> (chapter 18).
         for child in list(node):
             node.remove(child)
         if result:
@@ -4545,7 +4555,7 @@ def emit_instruction(body_el, code: str, table, counter
 
 
 def metadata_def(node: etree._Element, code: str, table) -> None:
-    """`!N = [storage] value` on the tokens of the statement (section 13.2): the
+    """`!N = [storage] value` on the tokens of the statement (section 14.2): the
     `storage` attribute and the value under <metadata_def> `node`, in the
     layout of emit_metadata_value.  The whole statement is read, so no
     residual check is needed.  Fallback (before any element is made) for a
@@ -4711,7 +4721,7 @@ class FunctionBody:
             return
         if self.uselistorder:
             # LLParser::parseFunctionBody (18.1.3) reads the blocks, then
-            # only uselistorder directives up to `}` (section 14.5).
+            # only uselistorder directives up to `}` (section 18.5).
             raise IRMLError("expected uselistorder directive: " + code)
         if self.body is None:
             # An unlabeled entry block still takes a number.
@@ -4773,7 +4783,7 @@ class FunctionBody:
             if self.body is not None and not self.terminated:
                 # LLParser::parseBasicBlock (18.1.3) reads instructions up
                 # to a terminator; LangRef: every basic block ends with a
-                # terminator instruction (section 14.5).
+                # terminator instruction (section 18.5).
                 raise IRMLError("expected instruction opcode (a block without "
                                 "a terminator before label " + label + ")")
             block = self.open_block(label)
@@ -4809,7 +4819,7 @@ class FunctionBody:
         self.flush()
         if self.body is None:
             # LLParser::parseFunctionBody (18.1.3): "function body requires
-            # at least one basic block" (section 14.5).
+            # at least one basic block" (section 18.5).
             raise IRMLError("function body requires at least one basic block")
         if not self.terminated:
             raise IRMLError("expected instruction opcode (the last block has no "
@@ -4931,7 +4941,7 @@ def emit_type_definition(root: etree._Element, name: str, definition: str,
 
     The definition is kept as written: single-field structs are *not* peeled
     here, because this is the one place that defines the type's shape.  Every
-    field of the `{ ... }` becomes a child of `<member>`, described by the
+    field of the `{ ... }` becomes a child of `<members>`, described by the
     core-type rules of chapter 7.
     """
     body = definition.strip()
@@ -5058,7 +5068,7 @@ def emit_global(parent: etree._Element, line: str,
             continue
         if has_keyword(_mask_strings(after), ("global", "constant", "alias", "ifunc")):
             # An unknown word before the `global`/`constant` keyword
-            # (`fastcc`): no element; the residual check reports it (chapter 14).
+            # (`fastcc`): no element; the residual check reports it (chapter 18).
             rhs = after
             continue
         break
@@ -5175,7 +5185,7 @@ def emit_global(parent: etree._Element, line: str,
 # the function attributes, which are all that LLVM 18.1 prints in a group.
 # A parameter attribute word written in a group (readnone, readonly,
 # writeonly: an old spelling that the 18.1 parser upgrades to memory(...))
-# is not printed by 18.1 and is reported as <unparsed> (14.6), like
+# is not printed by 18.1 and is reported as <unparsed> (18.6), like
 # argmemonly.  The XML Schema lists the same words (gen_xsd.py).
 GROUP_ATTR_KEYWORDS = FN_ATTR_KEYWORDS | {"allocsize", "allockind", "uwtable"}
 
@@ -5186,7 +5196,7 @@ def emit_attribute_group(node: etree._Element, body: str) -> None:
 
     Same rules as the function modifiers of 6.3:
       keyword            -> `<noinline/>`
-      keyword(args)      -> `<memory>argmem: readwrite</memory>`
+      keyword(args)      -> `<uwtable>sync</uwtable>`
       keyword=value      -> `<alignstack>16</alignstack>` (18.1 prints
                             alignstack in a group this way)
     A string attribute:
@@ -5232,7 +5242,7 @@ def emit_attribute_group(node: etree._Element, body: str) -> None:
                 el(node, word)
             # A word LLVM 18.1 does not print in an attribute group
             # (argmemonly or readnone, say, which its parser upgrades to
-            # memory(...)) is left out and reported as <unparsed> (14.6).
+            # memory(...)) is left out and reported as <unparsed> (18.6).
             i = j
             continue
         i = _skip_token(t, i)
@@ -5329,7 +5339,7 @@ def escape_xml_invalid(text: str) -> str:
 
     LLVM 18.1 reads a raw control character inside a quoted name or string
     as itself, and its IR printer writes it as `\\XX`; the escaped form is
-    therefore the same IR (section 14.6)."""
+    therefore the same IR (section 18.6)."""
     if text.isprintable():       # (every line of nearly every .ll)
         return text
     return text.translate(_XML_INVALID)
@@ -5423,7 +5433,7 @@ def _top_level_has(code: str, ch: str) -> bool:
 # Where a top-level local assignment starts.  White space is optional on
 # both sides of `=` and before the name (`%y = fadd ... %x%z=fsub ...`):
 # LLLexer.cpp ends a name at the first character that is not a name
-# character, and `%` begins a new token (section 14.6).
+# character, and `%` begins a new token (section 18.6).
 def assignment_at(code: str, p: int) -> bool:
     """A local assignment `%name =` (white space allowed before `=`)
     begins at code[p]."""
@@ -5576,7 +5586,7 @@ def constexpr_paren_follows(m: str, k: int) -> bool:
 def _split_unassigned(code: str) -> list[str]:
     """Split a line holding a second instruction that has no `%x =`
     (`store i32 %v, ptr %p, align 4 ret void`) before that instruction's
-    opcode (section 14.6).  An opcode word is taken as a new instruction only at
+    opcode (section 18.6).  An opcode word is taken as a new instruction only at
     the top level, outside strings, after something other than `atomicrmw`
     (whose operation names are opcode words too) or a call prefix, and,
     for an opcode that also begins a constant expression, when no `(`
@@ -5806,7 +5816,7 @@ def printed_name(prefix: str, name: bytes) -> str:
 
 
 # Tokens the IR printer separates with a space but the lexer reads apart
-# without one (section 14.6): `<16x i16>` (a number ends at the first non-digit,
+# without one (section 18.6): `<16x i16>` (a number ends at the first non-digit,
 # LexDigitOrNegative) and `i16-1` (an integer type ends at the first
 # non-digit, LexIdentifier) and `nsz<4 x double>` (a keyword ends at the
 # first character that is not alphanumeric or `_`, LexIdentifier); `< { i32
@@ -6084,7 +6094,7 @@ def normalize_names(line: str) -> str:
 
 def _name_segments(line: str) -> "list[tuple[str, int, int]] | None":
     """Write `%`/`@`/`$` names and block labels as LLVM 18.1 prints them
-    (14.6): `%"foo"` becomes `%foo`, `%a$b` becomes `%"a$b"`.  Strings that
+    (18.6): `%"foo"` becomes `%foo`, `%a$b` becomes `%"a$b"`.  Strings that
     are not names (`c"..."`, `!"..."`, attribute strings) are left alone.
 
     Returns the result as segments (text, start, end) of `line`
@@ -6267,8 +6277,9 @@ def statements(lines):
 
     LLVM 18.1 reads a newline as white space, so a statement may span lines
     and a line may hold several statements; its IR printer writes one
-    statement per line (switch and landingpad aside).  Lines the printer
-    could have written are yielded unchanged.  Otherwise (section 14.6):
+    statement per line (switch, landingpad and the `to ... unwind`
+    continuation of invoke and callbr aside).  Lines the printer could
+    have written are yielded unchanged.  Otherwise (section 18.6):
 
     * a string literal that spans lines is joined with its newlines kept;
     * outside function bodies, a statement continues while its brackets are
@@ -6539,11 +6550,11 @@ def read_ahead(gen, n: int = 64):
 
 
 def check_typed_pointer(code: str) -> None:
-    """Reject a typed pointer (`i8*`) in the code of a line (section 14.5);
+    """Reject a typed pointer (`i8*`) in the code of a line (section 18.5);
     called when the line has a `*` at all."""
     spans = typed_pointer_spans(code)
     if spans:
-        # LLVM 18.1 has only the opaque `ptr` (section 14.5).
+        # LLVM 18.1 has only the opaque `ptr` (section 18.5).
         a, b = spans[0]
         raise IRMLError(f"typed pointer {code[a:b]} is not LLVM 18.1 IR "
                         f"(use ptr): {code}")
@@ -6584,7 +6595,7 @@ def irml_parse_module(lines) -> etree._Element:
     # next line.  `carry` holds comment-only lines not yet placed.
     carry: list[str] = []
     # The raw comment-only lines in `carry`, for the module summary, which
-    # keeps them verbatim as <line>s (section 13.5); and whether the last code
+    # keeps them verbatim as <line>s (chapter 17); and whether the last code
     # line was a summary entry (then comment-only lines at the end of the
     # file go into <summary> too).
     carry_raw: list[str] = []
@@ -6596,7 +6607,7 @@ def irml_parse_module(lines) -> etree._Element:
         _LINES[i] = raw
         if _WRITTEN:
             forget_lines(i - 1)
-        # The line as written, for the elements that keep it (section 14.1).
+        # The line as written, for the elements that keep it (section 18.1).
         written = raw if physical is None else physical
         _CTX[:] = [i]
         code, comment = strip_comment(raw)
@@ -6624,14 +6635,14 @@ def irml_parse_module(lines) -> etree._Element:
 
         # Header lines (chapter 4): `source_filename = "..."` and
         # `target <name> = "..."`.  A line of another form falls through and
-        # is kept as a module-level <unparsed> line (section 14.1).  These lines
+        # is kept as a module-level <unparsed> line (section 18.1).  These lines
         # are read only at the start of the module: LLParser::Run (18.1.3)
         # reads them with parseTargetDefinitions before the other top-level
         # entities, and parseTopLevelEntities reports a later one as
-        # "expected top-level entity"; such a line is wrong IR (section 14.5).
+        # "expected top-level entity"; such a line is wrong IR (section 18.5).
         # The kind of statement is told by its first character before the
         # reader of that kind is tried (the lines of a module are mostly
-        # `!` and `@` lines; chapters 4 and 13).
+        # `!` and `@` lines; chapters 11 and 14).
         c0 = code[0]
         found = header_line(code) if c0 in "st" else None
         if found and header_done:
@@ -6651,7 +6662,7 @@ def irml_parse_module(lines) -> etree._Element:
             # itself (ModuleSummaryIndex), so it is not mapped to elements.
             # The whole line, its trailing IR comment (`; guid = ...`)
             # included, is kept verbatim as a <line> of <summary>, the last
-            # child of the root (section 13.5).  The comment-only lines right
+            # child of the root (chapter 17).  The comment-only lines right
             # before it are kept verbatim as <line>s of <summary> too.
             summary.extend(before_raw)
             summary.append(written)
@@ -6736,7 +6747,7 @@ def irml_parse_module(lines) -> etree._Element:
                 body.line(j, bcode, bcomment, has_comment)
             if not closed:
                 # LLParser::parseFunctionBody (18.1.3): "found end of file
-                # when expecting more instructions" (section 14.5).
+                # when expecting more instructions" (section 18.5).
                 raise IRMLError("found end of file when expecting more "
                                 "instructions: " + head)
             # Comment-only lines just before `}` stay at the end of the
@@ -6798,8 +6809,8 @@ def irml_parse_module(lines) -> etree._Element:
             value = value.strip()
 
             if named:
-                # The value of named metadata is always `!{ ... }` (13.1);
-                # anything else is an invalid input (14.5).
+                # The value of named metadata is always `!{ ... }` (14.1);
+                # anything else is an invalid input (18.5).
                 if not (value.startswith("!{") and value.endswith("}")):
                     raise IRMLError(
                         f"named metadata {key.strip()}: the value must be "
@@ -6865,7 +6876,7 @@ def irml_parse_module(lines) -> etree._Element:
     table.finish()
 
     # Module summary entries: one <summary>, the last child of the root,
-    # holding a <line> per line in input order (section 13.5): the entries and the
+    # holding a <line> per line in input order (chapter 17): the entries and the
     # comment-only lines before them, and the comment-only lines at the end
     # of the file when the last code line is an entry.
     if last_was_summary:
@@ -6914,7 +6925,8 @@ def irml_parse_module(lines) -> etree._Element:
 
 class IRMLInternalError(Exception):
     """The converter was about to output XML that breaks a rule of the
-    spec that it must keep (section 3.2); reported with exit code 2 (section 14.5)."""
+    spec that it must keep (section 3.2); reported with exit code 2
+    (IMPL-llvmir2xml.md 1.3; the spec, 18.5, only says that no XML is written)."""
 
 
 # White space, `,`, `;` and `|` separate tokens in IR and appear in the
@@ -7016,7 +7028,7 @@ MD_GLUED_PAREN = {"addrspace", "blockaddress", "dso_local_equivalent", "no_cfi",
 
 def canonical_metadata(text: str, md_brace: bool = False) -> str:
     """`text`, metadata contents kept as text, with the spacing between its
-    tokens that the IR printer writes (section 14.6): `, ` and `: ` between
+    tokens that the IR printer writes (section 18.6): `, ` and `: ` between
     items, ` | ` between flags, no space inside `()`, `[]`, `<>` and the
     `{}` of a metadata node (`!{...}`, and the whole `{...}` when
     `md_brace`, as in `operands:` of `!GenericDINode`), a space inside the
@@ -7107,7 +7119,7 @@ def canonical_metadata_text(e: etree._Element, text: str) -> str:
     if not _has_md_spacing_chars(text) or content_kind(e, text) != "metadata":
         return text
     if e.tag == "line" and any(a.tag == "summary" for a in e.iterancestors()):
-        # A line of <summary> (section 13.5): the code gets the IR printer's
+        # A line of <summary> (chapter 17): the code gets the IR printer's
         # spacing, the comment is kept, and the white space before the
         # line, which does not change the meaning, is removed.
         code, comment = strip_comment(text)
@@ -7146,19 +7158,20 @@ def xml_to_string(root: etree._Element, pretty: bool = True) -> str:
     ).decode("utf-8")
 
 
-# Exit codes (section 14.5): 0 converted; 1 the input is wrong IR (IRMLError:
+# Exit codes (IMPL-llvmir2xml.md 1.3; the spec, 18.4 and 18.5, only says when
+# no XML is written): 0 converted; 1 the input is wrong IR (IRMLError:
 # XML is not written); 2 any other error: the command line is wrong, the
 # input cannot be read (no file, not UTF-8), the output cannot be written,
 # or the converter itself failed (IRMLInternalError, section 3.2, included);
 # 3 an <unparsed> was emitted: the XML is not written and the fragments are
 # listed, unless --allow-unparse is given (then the XML is written and the
-# exit code is 0; section 14.4).  argparse itself exits with 2 on a wrong
+# exit code is 0).  argparse itself exits with 2 on a wrong
 # command line.
 EXIT_OK, EXIT_INPUT_ERROR, EXIT_OTHER_ERROR, EXIT_UNPARSED = 0, 1, 2, 3
 
 
 # A global variable with no initializer whose linkage is not `external` or
-# `extern_weak` is wrong IR (chapter 11, section 14.5): LLParser::parseGlobal (18.1.3)
+# `extern_weak` is wrong IR (chapter 11, section 18.5): LLParser::parseGlobal (18.1.3)
 # reads an initializer unless the linkage is one of those two
 # (GlobalValue::isValidDeclarationLinkage), and LangRef requires every
 # global variable definition to be initialized.  The <value> and
@@ -7181,7 +7194,9 @@ def main(argv: list[str] | None = None) -> int:
         description="Convert textual LLVM IR (.ll) to LLVM-IRML XML."
     )
     ap.add_argument("input", help="path to a .ll file, or - for stdin")
-    ap.add_argument("-o", "--output", help="output path (default: stdout)")
+    ap.add_argument("-o", "--output",
+                    help="output path (default: the input path with its "
+                         "extension replaced by .xml; - for stdout)")
     ap.add_argument("--compact", action="store_true",
                     help="disable pretty printing")
     ap.add_argument("--allow-unparse", action="store_true",
@@ -7207,7 +7222,7 @@ def _run(args) -> int:
         with open(args.input, encoding="utf-8") as fh:
             root = irml_parse_module(fh)
     if _UNPARSED and not args.allow_unparse:
-        # The XML is not written; every <unparsed> is listed (section 14.4).
+        # The XML is not written; every <unparsed> is listed (section 18.4).
         for node in _UNPARSED:
             if node.tag == "line":
                 # Module level: one report per unrecognised line.
@@ -7221,12 +7236,29 @@ def _run(args) -> int:
         print(f"{len(_UNPARSED)} unparsed fragment(s)", file=sys.stderr)
         return EXIT_UNPARSED
     xml = xml_to_string(root, pretty=not args.compact)
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as fh:
-            fh.write(xml)
-    else:
+    output = output_path(args.input, args.output, ".xml")
+    if output is None:
         sys.stdout.write(xml)
+    else:
+        with open(output, "w", encoding="utf-8") as fh:
+            fh.write(xml)
     return EXIT_OK
+
+
+def output_path(input_path: str, output: "str | None", ext: str) -> "str | None":
+    """The file to write, or None for stdout: `-o PATH` as given, `-o -` or
+    an input read from stdin -> stdout, otherwise the input path with its
+    extension replaced by `ext` (`a/b.ll` -> `a/b.xml`; `a/b` -> `a/b.xml`).
+    The derived path must not be the input itself."""
+    if output == "-" or (output is None and input_path == "-"):
+        return None
+    if output is not None:
+        return output
+    derived = os.path.splitext(input_path)[0] + ext
+    if os.path.exists(derived) and os.path.samefile(derived, input_path):
+        raise ValueError(f"the default output path is the input itself: "
+                         f"{derived} (use -o)")
+    return derived
 
 
 if __name__ == "__main__":

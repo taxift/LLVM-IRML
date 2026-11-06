@@ -1,4 +1,4 @@
-; Several metadata definitions on one line (14.6 節).
+; Several metadata definitions on one line (section 18.6).
 define void @f() {
   ret void, !md !1
 }

@@ -1,5 +1,5 @@
 ; Empty aggregate constants: LLVM 18.1 prints `[]` as `undef` and `{}` /
-; `<{}>` as `zeroinitializer`; the XML is that of the printed form (7.6 節).
+; `<{}>` as `zeroinitializer`; the XML is that of the printed form (section 7.6).
 @a = global [0 x i32] []
 @b = global {} {}
 @c = global <{}> <{}>

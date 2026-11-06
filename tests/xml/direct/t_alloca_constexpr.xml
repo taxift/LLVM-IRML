@@ -3,7 +3,7 @@
   <header/>
   <globals>
     <comment> An alloca element count that is a constant expression (7.2, 9.5), and</comment>
-    <comment> hexadecimal integers kept as written (14.6)</comment>
+    <comment> hexadecimal integers kept as written (section 18.6)</comment>
     <global>
       <name>@d</name>
       <kind>global</kind>
