@@ -13,6 +13,7 @@ LLVM 18.1 のテキスト形式 IR（`.ll`）を XML形式の中間言語 LLVM-I
 | lxml | 変換器、スキーマと Schematron の検査 | 6.1.3 |
 | LLVM 18.1 の `llvm-as` と `llvm-dis` | 往復テスト（`roundtrip.py`）、`llvm/test` での確認（`tests/llvmtest/`） | 18.1.3 |
 | Clang 18.1 の `clang` と `clang++` | テスト用の `.ll` の生成（`gen.py`） | 18.1.3 |
+| LLVM 18.1 の開発用のファイル（Ubuntu では `llvm-18-dev`）と C++ のコンパイラ | LLVM が読んだ IR との照合（`check_semantics.py` が使う `irdump` のビルド） | 18.1.3、g++ 13.3.0 |
 
 変換器だけを使う場合に必要なのは、Python 3 と lxml だけである。テスト用の `.ll` の生成で使う追加のソフトウェアは、[TESTS_ja.md](TESTS_ja.md) に記す。LLVM と Clang は、ローカルでビルドしたものなども、オプションか環境変数で指定して使える（[TESTS_ja.md](TESTS_ja.md) 2 章）。
 

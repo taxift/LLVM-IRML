@@ -13,6 +13,7 @@ This is the converter that converts the textual IR of LLVM 18.1 (`.ll`) to LLVM-
 | lxml | the converter, the checks with the schema and Schematron | 6.1.3 |
 | `llvm-as` and `llvm-dis` of LLVM 18.1 | the round-trip test (`roundtrip.py`), the checks with `llvm/test` (`tests/llvmtest/`) | 18.1.3 |
 | `clang` and `clang++` of Clang 18.1 | generating the `.ll` for the tests (`gen.py`) | 18.1.3 |
+| The development files of LLVM 18.1 (`llvm-18-dev` on Ubuntu) and a C++ compiler | The comparison with the IR as LLVM reads it (building `irdump`, which `check_semantics.py` uses) | 18.1.3, g++ 13.3.0 |
 
 To use only the converter, Python 3 and lxml are all that is needed. The additional software used to generate the `.ll` for the tests is given in [TESTS.md](TESTS.md). LLVM and Clang, including locally built ones, can be chosen with options or environment variables ([TESTS.md](TESTS.md) chapter 2).
 
