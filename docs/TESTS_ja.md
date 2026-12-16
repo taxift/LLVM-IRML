@@ -1,6 +1,6 @@
 # テスト（`tests/`）
 
-変換器と逆変換器を、Clang 18.1.3 が実際に出力した `.ll`、機能ごとのテスト入力、LLVM の `llvm/test` で確かめる道具である。必要なものとファイルの置き方は [README_ja.md](README_ja.md) を参照。XML の検査は [SCHEMA_ja.md](SCHEMA_ja.md) を参照。
+変換器と逆変換器を、Clang 18.1.3 が実際に出力した `.ll`、機能ごとのテスト入力、LLVM の `llvm/test` で確かめる道具である。必要なものとファイルの置き方は [README_ja.md](../README_ja.md) を参照。XML の検査は [SCHEMA_ja.md](SCHEMA_ja.md) を参照。
 
 ## 目次
 

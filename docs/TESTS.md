@@ -1,6 +1,6 @@
 # Tests (`tests/`)
 
-These are the tools that check the converter and the reverse converter with the `.ll` that Clang 18.1.3 actually writes, with test inputs for single features, and with `llvm/test` of LLVM. For what is needed and how the files are laid out, see [README.md](README.md). For the checks of the XML, see [SCHEMA.md](SCHEMA.md).
+These are the tools that check the converter and the reverse converter with the `.ll` that Clang 18.1.3 actually writes, with test inputs for single features, and with `llvm/test` of LLVM. For what is needed and how the files are laid out, see [README.md](../README.md). For the checks of the XML, see [SCHEMA.md](SCHEMA.md).
 
 ## Contents
 

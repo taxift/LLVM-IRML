@@ -1,6 +1,6 @@
 # スキーマと Schematron による検査（`schema/`）
 
-変換器が出力した XML を、XML Schema と ISO Schematron で検査する道具である。必要なものとファイルの置き方は [README_ja.md](README_ja.md) を参照。
+変換器が出力した XML を、XML Schema と ISO Schematron で検査する道具である。必要なものとファイルの置き方は [README_ja.md](../README_ja.md) を参照。
 
 ## 1. ファイル
 

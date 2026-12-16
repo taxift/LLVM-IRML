@@ -1,6 +1,6 @@
 # Checking with the schema and Schematron (`schema/`)
 
-These are the tools that check the XML written by the converter with XML Schema and ISO Schematron. For what is needed and how the files are laid out, see [README.md](README.md).
+These are the tools that check the XML written by the converter with XML Schema and ISO Schematron. For what is needed and how the files are laid out, see [README.md](../README.md).
 
 ## 1. Files
 
