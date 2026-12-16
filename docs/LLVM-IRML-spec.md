@@ -2,6 +2,7 @@
 
 - Version: 18.1_irml4
 - Target LLVM: 18.1
+- XML version: 1.0
 
 ## Contents
 
