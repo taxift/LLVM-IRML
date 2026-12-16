@@ -1,33 +1,39 @@
-# LLVM-IRML 変換器と逆変換器
+# The LLVM-IRML converter and reverse converter
 
-LLVM 18.1 のテキスト形式 IR（`.ll`）を XML形式の中間言語 LLVM-IRML に変換する変換器と、LLVM-IRML を `.ll` に戻す逆変換器である。仕様は `LLVM-IRML-spec.md` に定める。
+This is the converter that converts the textual IR of LLVM 18.1 (`.ll`) to LLVM-IRML, an intermediate language in XML form, and the reverse converter that turns LLVM-IRML back into `.ll`. The specification is `LLVM-IRML-spec.md`.
 
-- スキーマと Schematron による検査：[SCHEMA.md](SCHEMA.md)
-- テスト：[TESTS.md](TESTS.md)
+- Checking with the schema and Schematron: [SCHEMA.md](SCHEMA.md)
+- Tests: [TESTS.md](TESTS.md)
 
-## 1. 必要なもの
+## 1. Requirements
 
-| もの | 用途 | 作業環境で使った版 |
+| Item | Used for | Version used in the working environment |
 |---|---|---|
-| Python 3 | すべてのスクリプト | 3.13 |
-| lxml | 変換器、スキーマと Schematron の検査 | 6.1.3 |
-| LLVM 18.1 の `llvm-as` と `llvm-dis` | 往復テスト（`roundtrip.py`）、`llvm/test` での確認（`tests/llvmtest/`） | 18.1.3 |
-| Clang 18.1 の `clang` と `clang++` | テスト用の `.ll` の生成（`gen.py`） | 18.1.3 |
+| Python 3 | every script | 3.13 |
+| lxml | the converter, the checks with the schema and Schematron | 6.1.3 |
+| `llvm-as` and `llvm-dis` of LLVM 18.1 | the round-trip test (`roundtrip.py`), the checks with `llvm/test` (`tests/llvmtest/`) | 18.1.3 |
+| `clang` and `clang++` of Clang 18.1 | generating the `.ll` for the tests (`gen.py`) | 18.1.3 |
 
-変換器だけを使う場合に必要なのは、Python 3 と lxml だけである。テスト用の `.ll` の生成で使う追加のソフトウェアは、[TESTS.md](TESTS.md) に記す。LLVM と Clang は、ローカルでビルドしたものなども、オプションか環境変数で指定して使える（[TESTS.md](TESTS.md) 2 章）。
+To use only the converter, Python 3 and lxml are all that is needed. The additional software used to generate the `.ll` for the tests is given in [TESTS.md](TESTS.md). LLVM and Clang, including locally built ones, can be chosen with options or environment variables ([TESTS.md](TESTS.md) chapter 2).
 
-## 2. ファイルの置き方
+## 2. Layout of the files
 
-ファイルは次のように置かれている。この配置のままであれば、パスを書き換えずに、どのフォルダからでも実行できる。
+The files are laid out as follows. With this layout kept, the scripts run from any folder without rewriting paths.
 
 ```
 LLVM-IRML/
   LLVM-IRML-spec.md
+  LLVM-IRML-spec_ja.md
   IMPL-llvmir2xml.md
+  IMPL-llvmir2xml_ja.md
   IMPL-xml2llvmir.md
+  IMPL-xml2llvmir_ja.md
   README.md
+  README_ja.md
   SCHEMA.md
+  SCHEMA_ja.md
   TESTS.md
+  TESTS_ja.md
   llvmir2xml.py
   xml2llvmir.py
   schema/
@@ -44,6 +50,11 @@ LLVM-IRML/
   tests/
     runconv.py
     roundtrip.py
+    check_comments.py
+    check_semantics.py
+    irdump/
+      irdump.cpp
+      build.sh
     ci_check.py
     irml_inproc.py
     conv_times.py
@@ -75,100 +86,109 @@ LLVM-IRML/
       cxx/
 ```
 
-`tests/` と `schema/` のスクリプトは、1 つ上のフォルダにある変換器（`llvmir2xml.py`、`xml2llvmir.py`）を使う。変換器を別の場所に置く場合は、環境変数 `IRML_HOME` にそのフォルダを指定する。
+The scripts in `tests/` and `schema/` use the converters in the folder one level up (`llvmir2xml.py`, `xml2llvmir.py`). To keep the converters somewhere else, set the environment variable `IRML_HOME` to that folder.
 
-各ファイルの説明は 5 章に記す。
+Each file is described in chapter 5.
 
-## 3. `.ll` から XML へ（`llvmir2xml.py`）
+## 3. From `.ll` to XML (`llvmir2xml.py`)
 
 ```
-$ python3 llvmir2xml.py input.ll            # input.xml に書く
+$ python3 llvmir2xml.py input.ll            # writes input.xml
 $ python3 llvmir2xml.py input.ll -o out.xml
 ```
 
-| オプション | 意味 |
+| Option | Meaning |
 |---|---|
-| `input` | 入力の `.ll`。`-` で標準入力 |
-| `-o`、`--output` | 出力先。省略すると、入力の拡張子を `.xml` に置き換えた名前のファイル。`-` で標準出力（入力が標準入力のときの既定） |
-| `--compact` | 字下げをせずに出力する |
-| `--allow-unparse` | `<unparsed>` があっても報告せず、`<unparsed>` を含む XML を出力して終了コード 0 を返す。付けなければ、`<unparsed>` があれば XML を出力せず、箇所の一覧を標準エラーに書いて終了コード 3 を返す（仕様書 18.4 節、[IMPL-llvmir2xml.md](IMPL-llvmir2xml.md) 1.2 節） |
+| `input` | The input `.ll`. `-` for standard input |
+| `-o`, `--output` | Where to write. When omitted, the file whose name is the input with its extension replaced by `.xml`. `-` for standard output (the default when the input is standard input) |
+| `--compact` | Write without indentation |
+| `--allow-unparse` | Do not report `<unparsed>`: write the XML with the `<unparsed>` and return the exit code 0. Without it, when there is an `<unparsed>`, no XML is written, the list of the places is written to standard error, and the exit code is 3 (specification section 18.4, [IMPL-llvmir2xml.md](IMPL-llvmir2xml.md) section 1.2) |
 
-終了コードは、正常が 0、誤った入力でエラーになった場合が 1、それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、変換器の内部の誤り）が 2、`<unparsed>` があった場合（`--allow-unparse` が無いとき。XML は出力しない）が 3 である（[IMPL-llvmir2xml.md](IMPL-llvmir2xml.md) 1.3 節。どの入力を誤りとするかは仕様書 18.5 節）。
+The exit code is 0 for success, 1 when an invalid input caused an error, 2 for any other error (a wrong command line, an input that cannot be read, an output that cannot be written, an internal error of the converter), and 3 when there was an `<unparsed>` (without `--allow-unparse`; no XML is written) ([IMPL-llvmir2xml.md](IMPL-llvmir2xml.md) section 1.3; which inputs are invalid is given in specification section 18.5).
 
-## 4. XML から `.ll` へ（`xml2llvmir.py`）
+## 4. From XML to `.ll` (`xml2llvmir.py`)
 
 ```
-$ python3 xml2llvmir.py out.xml                # out.ll に書く
+$ python3 xml2llvmir.py out.xml                # writes out.ll
 $ python3 xml2llvmir.py out.xml -o back.ll
 ```
 
-| オプション | 意味 |
+| Option | Meaning |
 |---|---|
-| `input` | 入力の XML。`-` で標準入力 |
-| `-o`、`--output` | 出力先。省略すると、入力の拡張子を `.ll` に置き換えた名前のファイル。`-` で標準出力（入力が標準入力のときの既定） |
+| `input` | The input XML. `-` for standard input |
+| `-o`, `--output` | Where to write. When omitted, the file whose name is the input with its extension replaced by `.ll`. `-` for standard output (the default when the input is standard input) |
 
-終了コードは、正常が 0、XML が整形式でないか、逆変換器が理解できない XML の場合が 1、それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、逆変換器の内部の誤り）が 2、要素レベルの `<unparsed>` を戻せなかった場合が 3 である。
+The exit code is 0 for success, 1 when the XML is not well-formed or is an XML the reverse converter cannot understand, 2 for any other error (a wrong command line, an input that cannot be read, an output that cannot be written, an internal error of the reverse converter), and 3 when an element-level `<unparsed>` could not be restored.
 
-逆変換は、仕様書が定める可逆性（仕様書 1.1 節、2.6 節。戻した IR と元の IR を `llvm-as` と `llvm-dis` に通した結果が一致すること）を確かめる往復テストのための道具である。
+The reverse conversion is a tool for the round-trip test, which checks the reversibility that the specification defines (specification sections 1.1 and 2.6: the IR brought back and the original IR give the same result when passed through `llvm-as` and `llvm-dis`).
 
-## 5. ファイルの説明
+## 5. Description of the files
 
-### 5.1 仕様書と文書
+### 5.1 Specification and documents
 
-| ファイル | 内容 |
+| File | Content |
 |---|---|
-| `LLVM-IRML-spec.md` | LLVM-IRML の仕様書（版 18.1_irml3） |
-| `IMPL-llvmir2xml.md` | 変換器 `llvmir2xml.py` の実装の解説（処理の流れ、各関数の役割と処理内容、未対応箇所） |
-| `IMPL-xml2llvmir.md` | 逆変換器 `xml2llvmir.py` の実装の解説 |
-| `README.md` | この文書。変換器の使い方、必要なもの、ファイルの置き方 |
-| `SCHEMA.md` | スキーマと Schematron による検査の使い方 |
-| `TESTS.md` | テストの使い方 |
+| `LLVM-IRML-spec.md`, `LLVM-IRML-spec_ja.md` | The specification of LLVM-IRML (version 18.1_irml4), in English and in Japanese |
+| `IMPL-llvmir2xml.md`, `IMPL-llvmir2xml_ja.md` | The description of the implementation of the converter `llvmir2xml.py` (the flow of the processing, the role and processing of each function, what is not supported), in English and in Japanese |
+| `IMPL-xml2llvmir.md`, `IMPL-xml2llvmir_ja.md` | The description of the implementation of the reverse converter `xml2llvmir.py`, in English and in Japanese |
+| `README.md`, `README_ja.md` | This document (in English and in Japanese). How to use the converters, the requirements, the layout of the files |
+| `SCHEMA.md`, `SCHEMA_ja.md` | How to use the checks with the schema and Schematron, in English and in Japanese |
+| `TESTS.md`, `TESTS_ja.md` | How to use the tests, in English and in Japanese |
 
-### 5.2 変換器
+### 5.2 Converters
 
-| ファイル | 内容 |
+| File | Content |
 |---|---|
-| `llvmir2xml.py` | `.ll` を LLVM-IRML に変換する変換器（lxml を使用）。使い方は 3 章 |
-| `xml2llvmir.py` | XML を `.ll` に戻す逆変換。仕様書が定める可逆性を確かめる往復テストのための道具。使い方は 4 章 |
+| `llvmir2xml.py` | The converter that converts `.ll` to LLVM-IRML (uses lxml). Usage in chapter 3 |
+| `xml2llvmir.py` | The reverse conversion that turns XML back into `.ll`. A tool for the round-trip test, which checks the reversibility that the specification defines. Usage in chapter 4 |
 
-### 5.3 スキーマと検査（`schema/`）
+### 5.3 Schema and checks (`schema/`)
 
-| ファイル | 内容 |
+| File | Content |
 |---|---|
-| `LLVM-IRML.xsd` | XML Schema 1.0。`<comment>` を取り除いた XML の構造を定める |
-| `gen_xsd.py` | 変換器のキーワードの定数（opcode、属性名など）から `LLVM-IRML.xsd` を生成する |
-| `LLVM-IRML.sch` | ISO Schematron の規則。フェーズ `structure`（構造の規則）とフェーズ `comments`（`<comment>` の規則）の 2 つがある |
-| `irml_strip.py` | XML から `<comment>` を取り除く補助モジュール。下の 3 つから使う |
-| `validate.py` | `<comment>` を除いてから XSD で検査する |
-| `check_sch.py` | Schematron の 2 つのフェーズで検査する |
-| `neg_tests.py` | 正しい XML ファイルをわざと 31 通りに壊し、Schematron が誤りを検出するか確かめる |
+| `LLVM-IRML.xsd` | XML Schema 1.0. Defines the structure of the XML with `<comment>` removed |
+| `gen_xsd.py` | Generates `LLVM-IRML.xsd` from the keyword constants of the converter (opcodes, attribute names and so on) |
+| `LLVM-IRML.sch` | The ISO Schematron rules. There are two phases: `structure` (the rules on the structure) and `comments` (the rules on `<comment>`) |
+| `irml_strip.py` | A helper module that removes `<comment>` from the XML. Used by the three below |
+| `validate.py` | Checks with the XSD after removing `<comment>` |
+| `check_sch.py` | Checks with the two phases of Schematron |
+| `neg_tests.py` | Breaks a correct XML file on purpose in 31 ways and checks that Schematron detects the errors |
 
-使い方は [SCHEMA.md](SCHEMA.md) に記す。
+Usage is given in [SCHEMA.md](SCHEMA.md).
 
-### 5.4 テスト（`tests/`）
+### 5.4 Tests (`tests/`)
 
-| ファイル | 内容 |
+| File | Content |
 |---|---|
-| `runconv.py` | `ll/clang/`・`ll/direct/`・`ll/cxx/` の `.ll` を XML に変換し、`xml/` に書き出す |
-| `roundtrip.py` | 変換・逆変換して、`llvm-as`／`llvm-dis` に通した結果が元と一致するか比べる |
-| `irml_inproc.py` | テストのスクリプトが変換器と逆変換器をプロセスの中で呼ぶための共通部分（[TESTS.md](TESTS.md) 6.3 節） |
-| `ci_check.py` | すべてのテストを実行し、結果が `expected/` に記録した正しい結果と一致するか確かめる。すべて一致したときだけ PASS（終了コード 0）になり、FAIL のときは、どのテストのどのファイルが違ったかを表示する（[TESTS.md](TESTS.md) 7 章） |
-| `expected/tests.json`、`expected/llvm_test.json.gz` | `ci_check.py` が比べる正しい結果 |
-| `conv_times.py`、`conv-times.csv` | `ll/` の `.ll` を 1 つずつ変換器に通して時間を測り、ソースの行数・`.ll` の行数とともに CSV に書く（[TESTS.md](TESTS.md) 6 章）。`conv-times.csv` は作業環境で測った結果 |
-| `rev_times.py`、`rev-times.csv` | `xml/` の XML を 1 つずつ逆変換器に通して時間を測り、CSV に書く（[TESTS.md](TESTS.md) 6 章）。`rev-times.csv` は作業環境で測った結果 |
-| `llvmtest/run_suite.py`、`llvmtest/mknorm.py`、`llvmtest/summarize.py`、`llvmtest/check_schema.py`、`llvmtest/spacing.py` | LLVM 18.1.3 のテスト（`llvm/test`）の `.ll` での確認。`llvm-as` が受け付ける `.ll` を `llvm-as`／`llvm-dis` で IR出力処理の形にそろえ、変換・往復・XML の検査を行う。元の `.ll` をそのまま変換する確認（変換できたものが仕様どおりの XML で、同じ IR に戻ること）も行う（[TESTS.md](TESTS.md) 5 章） |
-| `gen_tests/gen.py` | `src_variants/`・`src_features/` などのソースを、さまざまなオプションとターゲットで Clang 18.1.3 に通し、`ll/clang/` に `.ll` を書き出す。`.ll` の名前は、ソースの名前とオプションから付ける（`c_basic_O2_fprofile-generate.ll` など） |
-| `gen_tests/gen_cxx.py` | `src_c++/`・`src_variants/`・`src_features/` の C++ のソースを、1 つの決まったコマンド（`-O3 -march=skylake-avx512 -stdlib=libc++` など）で Clang 18.1.3 に通し、`ll/cxx/` に `.ll` を書き出す |
-| `gen_tests/src_variants/` | `gen.py` が多くのオプションとターゲットの組み合わせでコンパイルする、C / C++ / Objective-C / OpenCL などの基本のソース（11 個） |
-| `gen_tests/src_features/` | `gen.py` が特定の機能を試すために使う小さなソース（4 個） |
-| `gen_tests/src_c++/` | `gen_cxx.py` が使う C++ のソース（109 個）。ベクトル化、標準ライブラリ、言語の機能、テンプレート、小さなプログラムを試す |
-| `ll/clang/` | Clang の出力の `.ll` 1,791 個と、それぞれを作ったコマンドの `.cmd` ファイル。作業環境で `gen.py` が作ったもの |
-| `ll/cxx/` | C++ のソースからの `.ll` 114 個と、それぞれを作ったコマンドの `.cmd` ファイル、ベクトル化の報告の `.remarks` ファイル。作業環境で `gen_cxx.py` が作ったもの |
-| `ll/direct/` | 機能ごとのテスト入力の `.ll` 97 個。Clang の出力ではなく、1 つのファイルで 1 つの機能を試すように直接書いたもの。コメント（`t_comments*.ll`）、header の誤った行（`t_header_bad.ll`）、サマリー（`t_summary.ll`）などがある |
-| `xml/clang/`、`xml/direct/`、`xml/cxx/` | `ll/clang/`・`ll/direct/`・`ll/cxx/` の `.ll` を `runconv.py` で変換した XML（1,791 個、89 個、114 個）。変換の例として参照できる。`t_nonstruct.ll`、`t_target_bad.ll`、`t_typed_ptr.ll`、`t_bad_memory.ll`、`t_no_initializer.ll`、`t_named_md_value.ll`、`t_delimiter.ll` はエラーで止まる入力のため、XML は無い |
+| `runconv.py` | Converts the `.ll` of `ll/clang/`, `ll/direct/` and `ll/cxx/` to XML and writes them to `xml/` |
+| `roundtrip.py` | Converts and reverse-converts, and compares the result of passing through `llvm-as`/`llvm-dis` with the original |
+| `check_comments.py` | Checks that the IR comments are kept in the XML and are at the same positions in the reverse-converted `.ll` |
+| `check_semantics.py` | Checks that the XML converted from a `.ll` normalized to the form of the IR printer says the same as what LLVM reads from that `.ll` ([TESTS.md](TESTS.md) section 3.6) |
+| `irdump/` | The program that reads a `.ll` with the LLVM 18.1 libraries and writes out what LLVM holds (used by `check_semantics.py`) |
+| `irml_inproc.py` | The common part with which the test scripts call the converter and the reverse converter inside the process ([TESTS.md](TESTS.md) section 6.3) |
+| `ci_check.py` | Runs every test and checks that the results equal the expected results recorded in `expected/`. It is PASS (exit code 0) only when all are equal; on FAIL it shows which file of which test differed ([TESTS.md](TESTS.md) chapter 7) |
+| `expected/tests.json`, `expected/llvm_test.json.gz` | The expected results that `ci_check.py` compares with |
+| `expected/digests.json` | The SHA-256 hashes of each `.ll` of `ll/clang/` and `ll/cxx/` and of the XML converted from it. `ci_check.py` uses them to check the regenerated `.ll` and XML |
+| `conv_times.py`, `conv-times.csv` | Passes the `.ll` of `ll/` through the converter one at a time, measures the time, and writes it to a CSV with the number of lines of the source and of the `.ll` ([TESTS.md](TESTS.md) chapter 6). `conv-times.csv` is the result measured in the working environment |
+| `rev_times.py`, `rev-times.csv` | Passes the XML of `xml/` through the reverse converter one at a time, measures the time, and writes it to a CSV ([TESTS.md](TESTS.md) chapter 6). `rev-times.csv` is the result measured in the working environment |
+| `llvmtest/run_suite.py`, `llvmtest/mknorm.py`, `llvmtest/summarize.py`, `llvmtest/check_schema.py`, `llvmtest/spacing.py` | The checks with the `.ll` of the tests of LLVM 18.1.3 (`llvm/test`). The `.ll` that `llvm-as` accepts are normalized to the form of the IR printer with `llvm-as`/`llvm-dis`, then converted, round-tripped, and their XML checked. The original `.ll` are also converted as they are (to check that what is converted is XML as specified and comes back to the same IR) ([TESTS.md](TESTS.md) chapter 5) |
+| `gen_tests/gen.py` | Passes the sources in `src_variants/`, `src_features/` and so on through Clang 18.1.3 with various options and targets, and writes the `.ll` to `ll/clang/`. The name of a `.ll` is made from the name of the source and the options (`c_basic_O2_fprofile-generate.ll` and so on) |
+| `gen_tests/gen_cxx.py` | Passes the C++ sources in `src_c++/`, `src_variants/` and `src_features/` through Clang 18.1.3 with one fixed command (`-O3 -march=skylake-avx512 -stdlib=libc++` and so on), and writes the `.ll` to `ll/cxx/` |
+| `gen_tests/src_variants/` | The basic sources in C / C++ / Objective-C / OpenCL and so on that `gen.py` compiles with many combinations of options and targets (11 files) |
+| `gen_tests/src_features/` | Small sources that `gen.py` uses to try particular features (4 files) |
+| `gen_tests/src_c++/` | The C++ sources that `gen_cxx.py` uses (109 files). They try vectorization, the standard library, language features, templates, and small programs |
+| `ll/clang/` | The 1,791 `.ll` written by Clang, and the `.cmd` file of the command that made each. Not kept in the repository. Made with `gen.py` ([TESTS.md](TESTS.md) section 3.1) |
+| `ll/cxx/` | The 114 `.ll` from the C++ sources, the `.cmd` file of the command that made each, and the `.remarks` files of the vectorization reports. Not kept in the repository. Made with `gen_cxx.py` ([TESTS.md](TESTS.md) section 3.1) |
+| `ll/direct/` | The 115 `.ll` that are test inputs for single features. They are not output of Clang but written directly so that one file tries one feature. There are comments (`t_comments*.ll`), invalid header lines (`t_header_bad.ll`), the summary (`t_summary.ll`) and so on |
+| `xml/clang/`, `xml/cxx/` | The XML converted with `runconv.py` from the `.ll` of `ll/clang/` and `ll/cxx/` (1,791 and 114 files). Not kept in the repository. Made by `runconv.py` |
+| `xml/direct/` | The XML converted with `runconv.py` from the `.ll` of `ll/direct/` (106 files). They can be read as examples of the conversion. `t_nonstruct.ll`, `t_target_bad.ll`, `t_typed_ptr.ll`, `t_bad_memory.ll`, `t_no_initializer.ll`, `t_named_md_value.ll` and `t_delimiter.ll` are inputs that stop with an error, so they have no XML |
 
-`conv_results.json`、`rt_results.json`、`gen_tests/gen_failures.txt` は、スクリプトを実行すると作られる。`xml/` は `runconv.py` を実行すると作り直される。使い方は [TESTS.md](TESTS.md) に記す。
+`conv_results.json`, `rt_results.json` and `gen_tests/gen_failures.txt` are made when the scripts are run. `xml/` is rebuilt when `runconv.py` is run. Usage is given in [TESTS.md](TESTS.md).
 
-### 5.5 GitHub Actions（`.github/workflows/tests.yml`）
+### 5.5 GitHub Actions (`.github/workflows/tests.yml`)
 
-どのブランチでも、コミットを push するたびに `tests/ci_check.py` を `ubuntu-24.04` で実行する。`tests/` のファイルでのテストと、LLVM 18.1.3 の `llvm/test` でのテストの 2 つのジョブがある（[TESTS.md](TESTS.md) 7.3 節）。
+On every branch, each time a commit is pushed, `tests/ci_check.py` is run on `ubuntu-24.04`. There are two jobs: the tests with the files in `tests/`, and the tests with `llvm/test` of LLVM 18.1.3 ([TESTS.md](TESTS.md) section 7.3).
+
+## 6. About the development
+
+The developer designed LLVM-IRML and defined its specification. As the first commit shows, the developer wrote the initial implementation; for the implementation after that and for writing the documents, an LLM (in chat form, not a coding agent) is used. Only what the developer has checked, and approved or revised, is reflected in the commits.

@@ -19,15 +19,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The versions of TESTS.md section 4.2: with them, gen.py makes the .ll
+      # whose digests are recorded in tests/expected/digests.json.
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.13.18"
 
-      - name: Install LLVM 18.1.3, xmllint and lxml
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.1"
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3.6"
+
+      - name: Install LLVM (with its development files) and Clang 18.1.3, libc++, xmllint, lxml, mypy and greenlet
         run: |
           sudo apt-get update
-          sudo apt-get install -y llvm-18 libxml2-utils
-          python -m pip install lxml==6.1.3
+          sudo apt-get install -y llvm-18 llvm-18-dev clang-18 libobjc-13-dev libc++-18-dev libc++abi-18-dev libxml2-utils
+          python -m pip install lxml==6.1.3 mypy==2.3.1 greenlet==3.5.6
+
+      # ll/clang and ll/cxx are not kept in the repository (TESTS.md chapter 2).
+      - name: Make the .ll of ll/clang and ll/cxx
+        run: |
+          export IRML_CLANG=clang-18 IRML_CLANGXX=clang++-18
+          export IRML_MYPYC_DIR="$(python -c 'import mypyc, os; print(os.path.join(os.path.dirname(mypyc.__file__), "lib-rt"))')"
+          export IRML_PYTHON_INCLUDE="$(python -c 'import sysconfig; print(sysconfig.get_paths()["include"])')"
+          export IRML_GREENLET_DIR="$(python -c 'import greenlet, os; print(os.path.dirname(greenlet.__file__))')"
+          export IRML_GO_ROOT="$(go env GOROOT)"
+          export IRML_RUBY_ROOT="$(ruby -e 'print RbConfig::CONFIG["prefix"]')"
+          python tests/gen_tests/gen.py
+          python tests/gen_tests/gen_cxx.py
 
       - name: Run the tests
         env:

@@ -1,3 +1,0 @@
-l13_operator_overloading_udl.cpp:32:86: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
-   32 | float dot_sum(const Vec3 *v, int n) { float s = 0; for (int i = 0; i + 1 < n; ++i) s += v[i] * v[i + 1]; return s; }
-      |                                                                                      ^

@@ -1,4 +1,0 @@
-l06_raii_unwinding.cpp:34:17: remark: loop not vectorized: call instruction cannot be vectorized [-Rpass-analysis=loop-vectorize]
-   34 |   Guard gs[3] = {Guard(10), Guard(11), Guard(12)};
-      |                 ^
-l06_raii_unwinding.cpp:34:17: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]

@@ -27,11 +27,20 @@ is prefixed by its location name and its path joined by ".".
 The command for each .ll is kept in <name>.ll.cmd; run it from the repository
 root. Commands for real-world sources refer to the environment variables in
 LOCATIONS, which must then be set.
+
+So that the same .ll is written every time, each command is run with the
+environment variable SOURCE_DATE_EPOCH set to EPOCH (the time Clang writes
+into the IR for z/OS) and, where the `setarch` command can do it, with address
+space layout randomization turned off (`setarch MACHINE -R`; the names of the
+values that -fsanitize=memory adds depend on addresses). The .cmd files do not
+show these two settings.
 """
 import argparse
 import glob
+import platform
 import re
 import os
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -45,6 +54,26 @@ GEN = "tests/gen_tests"                             # relative to REPO
 SRC = GEN + "/src_variants"
 # Added to every command so that no absolute working directory is recorded.
 COMMON = ["-fdebug-compilation-dir=.", "-fcoverage-compilation-dir=."]
+
+# For the same .ll every time (see the module docstring).
+EPOCH = "1767225600"                                # 2026-01-01T00:00:00Z
+RUN_ENV = dict(os.environ, SOURCE_DATE_EPOCH=EPOCH)
+
+
+def no_aslr():
+    """The command prefix that turns address space layout randomization off,
+    or [] where `setarch` is missing or is not allowed to do it."""
+    prefix = ["setarch", platform.machine(), "-R"]
+    if shutil.which("setarch") is None:
+        return []
+    try:
+        ok = subprocess.run(prefix + ["true"], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        ok = False
+    return prefix if ok else []
+
+
+NO_ASLR = no_aslr()
 
 # The compilers (clang / clang++ of Clang 18.1.3). Each is taken from the
 # command-line option, else from the environment variable, else from the default.
@@ -262,13 +291,14 @@ def run(job):
         wd = os.path.normpath(os.path.join(REPO, cwd))
         args = ["-S", "-emit-llvm", "-w", src, "-o", os.path.relpath(out, wd)] + flags + COMMON
         shown_cmd = (f"cd {cwd} && " if cwd != "." else "") + " ".join([cc] + args)
-    cmd = [TOOL[cc]] + [real(a) for a in args]
+    cmd = NO_ASLR + [TOOL[cc]] + [real(a) for a in args]
     try:
         if outside:
             with open(out, "w") as fh:
-                p = subprocess.run(cmd, stdout=fh, stderr=subprocess.PIPE, text=True, timeout=300, cwd=wd)
+                p = subprocess.run(cmd, stdout=fh, stderr=subprocess.PIPE, text=True, timeout=300,
+                                   cwd=wd, env=RUN_ENV)
         else:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=300, cwd=wd)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=300, cwd=wd, env=RUN_ENV)
     except subprocess.TimeoutExpired:
         p = None
     if p is None or p.returncode != 0:

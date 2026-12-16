@@ -1,7 +1,0 @@
-l22_int128_long_double.cpp:16:3: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
-   16 |   for (unsigned i = 2; i <= n; ++i) r *= i;
-      |   ^
-l22_int128_long_double.cpp:16:3: remark: vectorized loop (vectorization width: 2, interleaved count: 1) [-Rpass=loop-vectorize]
-l22_int128_long_double.cpp:30:33: remark: loop not vectorized: cannot prove it is safe to reorder floating-point operations; allow reordering by specifying '#pragma clang loop vectorize(enable)' before the loop or by providing the compiler option '-ffast-math'. [-Rpass-analysis=loop-vectorize]
-   30 |   for (int i = 0; i < n; ++i) s += v[i];
-      |                                 ^

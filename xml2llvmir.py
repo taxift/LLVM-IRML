@@ -30,6 +30,43 @@ import sys
 
 from lxml import etree
 
+# The characters that separate tokens: space, tab, line feed and carriage
+# return (LLLexer::LexToken of LLVM 18.1 skips exactly these; specification
+# section 3.2).  str.isspace(), and str.split() and str.strip() without an
+# argument, also take the Unicode white space (U+00A0, U+3000, ...) and the
+# ASCII control characters \x0b \x0c \x1c-\x1f, and str.isalnum(),
+# str.isalpha(), str.isdigit() and str.isdecimal() also take letters and
+# digits outside ASCII, which LLVM does not.  The functions below are used
+# instead of them.
+WS = " \t\n\r"
+
+
+def is_ws(s: str) -> bool:
+    """True if `s` is not empty and holds only the characters of WS."""
+    return s != "" and not s.strip(WS)
+
+
+def ws_split(s: str) -> list[str]:
+    """`s` cut at the runs of the characters of WS (as str.split() cuts at
+    white space)."""
+    if s.isascii() and s.isprintable():      # only " " can separate
+        return s.split()
+    return [x for x in s.replace("\t", " ").replace("\n", " ")
+            .replace("\r", " ").split(" ") if x]
+
+
+def is_alnum(s: str) -> bool:
+    return s.isascii() and s.isalnum()
+
+
+def is_alpha(s: str) -> bool:
+    return s.isascii() and s.isalpha()
+
+
+def is_digit(s: str) -> bool:
+    return s.isascii() and s.isdigit()
+
+
 # ---------------------------------------------------------------------------
 # keyword sets (mirrors llvmir2xml.py)
 # ---------------------------------------------------------------------------
@@ -137,10 +174,10 @@ def type_slot(items: list, i: int) -> tuple[str, int]:
     if inner:
         t = core_type(inner[0])
     else:
-        t = (node.text or "").strip()
+        t = (node.text or "").strip(WS)
     i += 1
     if t == "ptr" and i < len(items) and items[i].tag == "addrspace":
-        t = f"ptr addrspace({text(items[i]).strip()})"
+        t = f"ptr addrspace({text(items[i]).strip(WS)})"
         i += 1
     return t, i
 
@@ -149,7 +186,7 @@ def slot_type_of(node) -> str:
     """The type in a holder like <to> or <result_type>."""
     items = kids(node)
     if not items:
-        return text(node).strip()
+        return text(node).strip(WS)
     if items[0].tag == "type":
         return type_slot(items, 0)[0]
     return core_type(items[0])
@@ -182,18 +219,18 @@ def core_type(node, skip_count: bool = False) -> str:
     if tag == "var":
         return type_slot(items, 0)[0]
     if tag == "array":
-        lens = [text(l).strip() for l in _lens(node)]
+        lens = [text(l).strip(WS) for l in _lens(node)]
         if skip_count and _lens(node) and _lens(node)[0].get("type"):
             lens = lens[1:]
         return _array(lens, _elem_after(items, "len_info"))
     if tag == "vector":
         ln = child(node, "len")
-        n = text(ln).strip()
+        n = text(ln).strip(WS)
         prefix = "vscale x " if ln is not None and ln.get("vscale") == "true" else ""
         return f"<{prefix}{n} x {_elem_after(items, 'len')}>"
     if tag in ("structure", "packed_structure"):
-        if items and items[0].tag == "type" and text(items[0]).strip().startswith("%"):
-            return text(items[0]).strip()
+        if items and items[0].tag == "type" and text(items[0]).strip(WS).startswith("%"):
+            return text(items[0]).strip(WS)
         members = [core_type(c) for c in items if c.tag in CORE_TAGS]
         if tag == "packed_structure":
             return "<{ " + ", ".join(members) + " }>" if members else "<{}>"
@@ -206,7 +243,7 @@ def core_type(node, skip_count: bool = False) -> str:
         ip = child(node, "int_params")
         if ip is not None:
             ints = kids(ip)
-            parts += [text(c).strip() for c in ints] if ints else [text(ip).strip()]
+            parts += [text(c).strip(WS) for c in ints] if ints else [text(ip).strip(WS)]
         return "target(" + ", ".join(parts) + ")"
     if tag == "function":
         ret, i = type_slot(items, 0)
@@ -231,22 +268,22 @@ def arg_types(args) -> str:
 def value(node, slot_type: str | None = None) -> str:
     """The value held by a value slot (`<value>`, `<input>`, `<ptr>`, ...)."""
     if not len(node):
-        return (node.text or "").strip()       # a leaf (nearly every value)
+        return (node.text or "").strip(WS)       # a leaf (nearly every value)
     items = kids(node)
     if not items:
-        return text(node).strip()
-    if (slot_type or "").strip() == "metadata":
+        return text(node).strip(WS)
+    if (slot_type or "").strip(WS) == "metadata":
         return metadata_operand(node)
     first = items[0]
     if first.tag in CONSTEXPR_OPS:
         return constexpr(first)
     if first.tag == "blockaddress":
-        return (f"blockaddress({text(child(first, 'func_name')).strip()}, "
-                f"{text(child(first, 'block_ref')).strip()})")
+        return (f"blockaddress({text(child(first, 'func_name')).strip(WS)}, "
+                f"{text(child(first, 'block_ref')).strip(WS)})")
     if first.tag == "dso_local_equivalent":
-        return f"dso_local_equivalent {text(child(first, 'func_name')).strip()}"
+        return f"dso_local_equivalent {text(child(first, 'func_name')).strip(WS)}"
     if first.tag == "no_cfi":
-        return f"no_cfi {text(child(first, 'name')).strip()}"
+        return f"no_cfi {text(child(first, 'name')).strip(WS)}"
     if first.tag == "splat":
         core = kids(first)[0]
         return f"splat ({core_type(core)} {initializer(core)})"
@@ -262,7 +299,7 @@ def metadata_operand(node) -> str:
     """A value of type `metadata` (fill_metadata_value)."""
     items = kids(node)
     if not items:
-        return text(node).strip()
+        return text(node).strip(WS)
     first = items[0]
     if first.tag == "DIArgList":
         args = [typed_value(a) for a in kids(first)]
@@ -295,7 +332,7 @@ def initializer(node) -> str | None:
         return "<" + value_info(vi) + ">"
     if tag in ("structure", "packed_structure"):
         named = bool(items and items[0].tag == "type"
-                     and text(items[0]).strip().startswith("%"))
+                     and text(items[0]).strip(WS).startswith("%"))
         members = [c for c in items if c.tag in CORE_TAGS]
         if not members:
             return None
@@ -322,7 +359,7 @@ def value_info(vi) -> str:
             c = items[i]
             if c.tag != "len_info":
                 raise ReverseError(f"unexpected <{c.tag}> in <value_info>")
-            lens = [text(l).strip() for l in kids(c)]
+            lens = [text(l).strip(WS) for l in kids(c)]
             elem, i = type_slot(items, i + 1)
             t = _array(lens, elem)
             nxt = items[i]
@@ -376,8 +413,8 @@ def structured_attr(node) -> str | None:
         t, _ = type_slot(kids(node), 0)
         return f"{tag}({t})"
     if tag == "memory" and child(node, "default") is not None:
-        d = text(child(node, "default")).strip()
-        locs = [(l, text(child(node, l)).strip())
+        d = text(child(node, "default")).strip(WS)
+        locs = [(l, text(child(node, l)).strip(WS))
                 for l in ("argmem", "inaccessiblemem")]
         parts = []
         if d != "none" or all(m == d for _, m in locs):
@@ -388,13 +425,13 @@ def structured_attr(node) -> str | None:
         return "nofpclass(" + " ".join(c.tag for c in kids(node)) + ")"
     if tag == "allocsize" and child(node, "elem_size") is not None:
         n = child(node, "num_elems")
-        args = text(child(node, "elem_size")).strip()
+        args = text(child(node, "elem_size")).strip(WS)
         if n is not None:
-            args += "," + text(n).strip()
+            args += "," + text(n).strip(WS)
         return f"allocsize({args})"
     if tag == "vscale_range" and child(node, "min") is not None:
-        return (f"vscale_range({text(child(node, 'min')).strip()},"
-                f"{text(child(node, 'max')).strip()})")
+        return (f"vscale_range({text(child(node, 'min')).strip(WS)},"
+                f"{text(child(node, 'max')).strip(WS)})")
     if tag == "allockind" and len(kids(node)):
         return 'allockind("' + ",".join(c.tag for c in kids(node)) + '")'
     return None
@@ -408,7 +445,7 @@ def param_attr(node) -> str:
         k = text(child(node, "key"))
         val = child(node, "value")
         return f'"{k}"' if val is None else f'"{k}"="{text(val)}"'
-    t = text(node).strip()
+    t = text(node).strip(WS)
     if not t:
         return node.tag
     if node.tag in SPACE_VALUED_PARAM_ATTRS:
@@ -451,7 +488,7 @@ def pointer(node) -> tuple[str, str]:
     if vt is not None:
         t = slot_type_of_items(kids(node))      # a vector of pointers
     else:
-        t = f"ptr addrspace({text(asp).strip()})" if asp is not None else "ptr"
+        t = f"ptr addrspace({text(asp).strip(WS)})" if asp is not None else "ptr"
     v = ""
     attrs = []
     align = ""
@@ -461,7 +498,7 @@ def pointer(node) -> tuple[str, str]:
         if c.tag == "ptr":
             v = value(c, t)
         elif c.tag == "align":
-            align = text(c).strip()
+            align = text(c).strip(WS)
         else:
             attrs.append(param_attr(c))
     return " ".join(x for x in [t, " ".join(attrs), v] if x), align
@@ -525,12 +562,12 @@ def operands_aggregate(items) -> str:
         if c.tag.startswith("operand"):
             out.append(typed_value(c))
         elif c.tag == "index":
-            out.append(text(c).strip())
+            out.append(text(c).strip(WS))
     return ", ".join(out)
 
 
 def operands_cmp(items) -> str:
-    cond = text(child_list(items, "cond")).strip()
+    cond = text(child_list(items, "cond")).strip(WS)
     rest = [c for c in items if c.tag != "cond"]
     return f"{cond} " + operands_binary(rest)
 
@@ -543,7 +580,7 @@ def constexpr(node) -> str:
     if op == "getelementptr":
         return f"{head} ({operands_gep(items)})"
     if op in ("icmp", "fcmp"):
-        cond = text(child_list(items, "cond")).strip()
+        cond = text(child_list(items, "cond")).strip(WS)
         rest = [c for c in items if c.tag != "cond"]
         t, i = type_slot(rest, 0)
         vals = [value(c, t) for c in rest[i:] if c.tag.startswith("input")]
@@ -566,7 +603,7 @@ def metadata_attachments(node, sep: str = ", ") -> str:
         return ""
     out = []
     for d in kids(md):
-        out.append(f"{text(child(d, 'name')).strip()} {text(child(d, 'value')).strip()}")
+        out.append(f"{text(child(d, 'name')).strip(WS)} {text(child(d, 'value')).strip(WS)}")
     return sep.join(out)
 
 
@@ -574,7 +611,7 @@ def attr_refs(node) -> str:
     a = child(node, "attrs")
     if a is None or not len(a):
         return ""
-    return " ".join(text(x).strip() for x in kids(a))
+    return " ".join(text(x).strip(WS) for x in kids(a))
 
 
 def call_like(node, items) -> str:
@@ -583,7 +620,7 @@ def call_like(node, items) -> str:
     # An <addrspace> right after the return type (consumed by type_slot) is
     # part of `ptr addrspace(N)`; the callee's address space is the modifier
     # after <args> (10.7).
-    mods = {c.tag: text(c).strip() for c in items[i:]
+    mods = {c.tag: text(c).strip(WS) for c in items[i:]
             if c.tag in ("callingconv", "addrspace")}
     if "callingconv" in mods:
         out.append(mods["callingconv"])
@@ -620,11 +657,11 @@ def call_like(node, items) -> str:
         s += " [ " + ", ".join(bs) + " ]"
     n = d.get("normal")
     if n is not None:
-        s += f" to label {text(n).strip()} unwind label {text(d.get("unwind")).strip()}"
+        s += f" to label {text(n).strip(WS)} unwind label {text(d.get("unwind")).strip(WS)}"
     ft = d.get("fallthrough")
     if ft is not None:
-        ind = [f"label {text(x).strip()}" for x in kids(d.get("indirects"))]
-        s += f" to label {text(ft).strip()} [" + ", ".join(ind) + "]"
+        ind = [f"label {text(x).strip(WS)}" for x in kids(d.get("indirects"))]
+        s += f" to label {text(ft).strip(WS)} [" + ", ".join(ind) + "]"
     return s
 
 
@@ -634,7 +671,7 @@ def unwind_text(node) -> str:
         return ""
     if child(u, "caller") is not None:
         return "unwind to caller"
-    return f"unwind label {text(u).strip()}"
+    return f"unwind label {text(u).strip(WS)}"
 
 
 def instruction(node) -> str:
@@ -673,16 +710,16 @@ def instruction(node) -> str:
     # <output> is the result name, except in store where it is the pointer.
     lhs = ""
     if out is not None and op != "store":
-        o = (out.text or "").strip()
+        o = (out.text or "").strip(WS)
         if o:
             lhs = f"{o} = "
     head = " ".join(pre + [op] + flags) if pre or flags else op
     atomics = " ".join(atom)
     tail_md = ""
     if md is not None and len(md):
-        tail_md = ", ".join(f"{text(child(d, 'name')).strip()} {text(child(d, 'value')).strip()}"
+        tail_md = ", ".join(f"{text(child(d, 'name')).strip(WS)} {text(child(d, 'value')).strip(WS)}"
                             for d in kids(md))
-    refs = " ".join(text(x).strip() for x in kids(attrs_el)) \
+    refs = " ".join(text(x).strip(WS) for x in kids(attrs_el)) \
         if attrs_el is not None and len(attrs_el) else ""
 
     if op in BINARY_OPS:
@@ -700,9 +737,9 @@ def instruction(node) -> str:
             parts.append(f"{ty} {value(lens[0], ty)}")
         for c in items[1:]:
             if c.tag == "align":
-                parts.append(f"align {text(c).strip()}")
+                parts.append(f"align {text(c).strip(WS)}")
             elif c.tag == "addrspace":
-                parts.append(f"addrspace({text(c).strip()})")
+                parts.append(f"addrspace({text(c).strip(WS)})")
         s = f"{head} " + ", ".join(parts)
     elif op == "load":
         t = core_type(items[0])
@@ -733,27 +770,27 @@ def instruction(node) -> str:
     elif op == "br":
         d = child(node, "dest")
         if d is not None:
-            s = f"{head} label {text(d).strip()}"
+            s = f"{head} label {text(d).strip(WS)}"
         else:
             t, i = type_slot(items, 0)
             s = (f"{head} {t} {value(child(node, 'input'), t)}, "
-                 f"label {text(child(node, 'iftrue')).strip()}, "
-                 f"label {text(child(node, 'iffalse')).strip()}")
+                 f"label {text(child(node, 'iftrue')).strip(WS)}, "
+                 f"label {text(child(node, 'iffalse')).strip(WS)}")
     elif op == "switch":
         t, i = type_slot(items, 0)
         cases = []
         for c in kids(child(node, "cases")):
             ct, j = type_slot(kids(c), 0)
-            cases.append(f"{ct} {value(child(c, 'value'), ct)}, label {text(child(c, 'dest')).strip()}")
+            cases.append(f"{ct} {value(child(c, 'value'), ct)}, label {text(child(c, 'dest')).strip(WS)}")
         s = (f"{head} {t} {value(child(node, 'input'), t)}, label "
-             f"{text(child(node, 'default')).strip()} [" + " ".join(cases) + "]")
+             f"{text(child(node, 'default')).strip(WS)} [" + " ".join(cases) + "]")
     elif op in ("icmp", "fcmp"):
         s = f"{head} {operands_cmp(items)}"
     elif op == "phi":
         t, i = type_slot(items, 0)
         incs = []
         for inc in kids(child(node, "incomings")):
-            incs.append(f"[ {value(child(inc, 'value'), t)}, {text(child(inc, 'label')).strip()} ]")
+            incs.append(f"[ {value(child(inc, 'value'), t)}, {text(child(inc, 'label')).strip(WS)} ]")
         s = f"{head} {t} " + ", ".join(incs)
     elif op == "select":
         t, i = type_slot(items, 0)
@@ -767,12 +804,12 @@ def instruction(node) -> str:
         s = f"{head} {operands_aggregate(items)}"
     elif op == "atomicrmw":
         p, _ = pointer(child_list(items, "input"))
-        s = f"{head} {text(child(node, 'operation')).strip()} {p}, {typed_value(child(node, 'value'))}"
+        s = f"{head} {text(child(node, 'operation')).strip(WS)} {p}, {typed_value(child(node, 'value'))}"
         if atomics:
             s += f" {atomics}"
         a = child(node, "align")
         if a is not None:
-            s += f", align {text(a).strip()}"
+            s += f", align {text(a).strip(WS)}"
     elif op == "cmpxchg":
         p, _ = pointer(child_list(items, "input"))
         s = (f"{head} {p}, {typed_value(child(node, 'cmp'))}, "
@@ -781,12 +818,12 @@ def instruction(node) -> str:
             s += f" {atomics}"
         a = child(node, "align")
         if a is not None:
-            s += f", align {text(a).strip()}"
+            s += f", align {text(a).strip(WS)}"
     elif op == "landingpad":
         t, i = type_slot(items, 0)
         clauses = []
         for c in kids(child(node, "clauses")):
-            kind = text(child(c, "kind")).strip()
+            kind = text(child(c, "kind")).strip(WS)
             ck = kids(c)
             if any(x.tag == "type" for x in ck):
                 j = [x.tag for x in ck].index("type")
@@ -797,7 +834,7 @@ def instruction(node) -> str:
         s = f"{head} {t} " + " ".join(clauses)
     elif op == "indirectbr":
         t, i = type_slot(items, 0)
-        dests = [f"label {text(d).strip()}" for d in kids(child(node, "dests"))]
+        dests = [f"label {text(d).strip(WS)}" for d in kids(child(node, "dests"))]
         s = f"{head} {t} {value(child(node, 'input'), t)}, [" + ", ".join(dests) + "]"
     elif op == "va_arg":
         t, i = type_slot(items, 0)
@@ -806,17 +843,17 @@ def instruction(node) -> str:
     elif op == "unreachable":
         s = head
     elif op == "catchswitch":
-        hs = [f"label {text(h).strip()}" for h in kids(child(node, "handlers"))]
-        s = (f"{head} within {text(child(node, 'within')).strip()} [" + ", ".join(hs)
+        hs = [f"label {text(h).strip(WS)}" for h in kids(child(node, "handlers"))]
+        s = (f"{head} within {text(child(node, 'within')).strip(WS)} [" + ", ".join(hs)
              + "] " + unwind_text(node))
     elif op in ("catchpad", "cleanuppad"):
         args = [typed_value(a) for a in kids(child(node, "args"))]
-        s = f"{head} within {text(child(node, 'within')).strip()} [" + ", ".join(args) + "]"
+        s = f"{head} within {text(child(node, 'within')).strip(WS)} [" + ", ".join(args) + "]"
     elif op == "catchret":
-        s = (f"{head} from {text(child(node, 'from')).strip()} to label "
-             f"{text(child(node, 'dest')).strip()}")
+        s = (f"{head} from {text(child(node, 'from')).strip(WS)} to label "
+             f"{text(child(node, 'dest')).strip(WS)}")
     elif op == "cleanupret":
-        s = f"{head} from {text(child(node, 'from')).strip()} {unwind_text(node)}"
+        s = f"{head} from {text(child(node, 'from')).strip(WS)} {unwind_text(node)}"
     elif op.startswith("dbg_"):
         args = [metadata_operand(v) for v in kids(node)]
         return f"#{op}(" + ", ".join(args) + ")"
@@ -827,7 +864,7 @@ def instruction(node) -> str:
             if c.tag.startswith("input"):
                 parts.append(typed_value(c))
             elif c.tag == "align":
-                parts.append(f"align {text(c).strip()}")
+                parts.append(f"align {text(c).strip(WS)}")
         s = f"{head} " + ", ".join(parts) if parts else head
         if atomics:
             s += f" {atomics}"
@@ -854,13 +891,13 @@ def signature(node, is_define: bool) -> str:
         if tag == "addrspace" and items.index(c) < i:
             continue  # part of the return type `ptr addrspace(N)`
         if tag in PRE_MODIFIERS:
-            pre.append(text(c).strip() if tag == "callingconv" else tag)
+            pre.append(text(c).strip(WS) if tag == "callingconv" else tag)
         elif tag in ADDR_MODIFIERS:
-            addr.append(f"addrspace({text(c).strip()})" if tag == "addrspace" else tag)
+            addr.append(f"addrspace({text(c).strip(WS)})" if tag == "addrspace" else tag)
         elif tag in TRAIL_MODIFIERS:
             trail.append(modifier_text(c))
         else:
-            v = text(c).strip()
+            v = text(c).strip(WS)
             fnattrs.append(f"{tag}({v})" if v else tag)
     ra = child(node, "ret_attrs")
     args = []
@@ -874,7 +911,7 @@ def signature(node, is_define: bool) -> str:
         attrs = []
         for c in ak[j:]:
             if c.tag == "value":
-                val = text(c).strip()
+                val = text(c).strip(WS)
             else:
                 attrs.append(param_attr(c))
         args.append(" ".join(x for x in [at, " ".join(attrs), val] if x))
@@ -886,7 +923,7 @@ def signature(node, is_define: bool) -> str:
     if ra is not None:
         parts.append(param_attrs(kids(ra)))
     parts.append(t)
-    parts.append(f"{text(child(node, 'func_name')).strip()}(" + ", ".join(args) + ")")
+    parts.append(f"{text(child(node, 'func_name')).strip(WS)}(" + ", ".join(args) + ")")
     parts += addr + fnattrs
     refs = attr_refs(node)
     if refs:
@@ -899,7 +936,7 @@ def signature(node, is_define: bool) -> str:
 
 def modifier_text(c) -> str:
     tag = c.tag
-    v = text(c).strip()
+    v = text(c).strip(WS)
     if tag in ("section", "partition", "gc"):
         return f'{tag} "{text(c)}"'
     if tag == "comdat":
@@ -1028,7 +1065,7 @@ def block_lines(block) -> list[str]:
     label = child(block, "label")
     name = child(label, "name") if label is not None else None
     if name is not None:
-        emit(out, f"{text(name).strip()}:", comments_after(label))
+        emit(out, f"{text(name).strip(WS)}:", comments_after(label))
     for ins in child(block, "body"):
         if cmt(ins, out, "  ") or ins.tag == "unparsed":
             continue
@@ -1038,10 +1075,10 @@ def block_lines(block) -> list[str]:
 
 
 def uselistorder(node) -> str:
-    idx = ", ".join(text(i).strip() for i in kids(child(node, "indices")))
+    idx = ", ".join(text(i).strip(WS) for i in kids(child(node, "indices")))
     if node.tag == "uselistorder_bb":
-        return (f"uselistorder_bb {text(child(node, 'func_name')).strip()}, "
-                f"{text(child(node, 'block_ref')).strip()}, {{ {idx} }}")
+        return (f"uselistorder_bb {text(child(node, 'func_name')).strip(WS)}, "
+                f"{text(child(node, 'block_ref')).strip(WS)}, {{ {idx} }}")
     t, _ = type_slot(kids(node), 0)
     return (f"uselistorder {t} "
             f"{value(child(node, 'value'), t)}, {{ {idx} }}")
@@ -1049,8 +1086,8 @@ def uselistorder(node) -> str:
 
 def global_line(node) -> str:
     items = kids(node)
-    name = text(child(node, "name")).strip()
-    kind = text(child(node, "kind")).strip()
+    name = text(child(node, "name")).strip(WS)
+    kind = text(child(node, "kind")).strip(WS)
     flags = []
     extras = []
     body = ""
@@ -1075,17 +1112,17 @@ def global_line(node) -> str:
                 body += f", {value(child(c, 'value'))}"
             continue
         if tag == "align":
-            extras.append(f"align {text(c).strip()}")
+            extras.append(f"align {text(c).strip(WS)}")
         elif tag in ("section", "partition", "code_model"):
             extras.append(f'{tag} "{text(c)}"')
         elif tag in ("no_sanitize_address", "no_sanitize_hwaddress",
                      "sanitize_memtag", "sanitize_address_dyninit"):
             extras.append(tag)
         elif tag == "comdat":
-            v = text(c).strip()
+            v = text(c).strip(WS)
             extras.append(f"comdat({v})" if v else "comdat")
         else:
-            v = text(c).strip()
+            v = text(c).strip(WS)
             flags.append(f"{tag}({v})" if v else tag)
     s = f"{name} = " + " ".join(x for x in flags + [kind, body] if x)
     if extras:
@@ -1107,14 +1144,14 @@ def attribute_group(node) -> str:
         if c.tag == "string_attr" or structured_attr(c) is not None:
             out.append(param_attr(c))
             continue
-        v = text(c).strip()
+        v = text(c).strip(WS)
         if not v:
             out.append(c.tag)
         elif c.tag in EQ_VALUED_GROUP_ATTRS:
             out.append(f"{c.tag}={v}")
         else:
             out.append(f"{c.tag}({v})")
-    return f"attributes {text(child(node, 'id')).strip()} = {{ " + " ".join(out) + " }"
+    return f"attributes {text(child(node, 'id')).strip(WS)} = {{ " + " ".join(out) + " }"
 
 
 def md_specialized(node) -> str:
@@ -1124,7 +1161,7 @@ def md_specialized(node) -> str:
         tag = c.tag
         if not isinstance(tag, str) or tag == "unparsed":
             continue
-        v = (c.text or "").strip()
+        v = (c.text or "").strip(WS)
         if tag == "value" and positional:
             fields.append(v)
         else:
@@ -1136,7 +1173,7 @@ def mdtuple_elem(node) -> str:
     """`<elem>`: `<type>`+`<value>`, `<DIExpression>`, or text."""
     items = kids(node)
     if not items:
-        return text(node).strip()
+        return text(node).strip(WS)
     if items[0].tag == "type":
         return typed_value(node)
     if items[0].tag == "DIExpression":
@@ -1146,12 +1183,12 @@ def mdtuple_elem(node) -> str:
 
 def metadata_line(node) -> str:
     if node.tag == "named_metadata":
-        name = text(child(node, "name")).strip()
+        name = text(child(node, "name")).strip(WS)
         nodes = child(node, "nodes")
         if nodes is None:
             # The value of named metadata is always !{...} (spec 14.1).
             raise ReverseError(f"<named_metadata> {name} without <nodes>")
-        return f"{name} = !{{" + ", ".join(text(n).strip() for n in kids(nodes)) + "}"
+        return f"{name} = !{{" + ", ".join(text(n).strip(WS) for n in kids(nodes)) + "}"
     storage = node.get("storage")
     # One pass: the first <name> and the first other element (the value).
     name_el = r = None
@@ -1162,13 +1199,13 @@ def metadata_line(node) -> str:
                 name_el = c
         elif r is None and isinstance(tag, str) and tag != "unparsed":
             r = c
-    name = text(name_el).strip()
+    name = text(name_el).strip(WS)
     if r is None:
         raise ReverseError(f"empty metadata definition {name}")
     if r.tag == "mdtuple":
         rhs = "!{" + ", ".join(mdtuple_elem(e) for e in kids(r)) + "}"
     elif r.tag == "value":
-        rhs = text(r).strip()
+        rhs = text(r).strip(WS)
     else:
         rhs = md_specialized(r)
     return f"{name} = " + (f"{storage} " if storage else "") + rhs
@@ -1193,7 +1230,7 @@ def convert(root) -> tuple[str, int]:
             attr, sep, rest = ctext(c).removeprefix(" ").partition(" ;")
             if sep and (attr == "source_filename" or (
                     attr.startswith("target_") and len(attr) > 7
-                    and not any(c.isspace() for c in attr))):
+                    and not any(is_ws(c) for c in attr))):
                 before_header.setdefault(attr, []).append(rest)
                 c.getparent().remove(c)
     for node in root:
@@ -1235,10 +1272,10 @@ def convert(root) -> tuple[str, int]:
             for c in node:
                 if cmt(c, lines):
                     continue
-                emit(lines, f"{text(child(c, 'name')).strip()} = comdat "
-                     f"{text(child(c, 'selection')).strip()}", trail_comments(c))
+                emit(lines, f"{text(child(c, 'name')).strip(WS)} = comdat "
+                     f"{text(child(c, 'selection')).strip(WS)}", trail_comments(c))
         elif tag in ("ident_struct", "ident_packed_struct"):
-            name = text(child(node, "name")).strip()
+            name = text(child(node, "name")).strip(WS)
             if child(node, "opaque") is not None:
                 emit(lines, f"{name} = type opaque", trail_comments(node))
             else:

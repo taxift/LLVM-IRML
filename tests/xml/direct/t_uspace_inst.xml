@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <define>
+    <type>i32</type>
+    <func_name>@f</func_name>
+    <args>
+      <arg>
+        <type>i32</type>
+        <value>%a</value>
+      </arg>
+    </args>
+    <attrs/>
+    <metadata/>
+    <block>
+      <label/>
+      <body>
+        <add>
+          <output>%x</output>
+          <metadata/>
+          <unparsed>i32 %a, 1</unparsed>
+        </add>
+        <ret>
+          <type>i32</type>
+          <input>%x</input>
+          <metadata/>
+        </ret>
+      </body>
+    </block>
+    <Function_Attrs/>
+  </define>
+</LLVM-IRML>

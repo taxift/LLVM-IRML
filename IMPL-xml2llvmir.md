@@ -1,103 +1,103 @@
-# 逆変換器 xml2llvmir.py の実装
+# The implementation of the reverse converter xml2llvmir.py
 
-- 対象実装: `xml2llvmir.py`
-- 入力: LLVM-IRML（`llvmir2xml.py` の出力）
-- 出力: LLVM 18.1 のテキスト形式 IR（`.ll`）
-- 関係する仕様: `LLVM-IRML-spec.md`（版 18.1_irml3）
+- Implementation described: `xml2llvmir.py`
+- Input: LLVM-IRML (the output of `llvmir2xml.py`)
+- Output: the textual IR of LLVM 18.1 (`.ll`)
+- Related specification: `LLVM-IRML-spec.md` (version 18.1_irml4)
 
-本書は逆変換器 `xml2llvmir.py` の処理の流れと、各関数の役割と処理内容を記す。記述はすべてコードを読んで確かめたものである。「実行して確認した」と書いた箇所は、小さな `.ll` を `llvmir2xml.py` で XML にし、それを `xml2llvmir.py` に通して確かめたものである。本書で「仕様書 N 節」と書くのは `LLVM-IRML-spec.md` の節である。
+This document describes the flow of the processing of the reverse converter `xml2llvmir.py`, and the role and processing of each function. Everything in it was confirmed by reading the code. Where it says "confirmed by running", a small `.ll` was turned into XML with `llvmir2xml.py` and that was passed through `xml2llvmir.py`. In this document, "specification section N" means a section of `LLVM-IRML-spec.md`.
 
-## 目次
+## Contents
 
-- [1. 概要](#1-概要)
-    - [1.1 目的と位置付け](#11-目的と位置付け)
-    - [1.2 使い方](#12-使い方)
-    - [1.3 終了コードとエラー](#13-終了コードとエラー)
-    - [1.4 復元するものとしないもの](#14-復元するものとしないもの)
-- [2. 全体の処理の流れ](#2-全体の処理の流れ)
-    - [2.1 処理の段階](#21-処理の段階)
-    - [2.2 呼び出しの木](#22-呼び出しの木)
-    - [2.3 ルート直下の要素の振り分け](#23-ルート直下の要素の振り分け)
-    - [2.4 コメントの書き戻し](#24-コメントの書き戻し)
-    - [2.5 命令の組み立て](#25-命令の組み立て)
-    - [2.6 空行と字下げ](#26-空行と字下げ)
-- [3. 主要なデータ構造と定数](#3-主要なデータ構造と定数)
-    - [3.1 木の読み方の約束](#31-木の読み方の約束)
-    - [3.2 定数の表](#32-定数の表)
-    - [3.3 コメントの退避領域](#33-コメントの退避領域)
-- [4. 関数ごとの解説](#4-関数ごとの解説)
-    - [4.1 例外と木の補助関数](#41-例外と木の補助関数)
-    - [4.2 型](#42-型)
-    - [4.3 値](#43-値)
-    - [4.4 属性](#44-属性)
-    - [4.5 命令の共通部分](#45-命令の共通部分)
-    - [4.6 オペランドと定数式](#46-オペランドと定数式)
-    - [4.7 命令](#47-命令)
-    - [4.8 関数](#48-関数)
-    - [4.9 グローバル変数](#49-グローバル変数)
-    - [4.10 メタデータ](#410-メタデータ)
-    - [4.11 コメント](#411-コメント)
-    - [4.12 モジュール](#412-モジュール)
-    - [4.13 コマンドライン](#413-コマンドライン)
-- [5. 未対応箇所と制限](#5-未対応箇所と制限)
-    - [5.1 復元しないもの](#51-復元しないもの)
-    - [5.2 形を変えて復元するもの](#52-形を変えて復元するもの)
-    - [5.3 XML の検査](#53-xml-の検査)
-    - [5.4 エラー処理](#54-エラー処理)
-    - [5.5 その他](#55-その他)
+- [1. Overview](#1-overview)
+    - [1.1 Purpose and position](#11-purpose-and-position)
+    - [1.2 Usage](#12-usage)
+    - [1.3 Exit codes and errors](#13-exit-codes-and-errors)
+    - [1.4 What is restored and what is not](#14-what-is-restored-and-what-is-not)
+- [2. The overall flow of the processing](#2-the-overall-flow-of-the-processing)
+    - [2.1 Stages of the processing](#21-stages-of-the-processing)
+    - [2.2 The call tree](#22-the-call-tree)
+    - [2.3 Dispatch of the elements directly under the root](#23-dispatch-of-the-elements-directly-under-the-root)
+    - [2.4 Writing the comments back](#24-writing-the-comments-back)
+    - [2.5 Assembling an instruction](#25-assembling-an-instruction)
+    - [2.6 Empty lines and indentation](#26-empty-lines-and-indentation)
+- [3. Main data structures and constants](#3-main-data-structures-and-constants)
+    - [3.1 Conventions for reading the tree](#31-conventions-for-reading-the-tree)
+    - [3.2 Tables of constants](#32-tables-of-constants)
+    - [3.3 The store for comments](#33-the-store-for-comments)
+- [4. Description of each function](#4-description-of-each-function)
+    - [4.1 The exception and the tree helpers](#41-the-exception-and-the-tree-helpers)
+    - [4.2 Types](#42-types)
+    - [4.3 Values](#43-values)
+    - [4.4 Attributes](#44-attributes)
+    - [4.5 The common part of instructions](#45-the-common-part-of-instructions)
+    - [4.6 Operands and constant expressions](#46-operands-and-constant-expressions)
+    - [4.7 Instructions](#47-instructions)
+    - [4.8 Functions](#48-functions)
+    - [4.9 Global variables](#49-global-variables)
+    - [4.10 Metadata](#410-metadata)
+    - [4.11 Comments](#411-comments)
+    - [4.12 The module](#412-the-module)
+    - [4.13 The command line](#413-the-command-line)
+- [5. What is not supported, and limits](#5-what-is-not-supported-and-limits)
+    - [5.1 What is not restored](#51-what-is-not-restored)
+    - [5.2 What is restored in a different form](#52-what-is-restored-in-a-different-form)
+    - [5.3 Checking of the XML](#53-checking-of-the-xml)
+    - [5.4 Error handling](#54-error-handling)
+    - [5.5 Other](#55-other)
 
 ---
 
-## 1. 概要
+## 1. Overview
 
-### 1.1 目的と位置付け
+### 1.1 Purpose and position
 
-`xml2llvmir.py` は、LLVM-IRML を、LLVM 18.1 のテキスト形式 IR（`.ll`）に戻す逆変換器である。
+`xml2llvmir.py` is the reverse converter that turns LLVM-IRML back into the textual IR of LLVM 18.1 (`.ll`).
 
-LLVM-IRML の仕様は変換が可逆であることを定める（仕様書 1.1 節、2.6 節）。可逆とは、XML から戻した IR と元の IR を、それぞれ `llvm-as` と `llvm-dis` に通した結果が一致することであり、`xml2llvmir.py` はその逆変換を行い、往復テストで可逆性を確かめるための道具である（README 4 章、5.2 節）。往復テスト `tests/roundtrip.py` は、元の `.ll` と、`llvmir2xml.py` と `xml2llvmir.py` を通して戻した `.ll` を、それぞれ `llvm-as` と `llvm-dis` に通してから比べる。したがって逆変換が目指すのは、元の IR と**意味が同じ** IR を出すことであり、元のテキストと文字単位で同じにすることではない。
+The specification of LLVM-IRML defines the conversion to be reversible (specification sections 1.1 and 2.6). Reversible means that the IR brought back from the XML and the original IR give the same result when each is passed through `llvm-as` and `llvm-dis`; `xml2llvmir.py` performs that reverse conversion and is a tool for confirming the reversibility with the round-trip test (README chapter 4 and section 5.2). The round-trip test `tests/roundtrip.py` passes the original `.ll`, and the `.ll` brought back through `llvmir2xml.py` and `xml2llvmir.py`, each through `llvm-as` and `llvm-dis` and then compares them. So what the reverse conversion aims at is to write an IR **of the same meaning** as the original IR, not one that is the same as the original text character for character.
 
-実装は 1 つのファイルで、外部のライブラリは lxml（`from lxml import etree`）だけを使う。トップレベルの定義は関数 56 個とクラス 1 個（`ReverseError`）である。入れ子の関数は無い。
+The implementation is one file and uses only lxml as an external library (`from lxml import etree`). The top-level definitions are 61 functions and 1 class (`ReverseError`). There are no nested functions.
 
-### 1.2 使い方
+### 1.2 Usage
 
 ```
-$ python3 xml2llvmir.py input.xml                 # input.ll に書く
+$ python3 xml2llvmir.py input.xml                 # writes input.ll
 $ python3 xml2llvmir.py input.xml -o output.ll
-$ python3 llvmir2xml.py a.ll -o - | python3 xml2llvmir.py -   # パイプ：標準入力から読み、標準出力に書く
+$ python3 llvmir2xml.py a.ll -o - | python3 xml2llvmir.py -   # a pipe: reads standard input, writes standard output
 ```
 
-| 引数 | 意味 |
+| Argument | Meaning |
 |---|---|
-| `input` | 入力の XML のパス。`-` なら標準入力から読む |
-| `-o`、`--output` | 出力先のパス。省略すると、入力のパスの拡張子を `.ll` に置き換えたパス（`a/b.xml` → `a/b.ll`）に書く。`-` を指定するか、入力が標準入力（`-`）で省略したときは標準出力に書く。省略時のパスが入力そのものになる場合は終了コード 2 のエラー（`output_path`） |
+| `input` | The path of the input XML. With `-`, standard input is read |
+| `-o`, `--output` | The path to write to. When omitted, the output goes to the path of the input with its extension replaced by `.ll` (`a/b.xml` → `a/b.ll`). With `-`, or when the input is standard input (`-`) and this is omitted, standard output is written. If the path used when omitted would be the input itself, it is an error with the exit code 2 (`output_path`) |
 
-`main` は `argparse.ArgumentParser` でこの 2 つと `-h`（`--help`）だけを受け付ける。引数が足りない場合や知らないオプションがある場合は、`argparse` が使い方と `xml2llvmir.py: error: 理由` を標準エラーに書いて終了コード 2 で終わる（`argparse` の既定の 2 で、`EXIT_OTHER_ERROR` と同じ値。1.3 節）。`-h` は使い方を書いて 0 で終わる。いずれも実行して確認した。
+`main` accepts only these two and `-h` (`--help`), with `argparse.ArgumentParser`. When an argument is missing or there is an unknown option, `argparse` writes the usage and `xml2llvmir.py: error: reason` to standard error and ends with the exit code 2 (the default 2 of `argparse`, the same value as `EXIT_OTHER_ERROR`; section 1.3). `-h` writes the usage and ends with 0. All confirmed by running.
 
-入力に `-` を与えると標準入力から読む（`etree.parse(sys.stdin.buffer)`）。`llvmir2xml.py -o - | xml2llvmir.py -` のようにパイプでつなげる。出力ファイルは UTF-8 で書く。
+When `-` is given as the input, standard input is read (`etree.parse(sys.stdin.buffer)`). The commands can be joined by a pipe, as in `llvmir2xml.py -o - | xml2llvmir.py -`. The output file is written in UTF-8.
 
-### 1.3 終了コードとエラー
+### 1.3 Exit codes and errors
 
-終了コードは定数 `EXIT_OK`（0）、`EXIT_INPUT_ERROR`（1）、`EXIT_OTHER_ERROR`（2）、`EXIT_UNRESTORED`（3）として定義されている（3.2 節）。README 4 章も同じ 4 つを挙げている。
+The exit codes are defined as the constants `EXIT_OK` (0), `EXIT_INPUT_ERROR` (1), `EXIT_OTHER_ERROR` (2) and `EXIT_UNRESTORED` (3) (section 3.2). README chapter 4 gives the same four.
 
-| 状況 | 出力 | 標準エラー | 終了コード |
+| Situation | Output | Standard error | Exit code |
 |---|---|---|---|
-| 正常に変換した | 書く | なし | 0 |
-| 要素レベルの `<unparsed>` があった | 書く | `warning: N element-level <unparsed> fragment(s) could not be restored` | 3 |
-| XML が整形式でない、または逆変換器が理解できない LLVM-IRML でない | 書かない | `error: ` に続けて理由 | 1 |
-| それ以外のエラー（コマンドラインの誤り、入力を読めない、出力を書けない、逆変換器の内部の誤り） | 書かない | `error: 例外の型名: 理由`（コマンドラインの誤りは使い方と `xml2llvmir.py: error: 理由`） | 2 |
+| Converted normally | written | none | 0 |
+| There was an element-level `<unparsed>` | written | `warning: N element-level <unparsed> fragment(s) could not be restored` | 3 |
+| The XML is not well-formed, or is not LLVM-IRML that the reverse converter can understand | not written | `error: ` followed by the reason | 1 |
+| Any other error (a wrong command line, an input that cannot be read, an output that cannot be written, an internal error of the reverse converter) | not written | `error: name of the exception type: reason` (for a wrong command line, the usage and `xml2llvmir.py: error: reason`) | 2 |
 
-終了コード 1 になるのは、XML の読み込みと `convert` の間に `etree.XMLSyntaxError`、`ReverseError`、`IndexError`、`AttributeError`、`TypeError` のいずれかが送出された場合である。`XMLSyntaxError` は lxml が整形式でない XML に送出する。`ReverseError` は、知らない要素や必要な子要素の欠けを見つけたときに各関数が送出する例外である（4.1 節）。残りの 3 つは、想定しない形の XML で `None` の要素を読んだり、子要素の無い要素の先頭を読んだりしたときに Python が送出するもので、`main` がまとめて受け止める。たとえば `<args>` の無い `<define>` は `error: 'NoneType' object is not iterable`、閉じていない `<LLVM-IRML><header/>` は `error: Premature end of data in tag LLVM-IRML …` となり、どちらも終了コード 1 になる（実行して確認した）。この場合は出力先に何も書かない。`convert` が文字列をすべて作り終えてから書き出すためである。
+The exit code is 1 when one of `etree.XMLSyntaxError`, `ReverseError`, `IndexError`, `AttributeError` and `TypeError` is raised between reading the XML and `convert`. `XMLSyntaxError` is raised by lxml for XML that is not well-formed. `ReverseError` is the exception each function raises when it finds an unknown element or a missing required child element (section 4.1). The other three are raised by Python when, in an XML of an unexpected shape, an element that is `None` is read or the first child of an element without children is read, and `main` catches them together. For example, a `<define>` without `<args>` gives `error: 'NoneType' object is not iterable`, and an unclosed `<LLVM-IRML><header/>` gives `error: Premature end of data in tag LLVM-IRML …`, both with the exit code 1 (confirmed by running). In this case nothing is written to the output, because `convert` builds the whole string before it is written out.
 
-終了コード 2 になるのは、上の 5 つ以外の `Exception` が、XML の読み込みから出力の書き出しまでの間に送出された場合である。存在しない入力ファイルは `error: OSError: Error reading file 'nofile.xml': …`、書けない出力先は `error: FileNotFoundError: [Errno 2] No such file or directory: '…'` となる（実行して確認した）。コマンドラインの誤りも 2 になる（1.2 節）。出力の書き出しで失敗した場合は、`<unparsed>` があっても警告は書かずに 2 を返す。
+The exit code is 2 when an `Exception` other than the five above is raised between reading the XML and writing the output. An input file that does not exist gives `error: OSError: Error reading file 'nofile.xml': …`, and an output that cannot be written gives `error: FileNotFoundError: [Errno 2] No such file or directory: '…'` (confirmed by running). A wrong command line also gives 2 (section 1.2). When writing the output fails, 2 is returned without writing the warning even if there is an `<unparsed>`.
 
-### 1.4 復元するものとしないもの
+### 1.4 What is restored and what is not
 
-仕様書 3 章の XML の構造のうち、ルート直下に現れるすべての要素（`<header>`、`<module_asms>`、`<comdats>`、`<ident_struct>`、`<ident_packed_struct>`、`<define>`、`<globals>`、`<declarations>`、`<attribute_groups>`、`<metadata_defs>`、`<uselistorders>`、`<unparsed>`、`<summary>`）を IR の行に戻す。`<comment>`（仕様書 3.1 節）も IR のコメントとして書き戻す。モジュールレベルの `<unparsed>`（仕様書 18.1 節）と `<summary>`（仕様書 17 章）の `<line>` は、元の行がそのまま入っているので、そのまま書き出す。
+Of the structure of the XML of specification chapter 3, every element that appears directly under the root (`<header>`, `<module_asms>`, `<comdats>`, `<ident_struct>`, `<ident_packed_struct>`, `<define>`, `<globals>`, `<declarations>`, `<attribute_groups>`, `<metadata_defs>`, `<uselistorders>`, `<unparsed>`, `<summary>`) is turned back into lines of IR. `<comment>` (specification section 3.1) is written back as an IR comment too. The `<line>` of a module-level `<unparsed>` (specification section 18.1) and of `<summary>` (specification chapter 17) hold the original lines as they were, so they are written out as they are.
 
-戻せないのは、**要素レベルの `<unparsed>`**（仕様書 18.2 節）である。要素レベルの `<unparsed>` には、変換器が要素にできなかった入力の断片が入っているが、断片が元の行のどこにあったかは XML に残らない。そこで逆変換器はこれを読み飛ばし、数だけを数えて警告し、終了コード 3 を返す（`main` の警告文は「could not be restored」）。
+What cannot be brought back is the **element-level `<unparsed>`** (specification section 18.2). An element-level `<unparsed>` holds a fragment of the input that the converter could not make into elements, but where in the original line the fragment was is not kept in the XML. So the reverse converter skips it, only counts them, warns, and returns the exit code 3 (the warning of `main` says "could not be restored").
 
 ```xml
-<!-- 入力の XML（%3 = call i32 @f(i32 %2) nounwind から変換したもの） -->
+<!-- the input XML (converted from %3 = call i32 @f(i32 %2) nounwind) -->
 <call>
   <output>%3</output>
   <type>i32</type>
@@ -115,36 +115,36 @@ $ python3 llvmir2xml.py a.ll -o - | python3 xml2llvmir.py -   # パイプ：標�
   %3 = call i32 @f(i32 %2)
 ```
 
-`nounwind` は失われる（実行して確認した）。
+`nounwind` is lost (confirmed by running).
 
-このほか、`; Function Attrs:` のコメント（`<Function_Attrs>` の `description` 属性、仕様書 6.1 節）は出力しない。元の空行も戻さない。詳しくは 5 章に記す。
+Besides this, the `; Function Attrs:` comment (the `description` attribute of `<Function_Attrs>`, specification section 6.1) is not written. The original empty lines are not brought back either. Details are in chapter 5.
 
 ---
 
-## 2. 全体の処理の流れ
+## 2. The overall flow of the processing
 
-### 2.1 処理の段階
+### 2.1 Stages of the processing
 
-1. `main` が `argparse.ArgumentParser` で引数を解析し、`etree.parse` で XML を読み、ルート要素を `convert` に渡す
-2. `convert` は最初に `_comments_to_placeholders` を呼び、入力にあった XML のコメントを取り除いてから、木の中のすべての `<comment>` 要素を、番号だけを持つ XML のコメントノードに置き換える。コメントの文字列は `_CTEXT` に退避する（2.4 節、3.3 節）
-3. `convert` は `<header>` の直前にある header の行のコメントを取り出しておく（2.4 節）
-4. `convert` はルートの子を先頭から順に見て、要素の種類ごとに IR の行を作り、行の一覧 `lines` に加える（2.3 節）
-5. ルート以外を親とする `<unparsed>` の数を数える
-6. `lines` を改行でつなぎ、末尾に改行を 1 つ付けた文字列と、`<unparsed>` の数を返す
-7. `main` が文字列を出力先に書き、`<unparsed>` があれば警告して 3 を、無ければ 0 を返す。途中で例外が送出されれば 1 か 2 を返す（1.3 節）
+1. `main` parses the arguments with `argparse.ArgumentParser`, reads the XML with `etree.parse`, and gives the root element to `convert`
+2. `convert` first calls `_comments_to_placeholders`, which removes the XML comments that were in the input and then replaces every `<comment>` element in the tree with an XML comment node that holds only a number. The string of the comment is put away in `_CTEXT` (sections 2.4 and 3.3)
+3. `convert` takes out the comments of the header lines that are just before `<header>` (section 2.4)
+4. `convert` looks at the children of the root in order from the first, makes lines of IR for each kind of element, and adds them to the list of lines `lines` (section 2.3)
+5. The `<unparsed>` whose parent is not the root are counted
+6. The string made by joining `lines` with newlines and adding one newline at the end, and the number of `<unparsed>`, are returned
+7. `main` writes the string to the output, and returns 3 with a warning if there was an `<unparsed>`, otherwise 0. If an exception is raised on the way, it returns 1 or 2 (section 1.3)
 
-XML の要素の並びは、ルート直下でも各要素の中でも、IR の行の順序と行内の順序を保っている（仕様書 3 章、2.5 節）。逆変換器はこれに頼っており、行を並べ替えない。
+The order of the elements of the XML, both directly under the root and inside each element, keeps the order of the lines of the IR and the order within a line (specification chapter 3 and section 2.5). The reverse converter relies on this and does not reorder lines.
 
-### 2.2 呼び出しの木
+### 2.2 The call tree
 
-主な関数の呼び出し関係を次に示す。`kids`、`text`、`child` はほぼすべての関数が呼ぶので省いた。`[...]` は呼び出しの条件である。
+The call relations of the main functions are shown below. `kids`, `text` and `child` are called by almost every function and are left out. `[...]` is the condition of a call.
 
 ```
 main
-├── （引数の誤りでは argparse が終了コード 2 で終える）
+├── (for a wrong argument, argparse ends with the exit code 2)
 └── convert
     ├── _comments_to_placeholders
-    ├── ctext, cmt, emit, trail_comments, comments_after, close_cmts_nodes   （コメント）
+    ├── ctext, cmt, emit, trail_comments, comments_after, close_cmts_nodes   (comments)
     ├── [<header>]               emit
     ├── [<module_asms>]          emit
     ├── [<comdats>]              emit
@@ -156,7 +156,7 @@ main
     │   │   └── metadata_attachments, attr_refs
     │   ├── block_lines
     │   │   ├── comments_after, lead_comments, trail_comments, cmt, emit
-    │   │   └── instruction        （2.5 節）
+    │   │   └── instruction        (section 2.5)
     │   └── uselistorder ── type_slot, value
     ├── [<globals>]              global_line ── core_type, initializer, type_slot, value,
     │                                           metadata_attachments, attr_refs
@@ -175,69 +175,69 @@ instruction
 ├── call_like ── first_by_tag, type_slot, param_attrs, arg_types, value, typed_value, attr_refs
 ├── pointer ── slot_type_of_items, value, param_attr
 ├── core_type, _lens, slot_type_of, typed_value, value, unwind_text
-└── metadata_operand        （デバッグレコード）
+└── metadata_operand        (debug records)
 
 value
 ├── constexpr ── flag_words, body_items, type_slot, value,
 │                operands_gep, operands_cast, operands_aggregate, child_list
 ├── metadata_operand ── typed_value, md_specialized, core_type, initializer
-├── initializer ── value, value_info, core_type, initializer（再帰）
-│   └── value_info ── type_slot, _array, value, initializer, core_type, value_info（再帰）
-└── core_type ── type_slot, _lens, _array, _elem_after, arg_types, core_type（再帰）
+├── initializer ── value, value_info, core_type, initializer (recursion)
+│   └── value_info ── type_slot, _array, value, initializer, core_type, value_info (recursion)
+└── core_type ── type_slot, _lens, _array, _elem_after, arg_types, core_type (recursion)
 
 typed_value ── type_slot, value, param_attr
 param_attr ── structured_attr
 ```
 
-`type_slot` と `core_type` は互いに呼び合い、入れ子の型を再帰的にたどる。`value`、`initializer`、`value_info`、`constexpr` も互いに呼び合い、入れ子の定数をたどる。
+`type_slot` and `core_type` call each other and follow nested types recursively. `value`, `initializer`, `value_info` and `constexpr` also call each other and follow nested constants.
 
-### 2.3 ルート直下の要素の振り分け
+### 2.3 Dispatch of the elements directly under the root
 
-`convert` はルートの子を順に次のように処理する。セクション要素（仕様書 3 章）では、中の子を順に処理し、子 1 つから IR の 1 行を作る。
+`convert` processes the children of the root in order as follows. For a section element (specification chapter 3), the children inside are processed in order, and one line of IR is made from one child.
 
-| 要素 | 作る行 | 行を作る関数 | 仕様書 |
+| Element | Lines made | Function that makes the lines | Specification |
 |---|---|---|---|
-| コメントの置き換え | `;コメント` | `cmt` | 3.1 節 |
-| `<header>` | `; ModuleID = '…'`、`source_filename = "…"`、`target … = "…"` | `convert` | 4 章 |
-| `<module_asms>` の `<module_asm>` | `module asm "…"` | `convert` | 15 章 |
-| `<comdats>` の `<comdat>` | `$名前 = comdat 種別` | `convert` | 16 章 |
-| `<ident_struct>`、`<ident_packed_struct>` | `%名前 = type { … }`、`<{ … }>`、`opaque` | `convert`（メンバーは `core_type`） | 5 章 |
-| `<define>` | `define … {`、ブロック、`}` | `signature`、`block_lines`、`uselistorder` | 6 章、8 章 |
-| `<globals>` の `<global>` | `@名前 = …` | `global_line` | 11 章 |
-| `<declarations>` の `<declare>` | `declare …` | `signature` | 12 章 |
-| `<attribute_groups>` の `<attribute_group>` | `attributes #N = { … }` | `attribute_group` | 13 章 |
-| `<metadata_defs>` の子 | `!N = …`、`!名前 = !{…}` | `metadata_line` | 14.1 節、14.2 節 |
-| `<uselistorders>` の子 | `uselistorder …`、`uselistorder_bb …` | `uselistorder` | 6.5 節 |
-| `<unparsed>`、`<summary>` の `<line>` | `<line>` の内容そのまま | `convert` | 18.1 節、17 章 |
-| それ以外 | なし。`ReverseError` を送出する | | |
+| The replacement of a comment | `;comment` | `cmt` | section 3.1 |
+| `<header>` | `; ModuleID = '…'`, `source_filename = "…"`, `target … = "…"` | `convert` | chapter 4 |
+| `<module_asm>` of `<module_asms>` | `module asm "…"` | `convert` | chapter 15 |
+| `<comdat>` of `<comdats>` | `$name = comdat kind` | `convert` | chapter 16 |
+| `<ident_struct>`, `<ident_packed_struct>` | `%name = type { … }`, `<{ … }>`, `opaque` | `convert` (the members by `core_type`) | chapter 5 |
+| `<define>` | `define … {`, the blocks, `}` | `signature`, `block_lines`, `uselistorder` | chapters 6 and 8 |
+| `<global>` of `<globals>` | `@name = …` | `global_line` | chapter 11 |
+| `<declare>` of `<declarations>` | `declare …` | `signature` | chapter 12 |
+| `<attribute_group>` of `<attribute_groups>` | `attributes #N = { … }` | `attribute_group` | chapter 13 |
+| The children of `<metadata_defs>` | `!N = …`, `!name = !{…}` | `metadata_line` | sections 14.1 and 14.2 |
+| The children of `<uselistorders>` | `uselistorder …`, `uselistorder_bb …` | `uselistorder` | section 6.5 |
+| `<line>` of `<unparsed>` and `<summary>` | the content of `<line>` as it is | `convert` | section 18.1, chapter 17 |
+| Anything else | none; `ReverseError` is raised | | |
 
-### 2.4 コメントの書き戻し
+### 2.4 Writing the comments back
 
-仕様書 3.1 節は、IR のコメントを `<comment>` 要素とし、その位置で「行の末尾のコメント」と「コメントだけの行」を区別する。逆変換器はこの規則を逆にたどる。
+Specification section 3.1 makes an IR comment a `<comment>` element and tells "a comment at the end of a line" from "a line that is only a comment" by its position. The reverse converter follows this rule backwards.
 
-**前処理**　まず `_comments_to_placeholders` は、入力の XML にもともとある XML のコメント（`<!-- … -->`）を取り除く。これは LLVM-IRML の一部ではないためである（コードのコメントによる）。次に、`<comment>` は要素であるため、そのままでは `kids` などが子要素として数えてしまう。そこで `_comments_to_placeholders` が、各 `<comment>` を、退避領域 `_CTEXT` の番号だけを内容とする XML のコメントノード（`etree.Comment`）に置き換える。以後、XML のコメントノードは IR のコメントの「置き換え」であり、`kids` は要素だけを返すので置き換えを数えない（3.1 節）。文字列を XML のコメントノードの中に直接入れないのは、XML のコメントには `--` を書けないためである（コードのコメントによる）。`<header>` の中と直前の `<comment>` は `line` 属性を持つので（仕様書 3.1 節）、退避するときに ` 属性名 ;` を前に付け、後で `convert` がこれを分ける。
+**Preprocessing** First, `_comments_to_placeholders` removes the XML comments (`<!-- … -->`) that are in the input XML to begin with, because they are not part of LLVM-IRML (according to the comment in the code). Next, since `<comment>` is an element, `kids` and the like would count it as a child element as it stands. So `_comments_to_placeholders` replaces each `<comment>` with an XML comment node (`etree.Comment`) whose content is only its number in the store `_CTEXT`. From then on an XML comment node is the "replacement" of an IR comment, and `kids` returns only elements and so does not count the replacements (section 3.1). The string is not put directly inside the XML comment node because `--` cannot be written in an XML comment (according to the comment in the code). A `<comment>` inside or just before `<header>` has a `line` attribute (specification section 3.1), so ` attribute-name ;` is put in front when it is put away, and `convert` separates it later.
 
-**位置の読み方**　置き換えの位置と、書き戻す位置の対応は次のとおりである。
+**Reading the positions** The position of a replacement corresponds to the position written back as follows.
 
-| 置き換えの位置 | 意味（仕様書 3.1 節） | 書き戻し | 関数 |
+| Position of the replacement | Meaning (specification section 3.1) | Written back as | Functions |
 |---|---|---|---|
-| 要素の最後の子要素の後 | その要素の行の末尾のコメント | 行の後ろに ` ;コメント` | `trail_comments`、`emit` |
-| 命令の要素の最初の子要素の前 | 複数行の命令の途中のコメントだけの行 | 命令の行の前に `;コメント` の行 | `lead_comments`、`emit` |
-| 要素の兄弟の位置 | 次の行の前のコメントだけの行 | その位置に `;コメント` の行 | `cmt` |
-| `<block>` の `<label>` の直後 | ラベルの行の末尾のコメント | `名前: ;コメント` | `comments_after`、`emit` |
-| `<define>` の `<metadata>` の直後 | `define` のヘッダの行の末尾のコメント | `define … { ;コメント` | `comments_after`、`emit` |
-| `<define>` の `<Function_Attrs>` の後 | `}` の行の末尾のコメント | `} ;コメント` | `comments_after`、`emit` |
-| `<header>` の中 | `source_filename` や `target` の行の末尾のコメント | `line` 属性の行の後ろ | `convert` |
-| `<header>` の直前で `line` 属性を持つもの | header の行の前のコメントだけの行 | `line` 属性の行の前 | `convert` |
+| After the last child element of an element | A comment at the end of the line of that element | ` ;comment` after the line | `trail_comments`, `emit` |
+| Before the first child element of an instruction element | A comment-only line in the middle of an instruction over several lines | a line `;comment` before the line of the instruction | `lead_comments`, `emit` |
+| In the position of a sibling of elements | A comment-only line before the next line | a line `;comment` at that position | `cmt` |
+| Just after the `<label>` of a `<block>` | A comment at the end of the label line | `name: ;comment` | `comments_after`, `emit` |
+| Just after the `<metadata>` of a `<define>` | A comment at the end of the header line of `define` | `define … { ;comment` | `comments_after`, `emit` |
+| After the `<Function_Attrs>` of a `<define>` | A comment at the end of the `}` line | `} ;comment` | `comments_after`, `emit` |
+| Inside `<header>` | A comment at the end of a `source_filename` or `target` line | after the line of the `line` attribute | `convert` |
+| Just before `<header>` with a `line` attribute | A comment-only line before a header line | before the line of the `line` attribute | `convert` |
 
-1 つの要素の後ろに置き換えが複数ある場合（複数行の命令の各行の末尾のコメント）、`emit` は最初のものを行の末尾に付け、残りを次の行からコメントだけの行として書く。
+When there are several replacements after one element (the comments at the ends of the lines of an instruction over several lines), `emit` puts the first at the end of the line and writes the rest as comment-only lines from the next line.
 
-`<header>` の直前のコメントは、`convert` が最初に取り出す。`<header>` の前の兄弟をさかのぼって、連続する置き換えを集め、内容が ` 属性名 ;` で始まり、属性名が `source_filename` であるか、`target_` で始まりそれより長く空白を含まないものを木から取り除いて、属性名ごとの一覧 `before_header` に入れる。一致しないものは木に残り、ルートの子を順に処理するときに、`<header>` より前のコメントだけの行として書かれる。
+The comments just before `<header>` are taken out by `convert` first. Going back through the siblings before `<header>`, it gathers the consecutive replacements, removes from the tree those whose content begins with ` attribute-name ;` where the attribute name is `source_filename` or begins with `target_`, is longer than that, and has no white space, and puts them in `before_header`, a list for each attribute name. Those that do not match stay in the tree and are written as comment-only lines before `<header>` when the children of the root are processed in order.
 
-`<define>` のヘッダの行の末尾のコメントと、ヘッダと最初のブロックの間のコメントだけの行は、どちらも `<metadata>` の直後に並び、XML では区別できない（仕様書 3.1 節）。逆変換器は `<metadata>` の直後に連続するものをすべてヘッダの行のコメントとして扱い、最初のものをヘッダの行の末尾に、残りを次の行からのコメントだけの行として書く。
+A comment at the end of the header line of a `<define>` and a comment-only line between the header and the first block both come just after `<metadata>` and cannot be told apart in the XML (specification section 3.1). The reverse converter treats all the consecutive ones just after `<metadata>` as comments of the header line, writing the first at the end of the header line and the rest as comment-only lines from the next line.
 
 ```xml
-<!-- 入力の XML の一部 -->
+<!-- a part of the input XML -->
 <define>
   <type>void</type>
   <func_name>@f</func_name>
@@ -257,22 +257,22 @@ define void @f() { ; hdr
 entry:
 ```
 
-（実行して確認した。）
+(Confirmed by running.)
 
-### 2.5 命令の組み立て
+### 2.5 Assembling an instruction
 
-`block_lines` は `<body>` の子を順に `instruction` に渡す。`instruction` は 1 つの命令の要素から、`%x = ` を除く命令の文字列を次の順で組み立て、左辺を前に付ける。
+`block_lines` gives the children of `<body>` to `instruction` in order. From one instruction element, `instruction` assembles the string of the instruction without `%x = ` in the following order, and puts the left-hand side in front.
 
-1. 左辺：`<output>` があり、内容が空でなく、opcode が `store` でなければ `内容 = `（仕様書 9.1 節）
-2. 頭部：呼び出しの接頭辞（`tail` など）、opcode（要素名）、opcode の後のフラグ（`<flag>` の中身と `volatile` などの空要素）を空白でつなぐ（`flag_words` と同じ規則。`instruction` は子要素を 1 回走査する中で集める。仕様書 9.2 節）
-3. オペランド：opcode ごとの分岐で作る（4.7 節の表）。分岐が使う子要素は、`<output>`、フラグ、アトミック順序、`<attrs>`、`<metadata>` を除いたもの（`body_items` と同じ規則）である
-4. 属性グループ参照：`<attrs>` の中身を ` #0 #1` のように付ける（`attr_refs` と同じ形、仕様書 9.3 節）。呼び出し命令では `call_like` が引数の直後に付けるので、ここでは付けない
-5. メタデータ添付：`<metadata>` の中身を `, !dbg !11` のように付ける（`metadata_attachments` と同じ形、仕様書 9.4 節）
+1. The left-hand side: `content = ` if there is an `<output>`, its content is not empty, and the opcode is not `store` (specification section 9.1)
+2. The head: the call prefix (`tail` and so on), the opcode (the element name), and the flags after the opcode (the content of `<flag>` and the empty elements such as `volatile`), joined with spaces (the same rule as `flag_words`; `instruction` gathers them in one scan of the child elements; specification section 9.2)
+3. The operands: made by the branch for each opcode (the table of section 4.7). The child elements the branch uses are those left after removing `<output>`, the flags, the atomic orderings, `<attrs>` and `<metadata>` (the same rule as `body_items`)
+4. The attribute group references: the content of `<attrs>` is appended as ` #0 #1` (the same form as `attr_refs`, specification section 9.3). For call instructions `call_like` appends them just after the arguments, so they are not appended here
+5. The metadata attachments: the content of `<metadata>` is appended as `, !dbg !11` (the same form as `metadata_attachments`, specification section 9.4)
 
-オペランドの値は `value` が、型は `type_slot` と `core_type` が文字列にする。値と型は入れ子になりうるので、これらの関数は再帰する。例を示す。
+The value of an operand is made into a string by `value`, and the type by `type_slot` and `core_type`. Values and types can nest, so these functions recurse. An example follows.
 
 ```xml
-<!-- 入力の XML -->
+<!-- the input XML -->
 <call>
   <output>%r</output>
   <tail/>
@@ -296,133 +296,133 @@ entry:
   %r = tail call fast float @h(float %x)
 ```
 
-（実行して確認した。）
+(Confirmed by running.)
 
-### 2.6 空行と字下げ
+### 2.6 Empty lines and indentation
 
-逆変換器が出す空行と字下げは固定であり、元の `.ll` の空行は戻さない。
+The empty lines and indentation that the reverse converter writes are fixed, and the empty lines of the original `.ll` are not brought back.
 
-- `<header>` の行の後に空行を 1 つ書く。`<header>` が属性もコメントも持たない場合も書くので、出力は空行から始まる（実行して確認した）
-- `<define>` の前と後に空行を 1 つずつ書く。`<define>` が続くと、その間は空行 2 つになる（実行して確認した）
-- それ以外の行の間には空行を書かない
-- 命令、関数内の `uselistorder`、関数内のコメントだけの行には、行頭に空白 2 つを付ける。ラベルの行と `}` の行には付けない
+- One empty line is written after the lines of `<header>`. It is written even when `<header>` has neither attributes nor comments, so the output begins with an empty line (confirmed by running)
+- One empty line is written before and one after a `<define>`. When `<define>` elements follow one another, there are 2 empty lines between them (confirmed by running)
+- No empty line is written between other lines
+- An instruction, a `uselistorder` inside a function, and a comment-only line inside a function get 2 spaces at the beginning of the line. A label line and the `}` line do not
 
 ---
 
-## 3. 主要なデータ構造と定数
+## 3. Main data structures and constants
 
-### 3.1 木の読み方の約束
+### 3.1 Conventions for reading the tree
 
-逆変換器は lxml の要素の木を直接読み、独自のデータ構造を作らない。木を読むときの約束は次のとおりである。
+The reverse converter reads the lxml element tree directly and builds no data structure of its own. The conventions for reading the tree are as follows.
 
-- **子要素の一覧** `kids(node)` は、`node` の子のうち要素であり、かつ `<unparsed>` でないものを返す。XML のコメントノード（IR のコメントの置き換え）と処理命令は、`tag` が文字列でないので除かれる。したがって要素レベルの `<unparsed>` は、ほぼすべての処理から見えない
-- **テキスト** `text(node)` は `node.text` を返し、`None` なら空文字列を返す。`node` 自体が `None` でも空文字列を返す。多くの呼び出し元は `.strip()` で前後の空白を除く。除かないのは、文字列を中身とする要素（`<section>`、`<partition>`、`<gc>`、`<code_model>`、`<string_attr>` の `<key>` と `<value>`、`<module_asm>`、`<asm_string>`、`<constraints>`、`<syncscope>`、bundle の `<tag>`、`<target_ext>` の `<name>`、`<line>`）であり、仕様書 3.2 節で区切り文字を含めてよいとされる要素にあたる
-- **子要素 1 つ** `child(node, tag)` は、`node` の子を順に見て名前が `tag` の最初の要素を返し、無ければ `None` を返す（`kids` の一覧は作らない。コメントノードの `tag` は文字列でないので一致しない）。`first_by_tag(items)` は要素の一覧から名前 → 最初の要素の辞書を作る（`call_like` が子要素を 1 回で引くために使う）。一覧から探す `child_list(items, tag)` は、無ければ `ReverseError` を送出する
-- **型の位置の読み方** 型を読む関数 `type_slot(items, i)` は、子要素の一覧 `items` と位置 `i` を受け取り、型の文字列と、型の次の位置を返す。`ptr` の直後の `<addrspace>` も型の一部として読み進める（仕様書 7.3 節、7.10 節）。呼び出し元は返された位置から残りの子要素を読む
+- **The list of child elements** `kids(node)` returns the children of `node` that are elements and are not `<unparsed>`. XML comment nodes (the replacements of IR comments) and processing instructions are left out because their `tag` is not a string. So an element-level `<unparsed>` is invisible to almost all of the processing
+- **Text** `text(node)` returns `node.text`, or the empty string if it is `None`. It also returns the empty string when `node` itself is `None`. Many callers remove the white space at both ends (the four characters space, tab, line feed and carriage return: `WS`) with `.strip(WS)`. `str.strip()` without an argument and `str.isspace()` also take Unicode white space, so they are not used; `WS` and `is_ws` are used. It is not removed for the elements whose content is a string (`<section>`, `<partition>`, `<gc>`, `<code_model>`, `<key>` and `<value>` of `<string_attr>`, `<module_asm>`, `<asm_string>`, `<constraints>`, `<syncscope>`, `<tag>` of a bundle, `<name>` of `<target_ext>`, `<line>`), which are the elements that specification section 3.2 allows to contain delimiters
+- **One child element** `child(node, tag)` looks at the children of `node` in order and returns the first element whose name is `tag`, or `None` if there is none (it does not build the list of `kids`; the `tag` of a comment node is not a string, so it does not match). `first_by_tag(items)` builds from a list of elements a dictionary from name to first element (used by `call_like` to look up the child elements in one pass). `child_list(items, tag)`, which searches a list, raises `ReverseError` if there is none
+- **Reading the position of a type** The function that reads a type, `type_slot(items, i)`, takes a list of child elements `items` and a position `i`, and returns the string of the type and the position after the type. An `<addrspace>` just after `ptr` is read on as part of the type (specification sections 7.3 and 7.10). The caller reads the remaining child elements from the position returned
 
-関数の多くは文字列を返す。行の一覧 `lines` を受け取って行を加えるのは、`emit` と `cmt` だけである。
+Most of the functions return a string. Only `emit` and `cmt` take the list of lines `lines` and add lines to it.
 
-### 3.2 定数の表
+### 3.2 Tables of constants
 
-モジュールの先頭に、IR のキーワードと、それに対応する XML の要素名を表す定数がある。コメントには「mirrors llvmir2xml.py」とあり、`llvmir2xml.py` のキーワードの定数に合わせたものである。
+At the top of the module there are constants for the keywords of the IR and the element names of the XML that correspond to them. The comment says "mirrors llvmir2xml.py": they follow the keyword constants of `llvmir2xml.py`.
 
-| 名前 | 中身 | 使う関数 | 用途 |
+| Name | Content | Functions that use it | Use |
 |---|---|---|---|
-| `CORE_TAGS` | `var` `array` `vector` `structure` `packed_structure` | `value`、`metadata_operand`、`initializer`、`core_type`、`global_line` | コア型要素（仕様書 7 章）かどうかの判定 |
-| `CONSTEXPR_OPS` | `getelementptr` `trunc` `bitcast` `addrspacecast` `inttoptr` `ptrtoint` `icmp` `fcmp` `add` `sub` `mul` `shl` `xor` `extractelement` `insertelement` `shufflevector` | `value` | 値の中の要素が定数式（仕様書 9.5 節）かどうかの判定 |
-| `BINARY_OPS` | 二項演算 18 個（`add` から `xor` まで） | `instruction`、`constexpr` | 二項演算（仕様書 10.1 節）の判定 |
-| `CAST_OPS` | キャスト 14 個（`ptrtoaddr` を含む） | `instruction`、`constexpr` | キャスト（仕様書 10.2 節）の判定 |
-| `CALL_PREFIXES` | `tail` `musttail` `notail` | `flag_words` | opcode の前に書く語 |
-| `INSTR_FLAGS` | `nuw` `nsw` `exact` `inbounds` `inrange` `volatile` `atomic` `weak` fast-math フラグ `disjoint` `nneg` `samesign` `nusw` `inalloca` `swifterror` | `flag_words` | opcode の後に書くフラグ（仕様書 9.2 節） |
-| `FLAG_TAGS` | `INSTR_FLAGS` と `CALL_PREFIXES` と `flag` | `body_items` | オペランドから除く要素 |
-| `ATOMIC_ORDERINGS` | `unordered` `monotonic` `acquire` `release` `acq_rel` `seq_cst` | `instruction` | アトミック順序（仕様書 10.13 節） |
-| `ATOMIC_TAGS` | `ATOMIC_ORDERINGS` と `syncscope` `success` `failure` | `body_items` | オペランドから除く要素 |
-| `PRE_MODIFIERS` | リンケージ、`dso_local` `dso_preemptable`、可視性、DLL 記憶クラス、`callingconv` | `signature` | 関数の戻り値型より前に書く修飾（仕様書 6.3 節） |
-| `ADDR_MODIFIERS` | `unnamed_addr` `local_unnamed_addr` `addrspace` | `signature` | 関数の引数リストの直後に書く修飾 |
-| `TRAIL_MODIFIERS` | `section` `partition` `comdat` `align` `gc` `prefix` `prologue` `personality` | `signature` | 関数の `#N` の後に書く修飾 |
-| `SPACE_VALUED_PARAM_ATTRS` | `align` | `param_attr` | `名前 N` の形で書く引数属性。それ以外の値を持つ属性は `名前(N)` |
-| `EQ_VALUED_GROUP_ATTRS` | `align` `alignstack` | `attribute_group` | 属性グループの中で `名前=N` の形で書く属性 |
-| `POSITIONAL_MD_NODES` | `DIExpression` `DIArgList` | `md_specialized` | `<value>` を位置引数として書く特殊ノード（仕様書 14.2 節） |
-| `TYPE_ATTRS` | `byval` `byref` `elementtype` `inalloca` `preallocated` `sret` | `structured_attr` | 型を 1 つ取る属性（仕様書 6.4 節） |
-| `EXIT_OK` `EXIT_INPUT_ERROR` `EXIT_OTHER_ERROR` `EXIT_UNRESTORED` | 0、1、2、3 | `main` | 終了コード（1.3 節） |
+| `CORE_TAGS` | `var` `array` `vector` `structure` `packed_structure` | `value`, `metadata_operand`, `initializer`, `core_type`, `global_line` | Deciding whether an element is a core type element (specification chapter 7) |
+| `CONSTEXPR_OPS` | `getelementptr` `trunc` `bitcast` `addrspacecast` `inttoptr` `ptrtoint` `icmp` `fcmp` `add` `sub` `mul` `shl` `xor` `extractelement` `insertelement` `shufflevector` | `value` | Deciding whether an element inside a value is a constant expression (specification section 9.5) |
+| `BINARY_OPS` | The 18 binary operations (from `add` to `xor`) | `instruction`, `constexpr` | Deciding binary operations (specification section 10.1) |
+| `CAST_OPS` | The 14 casts (including `ptrtoaddr`) | `instruction`, `constexpr` | Deciding casts (specification section 10.2) |
+| `CALL_PREFIXES` | `tail` `musttail` `notail` | `flag_words` | The words written before the opcode |
+| `INSTR_FLAGS` | `nuw` `nsw` `exact` `inbounds` `inrange` `volatile` `atomic` `weak` the fast-math flags `disjoint` `nneg` `samesign` `nusw` `inalloca` `swifterror` | `flag_words` | The flags written after the opcode (specification section 9.2) |
+| `FLAG_TAGS` | `INSTR_FLAGS`, `CALL_PREFIXES` and `flag` | `body_items` | Elements left out of the operands |
+| `ATOMIC_ORDERINGS` | `unordered` `monotonic` `acquire` `release` `acq_rel` `seq_cst` | `instruction` | Atomic orderings (specification section 10.13) |
+| `ATOMIC_TAGS` | `ATOMIC_ORDERINGS` and `syncscope` `success` `failure` | `body_items` | Elements left out of the operands |
+| `PRE_MODIFIERS` | The linkages, `dso_local` `dso_preemptable`, the visibilities, the DLL storage classes, `callingconv` | `signature` | The modifiers written before the return type of a function (specification section 6.3) |
+| `ADDR_MODIFIERS` | `unnamed_addr` `local_unnamed_addr` `addrspace` | `signature` | The modifiers written just after the parameter list of a function |
+| `TRAIL_MODIFIERS` | `section` `partition` `comdat` `align` `gc` `prefix` `prologue` `personality` | `signature` | The modifiers written after `#N` of a function |
+| `SPACE_VALUED_PARAM_ATTRS` | `align` | `param_attr` | The parameter attributes written as `name N`. The other attributes with a value are `name(N)` |
+| `EQ_VALUED_GROUP_ATTRS` | `align` `alignstack` | `attribute_group` | The attributes written as `name=N` inside an attribute group |
+| `POSITIONAL_MD_NODES` | `DIExpression` `DIArgList` | `md_specialized` | The specialized nodes whose `<value>` are written as positional arguments (specification section 14.2) |
+| `TYPE_ATTRS` | `byval` `byref` `elementtype` `inalloca` `preallocated` `sret` | `structured_attr` | The attributes that take one type (specification section 6.4) |
+| `EXIT_OK` `EXIT_INPUT_ERROR` `EXIT_OTHER_ERROR` `EXIT_UNRESTORED` | 0, 1, 2, 3 | `main` | The exit codes (section 1.3) |
 
-`TYPE_ATTRS` だけは、属性の関数群の前（`typed_value` の後）に定義されている。終了コードの 4 つの定数は、`convert` の後、`main` の前に 1 行で定義されている。その前のコメントは、終了コードの意味と、番号付けが `llvmir2xml.py` と同じであること（本書 1.3 節）を記している。
+Only `TYPE_ATTRS` is defined before the group of attribute functions (after `typed_value`). The four constants of the exit codes are defined on one line after `convert` and before `main`. The comment before them gives the meaning of the exit codes and says that the numbering is the same as in `llvmir2xml.py` (section 1.3 of this document).
 
-`TRAIL_MODIFIERS` は名前の上ではタプルで順序を持つが、`signature` は所属の判定にしか使わない。出力の順序は XML の順序であり、この順に並べ替えはしない（5.2 節）。
+`TRAIL_MODIFIERS` is by its name a tuple with an order, but `signature` uses it only to decide membership. The order of the output is the order of the XML, and nothing is reordered into this order (section 5.2).
 
-### 3.3 コメントの退避領域
+### 3.3 The store for comments
 
-`_CTEXT` はモジュールのグローバル変数で、文字列のリストである。`_comments_to_placeholders` が `convert` の始めに空にしてから、`<comment>` の文字列を XML での順に入れる。置き換えのコメントノードの内容は、このリストの添字を 10 進で書いたものである。`ctext` がこれを `int` に直して文字列を引く。
+`_CTEXT` is a global variable of the module, a list of strings. `_comments_to_placeholders` empties it at the beginning of `convert` and then puts in the strings of the `<comment>` elements in their order in the XML. The content of a replacement comment node is the index into this list written in decimal. `ctext` turns it into an `int` and looks up the string.
 
 ---
 
-## 4. 関数ごとの解説
+## 4. Description of each function
 
-各関数について、シグネチャ、役割、処理内容、呼び出し元と呼び出し先を記す。呼び出し先には、このモジュールで定義された関数だけを挙げる。`kids`、`text`、`child` は多くの関数が呼ぶので、呼び出し先から省く。
+For each function, the signature, the role, the processing, and the callers and callees are given. Only functions defined in this module are listed as callees. `kids`, `text` and `child` are called by many functions and are left out of the callees.
 
-### 4.1 例外と木の補助関数
+### 4.1 The exception and the tree helpers
 
 #### `class ReverseError(Exception)`
 
-- **役割**：逆変換器が理解できない XML を見つけたことを表す例外。中身は `pass` だけである
-- **送出する関数**：`_elem_after`、`child_list`、`constexpr`、`convert`、`core_type`、`initializer`、`mdtuple_elem`、`metadata_line`、`metadata_operand`、`modifier_text`、`slot_type_of_items`、`value`、`value_info`
-- **受け止める関数**：`main`。`error: 理由` を標準エラーに書いて終了コード 1（`EXIT_INPUT_ERROR`）を返す
+- **Role**: The exception that says the reverse converter found an XML it cannot understand. Its body is only `pass`
+- **Raised by**: `_elem_after`, `child_list`, `constexpr`, `convert`, `core_type`, `initializer`, `mdtuple_elem`, `metadata_line`, `metadata_operand`, `modifier_text`, `slot_type_of_items`, `value`, `value_info`
+- **Caught by**: `main`. It writes `error: reason` to standard error and returns the exit code 1 (`EXIT_INPUT_ERROR`)
 
 #### `kids(node) -> list`
 
-- **役割**：要素の子のうち、要素であって `<unparsed>` でないものの一覧を返す（3.1 節）
-- **処理**：`isinstance(c.tag, str) and c.tag != "unparsed"` で選ぶ
-- **呼び出し元**：28 の関数（`core_type`、`instruction`、`convert` など。`child` とコメントの関数は呼ばない）
-- **呼び出し先**：なし
+- **Role**: Returns the list of the children of an element that are elements and are not `<unparsed>` (section 3.1)
+- **Processing**: Chosen with `isinstance(c.tag, str) and c.tag != "unparsed"`
+- **Callers**: 28 functions (`core_type`, `instruction`, `convert` and so on; `child` and the comment functions do not call it)
+- **Callees**: none
 
 #### `text(node) -> str`
 
-- **役割**：要素のテキストを返す。テキストが無い場合と、要素が `None` の場合は空文字列を返す
-- **処理**：`(node.text or "") if node is not None else ""`。`node.text` は最初の子より前のテキストだけである。`<module_asm>` のようにテキストの後に置き換えが続く要素では、アセンブリ文字列だけが返る（仕様書 3.1 節）
-- **呼び出し元**：28 の関数
-- **呼び出し先**：なし
+- **Role**: Returns the text of an element. Returns the empty string when there is no text and when the element is `None`
+- **Processing**: `(node.text or "") if node is not None else ""`. `node.text` is only the text before the first child. For an element where replacements follow the text, as in `<module_asm>`, only the assembly string is returned (specification section 3.1)
+- **Callers**: 28 functions
+- **Callees**: none
 
 #### `child(node, tag)`
 
-- **役割**：`node` の子を順に見て、名前が `tag` の最初の要素を返す。無ければ `None`。`kids` の一覧は作らない（コメントノードの `tag` は文字列でないので一致しない）
-- **呼び出し元**：20 の関数
-- **呼び出し先**：なし
+- **Role**: Looks at the children of `node` in order and returns the first element whose name is `tag`, or `None` if there is none. It does not build the list of `kids` (the `tag` of a comment node is not a string, so it does not match)
+- **Callers**: 20 functions
+- **Callees**: none
 
 #### `first_by_tag(items) -> dict`
 
-- **役割**：要素の一覧 `items` から、名前 → その名前の最初の要素、の辞書を作る
-- **処理**：一覧を 1 回走査し、まだ無い名前だけを入れる
-- **呼び出し元**：`call_like`（`<ret_attrs>`、`<func_type>`、`<inline_asm>`、`<func_name>`、`<args>`、`<bundles>`、`<normal>`、`<unwind>`、`<fallthrough>`、`<indirects>` を 1 回の走査で引く）
-- **呼び出し先**：なし
+- **Role**: Builds, from a list of elements `items`, a dictionary from name to the first element of that name
+- **Processing**: Scans the list once and puts in only the names not yet there
+- **Callers**: `call_like` (to look up `<ret_attrs>`, `<func_type>`, `<inline_asm>`, `<func_name>`, `<args>`, `<bundles>`, `<normal>`, `<unwind>`, `<fallthrough>` and `<indirects>` in one scan)
+- **Callees**: none
 
 #### `child_list(items, tag)`
 
-- **役割**：要素の一覧 `items` から名前が `tag` の最初の要素を返す。無ければ `ReverseError("missing <tag>")` を送出する
-- **処理**：`child` と異なり、要素ではなく一覧を受け取る。`body_items` などで絞った一覧から探すのに使う
-- **呼び出し元**：`constexpr`、`instruction`、`operands_aggregate`、`operands_cast`、`operands_cmp`、`operands_gep`
-- **呼び出し先**：`ReverseError`
+- **Role**: Returns the first element whose name is `tag` from a list of elements `items`. Raises `ReverseError("missing <tag>")` if there is none
+- **Processing**: Unlike `child`, it takes a list, not an element. It is used to search a list narrowed by `body_items` and the like
+- **Callers**: `constexpr`, `instruction`, `operands_aggregate`, `operands_cast`, `operands_cmp`, `operands_gep`
+- **Callees**: `ReverseError`
 
 #### `_without_first(node)`
 
-- **役割**：要素の最初の子要素を除いた写しを作る。`getelementptr` の添字の `<inrange/>`（仕様書 9.5 節）を除いてから `typed_value` に渡すのに使う
-- **処理**：同じ名前の新しい要素を作り、`kids(node)[1:]` の各要素を `etree.tostring` と `etree.fromstring` で深く写して加える。`kids` を使うので、置き換えのコメントと `<unparsed>` は写されない
-- **呼び出し元**：`operands_gep`
-- **呼び出し先**：`kids`
+- **Role**: Makes a copy of an element without its first child element. It is used to remove the `<inrange/>` of an index of `getelementptr` (specification section 9.5) before giving it to `typed_value`
+- **Processing**: Makes a new element of the same name and adds each element of `kids(node)[1:]`, deep-copied with `etree.tostring` and `etree.fromstring`. Since `kids` is used, replacement comments and `<unparsed>` are not copied
+- **Callers**: `operands_gep`
+- **Callees**: `kids`
 
-### 4.2 型
+### 4.2 Types
 
-型の XML は仕様書 7 章に定められる。型を表す位置は 2 種類ある。メモリ上の形を表す位置（`alloca`、`load` など）ではコア型要素を直接置き（仕様書 7.7 節）、それ以外では `<type>` などの要素の中に置く（仕様書 7.10 節）。前者は `core_type` が、後者は `type_slot` と `slot_type_of` が読む。
+The XML of types is defined in specification chapter 7. There are two kinds of positions that express a type. In a position that expresses the shape in memory (`alloca`, `load` and so on) a core type element is put directly (specification section 7.7), and elsewhere it is put inside an element such as `<type>` (specification section 7.10). The former is read by `core_type`, the latter by `type_slot` and `slot_type_of`.
 
 #### `type_slot(items: list, i: int) -> tuple[str, int]`
 
-- **役割**：一覧 `items` の位置 `i` にある型の要素（`<type>`、`<to>` など）を型の文字列にし、型の次の位置とともに返す
-- **処理**：
-    1. `items[i]` が子要素を持てば、最初の子要素をコア型要素として `core_type` に渡す（`<type><structure>…</structure></type>` など）。持たなければテキストを型とする（`<type>i32</type>`）
-    2. 位置を 1 つ進める
-    3. 型が `ptr` で、次の要素が `<addrspace>` であれば、型を `ptr addrspace(N)` とし、位置をもう 1 つ進める（仕様書 7.3 節、7.10 節）
-- `items[i]` の要素名は確かめない。呼び出し元が型の位置を渡す
-- **呼び出し元**：`_elem_after`、`arg_types`、`call_like`、`constexpr`、`core_type`、`global_line`、`instruction`、`modifier_text`、`operands_aggregate`、`operands_binary`、`operands_cast`、`signature`、`slot_type_of`、`slot_type_of_items`、`structured_attr`、`typed_value`、`uselistorder`、`value_info`
-- **呼び出し先**：`core_type`
+- **Role**: Turns the type element (`<type>`, `<to>` and so on) at position `i` of the list `items` into the string of the type, and returns it with the position after the type
+- **Processing**:
+    1. If `items[i]` has child elements, the first child element is given to `core_type` as a core type element (`<type><structure>…</structure></type>` and so on). If it has none, the text is the type (`<type>i32</type>`)
+    2. The position is advanced by one
+    3. If the type is `ptr` and the next element is `<addrspace>`, the type becomes `ptr addrspace(N)` and the position is advanced by one more (specification sections 7.3 and 7.10)
+- The element name of `items[i]` is not checked. The caller gives the position of a type
+- **Callers**: `_elem_after`, `arg_types`, `call_like`, `constexpr`, `core_type`, `global_line`, `instruction`, `modifier_text`, `operands_aggregate`, `operands_binary`, `operands_cast`, `signature`, `slot_type_of`, `slot_type_of_items`, `structured_attr`, `typed_value`, `uselistorder`, `value_info`
+- **Callees**: `core_type`
 
 ```xml
 <type>ptr</type>
@@ -435,107 +435,107 @@ ptr addrspace(1)
 
 #### `slot_type_of(node) -> str`
 
-- **役割**：キャストの `<to>`（仕様書 10.2 節）や `va_arg` の `<result_type>`（仕様書 10.17 節）のように、型を中に持つ要素から型の文字列を返す
-- **処理**：子要素が無ければテキストを返す。最初の子要素が `<type>` なら `type_slot(items, 0)` の型を返す。それ以外ならその子要素を `core_type` に渡す
-- **呼び出し元**：`instruction`（`va_arg`）、`operands_cast`
-- **呼び出し先**：`core_type`、`type_slot`
+- **Role**: Returns the string of the type from an element that holds a type inside, such as the `<to>` of a cast (specification section 10.2) or the `<result_type>` of `va_arg` (specification section 10.17)
+- **Processing**: If there is no child element, the text is returned. If the first child element is `<type>`, the type of `type_slot(items, 0)` is returned. Otherwise that child element is given to `core_type`
+- **Callers**: `instruction` (`va_arg`), `operands_cast`
+- **Callees**: `core_type`, `type_slot`
 
 #### `slot_type_of_items(items) -> str`
 
-- **役割**：一覧の中の最初の `<type>` から型を読む
-- **処理**：最初の `<type>` の位置で `type_slot` を呼ぶ。`<type>` が無ければ `ReverseError("no <type>")`
-- **呼び出し元**：`pointer`（ポインタのベクトル、仕様書 10.4 節）
-- **呼び出し先**：`type_slot`、`ReverseError`
+- **Role**: Reads the type from the first `<type>` in a list
+- **Processing**: Calls `type_slot` at the position of the first `<type>`. If there is no `<type>`, `ReverseError("no <type>")`
+- **Callers**: `pointer` (a vector of pointers, specification section 10.4)
+- **Callees**: `type_slot`, `ReverseError`
 
 #### `_array(lens: list[str], elem: str) -> str`
 
-- **役割**：次元列と要素の型から配列型の文字列を作る（仕様書 7.2 節）
-- **処理**：次元列を後ろから順に `[N x 型]` で包む。`_array(["10", "6"], "double")` は `[10 x [6 x double]]` になる
-- **呼び出し元**：`core_type`、`value_info`
-- **呼び出し先**：なし
+- **Role**: Makes the string of an array type from a list of dimensions and the element type (specification section 7.2)
+- **Processing**: Wraps with `[N x type]` for each dimension from the last. `_array(["10", "6"], "double")` gives `[10 x [6 x double]]`
+- **Callers**: `core_type`, `value_info`
+- **Callees**: none
 
 #### `_lens(node) -> list`
 
-- **役割**：`<len_info>` の子要素（`<len>`）の一覧を返す。`<len_info>` が無ければ空の一覧
-- **呼び出し元**：`core_type`、`instruction`（`alloca`）
-- **呼び出し先**：`child`、`kids`
+- **Role**: Returns the list of the child elements (`<len>`) of `<len_info>`. An empty list if there is no `<len_info>`
+- **Callers**: `core_type`, `instruction` (`alloca`)
+- **Callees**: `child`, `kids`
 
 #### `_elem_after(items: list, tag_before: str) -> str`
 
-- **役割**：配列とベクトルの要素の型を読む
-- **処理**：一覧の中の最初の `<type>` の位置で `type_slot` を呼ぶ。`<type>` が無ければ `ReverseError("no element type after <tag_before>")`。`tag_before` は誤りの文の中でだけ使い、`<len_info>` や `<len>` より後にあるかは確かめない
-- **呼び出し元**：`core_type`
-- **呼び出し先**：`type_slot`、`ReverseError`
+- **Role**: Reads the element type of an array or a vector
+- **Processing**: Calls `type_slot` at the position of the first `<type>` in the list. If there is no `<type>`, `ReverseError("no element type after <tag_before>")`. `tag_before` is used only in the text of the error, and it is not checked that the type comes after `<len_info>` or `<len>`
+- **Callers**: `core_type`
+- **Callees**: `type_slot`, `ReverseError`
 
 #### `core_type(node, skip_count: bool = False) -> str`
 
-- **役割**：コア型要素（仕様書 7 章）と、`<type>` の中に置かれる `<target_ext>`（仕様書 7.3 節）と `<function>`（仕様書 11 章）から、型の文字列を作る
-- **処理**：要素名で分ける。
+- **Role**: Makes the string of a type from a core type element (specification chapter 7), and from `<target_ext>` (specification section 7.3) and `<function>` (specification chapter 11), which are put inside `<type>`
+- **Processing**: Branches on the element name.
 
-| 要素 | 処理 | 結果の例 | 仕様書 |
+| Element | Processing | Example of the result | Specification |
 |---|---|---|---|
-| `<var>` | `type_slot(items, 0)` | `i32`、`ptr addrspace(1)` | 7.3 節 |
-| `<array>` | `<len_info>` の各 `<len>` のテキストを次元列とし、`_elem_after` で要素の型を読み、`_array` で包む。`skip_count` が真で、最初の `<len>` が `type` 属性を持てば、その次元を除く | `[2 x [3 x i32]]` | 7.2 節 |
-| `<vector>` | `<len>` のテキストと要素の型。`<len>` に `vscale="true"` があれば `vscale x ` を付ける | `<vscale x 4 x i32>` | 7.4 節 |
-| `<structure>`、`<packed_structure>` | 最初の子要素が `%` で始まるテキストの `<type>` なら型名を返す。そうでなければ、コア型要素の子をメンバーとして `core_type` で文字列にし、`{ … }` か `<{ … }>` で包む。メンバーが無ければ `{}` か `<{}>` | `%struct.P`、`{ i32, i8 }` | 7.5 節、5.5 節 |
-| `<target_ext>` | `<name>` を引用符で囲み、`<type_params>` の子を `core_type` で、`<int_params>` の `<int>` をテキストで続けて、`target(…)` で包む。`<int_params>` が子要素を持たなければ、そのテキストを 1 つの整数とする | `target("spirv.Image", i8, 1)` | 7.3 節 |
-| `<function>` | 戻り値型を `type_slot` で、引数の型を `arg_types` で読む | `i32 (ptr, ...)` | 11 章 |
-| それ以外 | `ReverseError("not a core-type element: <…>")` | | |
+| `<var>` | `type_slot(items, 0)` | `i32`, `ptr addrspace(1)` | section 7.3 |
+| `<array>` | The texts of the `<len>` of `<len_info>` are the list of dimensions, the element type is read with `_elem_after`, and they are wrapped with `_array`. When `skip_count` is true and the first `<len>` has a `type` attribute, that dimension is left out | `[2 x [3 x i32]]` | section 7.2 |
+| `<vector>` | The text of `<len>` and the element type. If `<len>` has `vscale="true"`, `vscale x ` is added | `<vscale x 4 x i32>` | section 7.4 |
+| `<structure>`, `<packed_structure>` | If the first child element is a `<type>` whose text begins with `%`, the type name is returned. Otherwise the child core type elements are made into strings with `core_type` as the members and wrapped in `{ … }` or `<{ … }>`. With no members, `{}` or `<{}>` | `%struct.P`, `{ i32, i8 }` | sections 7.5 and 5.5 |
+| `<target_ext>` | `<name>` is put in quotes, followed by the children of `<type_params>` through `core_type` and the `<int>` of `<int_params>` as text, and wrapped in `target(…)`. If `<int_params>` has no child element, its text is taken as one integer | `target("spirv.Image", i8, 1)` | section 7.3 |
+| `<function>` | The return type is read with `type_slot` and the parameter types with `arg_types` | `i32 (ptr, ...)` | chapter 11 |
+| Anything else | `ReverseError("not a core-type element: <…>")` | | |
 
-`skip_count` は `alloca` のためのものである。`alloca` の要素数オペランドは `<len_info>` の先頭の `<len type="…">` に入る（仕様書 7.2 節、10.3 節）ので、確保する型を作るときにはこれを除く。
+`skip_count` is for `alloca`. The operand of the number of elements of `alloca` goes into the leading `<len type="…">` of `<len_info>` (specification sections 7.2 and 10.3), so it is left out when the allocated type is made.
 
-- **呼び出し元**：`convert`（`<ident_struct>` のメンバー）、`core_type`、`global_line`、`initializer`、`instruction`、`metadata_operand`、`operands_gep`、`slot_type_of`、`type_slot`、`value`、`value_info`
-- **呼び出し先**：`_array`、`_elem_after`、`_lens`、`arg_types`、`core_type`、`type_slot`、`ReverseError`
+- **Callers**: `convert` (the members of `<ident_struct>`), `core_type`, `global_line`, `initializer`, `instruction`, `metadata_operand`, `operands_gep`, `slot_type_of`, `type_slot`, `value`, `value_info`
+- **Callees**: `_array`, `_elem_after`, `_lens`, `arg_types`, `core_type`, `type_slot`, `ReverseError`
 
 #### `arg_types(args) -> str`
 
-- **役割**：`<args>` の中の `<arg>` の型と `<vararg/>` を `, ` でつないだ引数の型の並びを作る。関数型（`<function>`）と呼び出しの明示的な関数型（`<func_type>`、仕様書 10.7 節）に使う
-- **処理**：`<vararg>` は `...`、それ以外は `<arg>` の子の一覧で `type_slot(…, 0)` を呼ぶ。`args` が `None` なら空文字列を返す
-- **呼び出し元**：`call_like`、`core_type`
-- **呼び出し先**：`type_slot`
+- **Role**: Makes the list of parameter types by joining with `, ` the types of the `<arg>` in `<args>` and `<vararg/>`. It is used for function types (`<function>`) and the explicit function type of a call (`<func_type>`, specification section 10.7)
+- **Processing**: `<vararg>` gives `...`; otherwise `type_slot(…, 0)` is called on the list of the children of `<arg>`. If `args` is `None`, the empty string is returned
+- **Callers**: `call_like`, `core_type`
+- **Callees**: `type_slot`
 
-### 4.3 値
+### 4.3 Values
 
-値の XML は仕様書 9.5 節に、初期化子の XML は仕様書 7.6 節、11 章、11.1 節に定められる。
+The XML of values is defined in specification section 9.5, and the XML of initializers in specification section 7.6, chapter 11 and section 11.1.
 
 #### `value(node, slot_type: str | None = None) -> str`
 
-- **役割**：値を入れる要素（`<value>`、`<input>`、`<ptr>`、`<func_name>` など）から値の文字列を作る
-- **処理**：
-    1. 子要素が無ければテキストを返す（`%x`、`0`、`zeroinitializer`、`c"…"` など）
-    2. `slot_type` が `metadata` なら `metadata_operand` に任せる（仕様書 9.5 節の `metadata` 型の値）
-    3. 最初の子要素で分ける
+- **Role**: Makes the string of a value from an element that holds a value (`<value>`, `<input>`, `<ptr>`, `<func_name>` and so on)
+- **Processing**:
+    1. If there is no child element, the text is returned (`%x`, `0`, `zeroinitializer`, `c"…"` and so on)
+    2. If `slot_type` is `metadata`, it is left to `metadata_operand` (a value of type `metadata`, specification section 9.5)
+    3. Branch on the first child element
 
-| 最初の子要素 | 結果 | 仕様書 |
+| First child element | Result | Specification |
 |---|---|---|
-| `CONSTEXPR_OPS` の要素 | `constexpr` の結果 | 9.5 節 |
-| `<blockaddress>` | `blockaddress(@f, %bb)`（`<func_name>` と `<block_ref>`） | 9.5 節 |
-| `<dso_local_equivalent>` | `dso_local_equivalent @f`（`<func_name>`） | 9.5 節 |
-| `<no_cfi>` | `no_cfi @f`（`<name>`） | 9.5 節 |
-| `<splat>` | `splat (T v)`。中のコア型要素を `core_type` と `initializer` で読む | 9.5 節 |
-| コア型要素 | `initializer` の結果。値が無ければ `ReverseError("aggregate value without contents …")` | 9.5 節、7.6 節 |
-| それ以外 | `ReverseError("unknown value element …")` | |
+| An element of `CONSTEXPR_OPS` | The result of `constexpr` | section 9.5 |
+| `<blockaddress>` | `blockaddress(@f, %bb)` (`<func_name>` and `<block_ref>`) | section 9.5 |
+| `<dso_local_equivalent>` | `dso_local_equivalent @f` (`<func_name>`) | section 9.5 |
+| `<no_cfi>` | `no_cfi @f` (`<name>`) | section 9.5 |
+| `<splat>` | `splat (T v)`. The core type element inside is read with `core_type` and `initializer` | section 9.5 |
+| A core type element | The result of `initializer`. If there is no value, `ReverseError("aggregate value without contents …")` | sections 9.5 and 7.6 |
+| Anything else | `ReverseError("unknown value element …")` | |
 
-コア型要素の場合に返すのは値だけで、型は付けない。型は呼び出し元がオペランドの `<type>` から付ける。
+For a core type element only the value is returned, without a type. The caller adds the type from the `<type>` of the operand.
 
-- **呼び出し元**：`call_like`、`constexpr`、`global_line`、`initializer`、`instruction`、`modifier_text`、`operands_aggregate`、`operands_binary`、`operands_cast`、`pointer`、`typed_value`、`uselistorder`、`value_info`
-- **呼び出し先**：`constexpr`、`core_type`、`initializer`、`metadata_operand`、`ReverseError`
+- **Callers**: `call_like`, `constexpr`, `global_line`, `initializer`, `instruction`, `modifier_text`, `operands_aggregate`, `operands_binary`, `operands_cast`, `pointer`, `typed_value`, `uselistorder`, `value_info`
+- **Callees**: `constexpr`, `core_type`, `initializer`, `metadata_operand`, `ReverseError`
 
 #### `metadata_operand(node) -> str`
 
-- **役割**：`metadata` 型の値（仕様書 9.5 節）とデバッグレコードの引数（仕様書 10.16 節）を文字列にする
-- **処理**：
+- **Role**: Makes a string from a value of type `metadata` (specification section 9.5) and from an argument of a debug record (specification section 10.16)
+- **Processing**:
 
-| 中身 | 結果 |
+| Content | Result |
 |---|---|
-| テキストだけ | テキスト（`!3`、`!"…"` など） |
-| `<DIArgList>` | `!DIArgList(` に、各 `<arg>` を `typed_value` で読んだものを `, ` でつないで `)` |
-| `<DIExpression>` | `md_specialized` の結果 |
-| コア型要素 | `core_type` と `initializer` で `型 値`（`i32 %n`） |
-| それ以外 | `ReverseError("unknown metadata operand …")` |
+| Text only | The text (`!3`, `!"…"` and so on) |
+| `<DIArgList>` | `!DIArgList(`, then each `<arg>` read with `typed_value` and joined with `, `, then `)` |
+| `<DIExpression>` | The result of `md_specialized` |
+| A core type element | `type value` (`i32 %n`) with `core_type` and `initializer` |
+| Anything else | `ReverseError("unknown metadata operand …")` |
 
-- **呼び出し元**：`instruction`（`dbg_` で始まる要素）、`value`
-- **呼び出し先**：`core_type`、`initializer`、`md_specialized`、`typed_value`、`ReverseError`
+- **Callers**: `instruction` (the elements that begin with `dbg_`), `value`
+- **Callees**: `core_type`, `initializer`, `md_specialized`, `typed_value`, `ReverseError`
 
 ```xml
 <value>
@@ -552,23 +552,23 @@ ptr addrspace(1)
 
 #### `initializer(node) -> str | None`
 
-- **役割**：コア型要素の中に置かれた定数（グローバル変数の初期化子、集約定数のオペランド）を、型を付けずに文字列にする。定数が無ければ `None` を返す（仕様書 7.6 節）
-- **処理**：
-    1. 直下に `<value>` があれば `value` の結果を返す（`zeroinitializer` や定数式もここに入る）
-    2. 要素名で分ける
+- **Role**: Makes a string, without a type, from a constant put inside a core type element (the initializer of a global variable, an operand that is an aggregate constant). Returns `None` if there is no constant (specification section 7.6)
+- **Processing**:
+    1. If there is a `<value>` directly under it, the result of `value` is returned (`zeroinitializer` and constant expressions come here too)
+    2. Branch on the element name
 
-| 要素 | 処理 |
+| Element | Processing |
 |---|---|
-| `<var>` | `None`（値は 1 で読み終えている） |
-| `<array>` | `<value_info>` があれば `[` `value_info` の結果 `]`、無ければ `None` |
-| `<vector>` | `<value_info>` があれば `<` `value_info` の結果 `>`、無ければ `None` |
-| `<structure>`、`<packed_structure>` | 下記 |
-| それ以外 | `None` |
+| `<var>` | `None` (the value has been read in 1) |
+| `<array>` | If there is a `<value_info>`, `[` the result of `value_info` `]`; otherwise `None` |
+| `<vector>` | If there is a `<value_info>`, `<` the result of `value_info` `>`; otherwise `None` |
+| `<structure>`, `<packed_structure>` | See below |
+| Anything else | `None` |
 
-構造体では、コア型要素の子をメンバーとし、各メンバーについて `core_type` の型と `initializer` の値を `型 値` としてつなぎ、`{ … }` か `<{ … }>` で包む（仕様書 11 章の「構造体の初期化子」）。メンバーが無ければ `None` を返す。値の無いメンバーがあれば、名前付きの構造体（最初の子が `%` で始まる `<type>`）では `ReverseError("struct initializer element without value")` を送出し、名前の無い構造体では `None` を返す。名前の無い構造体のメンバーは型も表すため、`external` の宣言のように値を持たないことがあるからである。
+For a structure, the child core type elements are the members; for each member the type from `core_type` and the value from `initializer` are joined as `type value`, and the whole is wrapped in `{ … }` or `<{ … }>` ("the initializer of a structure" in specification chapter 11). If there are no members, `None` is returned. If there is a member without a value, a named structure (whose first child is a `<type>` beginning with `%`) raises `ReverseError("struct initializer element without value")`, and an unnamed structure returns `None`. This is because the members of an unnamed structure also express the type, and so may have no value, as in an `external` declaration.
 
-- **呼び出し元**：`global_line`、`initializer`、`metadata_operand`、`value`、`value_info`
-- **呼び出し先**：`core_type`、`initializer`、`value`、`value_info`、`ReverseError`
+- **Callers**: `global_line`, `initializer`, `metadata_operand`, `value`, `value_info`
+- **Callees**: `core_type`, `initializer`, `value`, `value_info`, `ReverseError`
 
 ```xml
 <structure>
@@ -582,16 +582,16 @@ ptr addrspace(1)
 { i32 1, double 2.0 }
 ```
 
-型の `%struct.P` は、呼び出し元が `core_type` で別に作って前に付ける。
+The type `%struct.P` is made separately by the caller with `core_type` and put in front.
 
 #### `value_info(vi) -> str`
 
-- **役割**：`<value_info>`（仕様書 11.1 節）の要素を `型 値, 型 値, …` の形にする。括弧は呼び出し元が付ける
-- **処理**：子に `<len_info>` があるかどうかで 2 通りに分ける。
-    - **`<len_info>` がある段**（最内でない段）：子を `<len_info>`、型、`<value_info>` または `<value>` の 3 つ組として読む。`<len_info>` の `<len>` を次元列とし、続く型を `type_slot` で読んで `_array` で配列型にする。値が `<value_info>` なら再帰して `[ … ]` で包み、`<value>` なら `value` で読む。3 つ組の先頭が `<len_info>` でない場合、値の位置が `<value_info>` でも `<value>` でもない場合は `ReverseError("unexpected <…> in <value_info>")`
-    - **`<len_info>` が無い段**（最内の段）：子の各コア型要素について `core_type` と `initializer` で `型 値` を作る。`initializer` が `None` を返す要素（値の無い要素）があれば `ReverseError("<value_info> entry <…> without a value")` を送出する。値の無い `<var>` を並べた `<value_info>` は `error: <value_info> entry <var> without a value` となり、終了コード 1 になる（実行して確認した）
-- **呼び出し元**：`initializer`、`value_info`
-- **呼び出し先**：`_array`、`core_type`、`initializer`、`type_slot`、`value`、`value_info`、`ReverseError`
+- **Role**: Turns the elements of `<value_info>` (specification section 11.1) into the form `type value, type value, …`. The brackets are added by the caller
+- **Processing**: There are two cases, by whether the children include a `<len_info>`.
+    - **A level with `<len_info>`** (not the innermost level): the children are read as triples of `<len_info>`, a type, and `<value_info>` or `<value>`. The `<len>` of `<len_info>` are the list of dimensions, the type that follows is read with `type_slot`, and `_array` makes the array type. If the value is a `<value_info>`, it recurses and wraps the result in `[ … ]`; if it is a `<value>`, it is read with `value`. If the first of a triple is not `<len_info>`, or the position of the value is neither `<value_info>` nor `<value>`, `ReverseError("unexpected <…> in <value_info>")`
+    - **A level without `<len_info>`** (the innermost level): for each child core type element, `type value` is made with `core_type` and `initializer`. If there is an element for which `initializer` returns `None` (an element without a value), `ReverseError("<value_info> entry <…> without a value")` is raised. A `<value_info>` of `<var>` elements without values gives `error: <value_info> entry <var> without a value` and the exit code 1 (confirmed by running)
+- **Callers**: `initializer`, `value_info`
+- **Callees**: `_array`, `core_type`, `initializer`, `type_slot`, `value`, `value_info`, `ReverseError`
 
 ```xml
 <value_info>
@@ -610,10 +610,10 @@ ptr addrspace(1)
 
 #### `typed_value(node) -> str`
 
-- **役割**：`<type>`、省略できる `<addrspace>`、`<value>`、属性を子に持つ要素を `型 属性 値` の形にする。呼び出しの引数（仕様書 10.7 節）、`getelementptr` の添字（仕様書 10.6 節）、`select` の `<iftrue>` `<iffalse>`（仕様書 10.11 節）、`cmpxchg` の `<cmp>` `<new>`（仕様書 10.13 節）などに使う
-- **処理**：最初の子が `<type>` なら `type_slot` で型を読む。残りの子のうち `<value>` は `value(c, 型)` で値に、それ以外は `param_attr` で属性にする。型、属性、値の順に、空でないものを空白でつなぐ。XML では属性が `<value>` の後にある（仕様書 6.4 節）が、出力では IR の順に従い値の前に書く
-- **呼び出し元**：`call_like`、`instruction`、`mdtuple_elem`、`metadata_operand`、`operands_aggregate`、`operands_gep`
-- **呼び出し先**：`param_attr`、`type_slot`、`value`
+- **Role**: Turns an element whose children are `<type>`, an optional `<addrspace>`, `<value>` and attributes into the form `type attributes value`. It is used for the arguments of a call (specification section 10.7), the indices of `getelementptr` (specification section 10.6), `<iftrue>` and `<iffalse>` of `select` (specification section 10.11), `<cmp>` and `<new>` of `cmpxchg` (specification section 10.13) and so on
+- **Processing**: If the first child is `<type>`, the type is read with `type_slot`. Of the remaining children, `<value>` becomes the value with `value(c, type)`, and the others become attributes with `param_attr`. The type, the attributes and the value, in that order, are joined with spaces, leaving out the empty ones. In the XML the attributes come after `<value>` (specification section 6.4), but in the output they are written before the value, following the order of the IR
+- **Callers**: `call_like`, `instruction`, `mdtuple_elem`, `metadata_operand`, `operands_aggregate`, `operands_gep`
+- **Callees**: `param_attr`, `type_slot`, `value`
 
 ```xml
 <arg>
@@ -627,23 +627,23 @@ ptr addrspace(1)
 ptr nonnull %4
 ```
 
-### 4.4 属性
+### 4.4 Attributes
 
 #### `structured_attr(node) -> str | None`
 
-- **役割**：引数を子要素に分解した属性（仕様書 6.3 節の「引数を分解する属性」）と型を 1 つ取る属性（仕様書 6.4 節）を、IR の形に戻す。それ以外の要素には `None` を返す
-- **処理**：
+- **Role**: Turns back into the form of the IR an attribute whose arguments are decomposed into child elements ("attributes whose arguments are decomposed" in specification section 6.3) and an attribute that takes one type (specification section 6.4). Returns `None` for other elements
+- **Processing**:
 
-| 要素と条件 | 結果 |
+| Element and condition | Result |
 |---|---|
-| `TYPE_ATTRS` の要素で `<type>` を持つ | `名前(型)`。型は `type_slot` で読む |
-| `<memory>` で `<default>` を持つ | 下記 |
-| `<nofpclass>` で子要素を持つ | 子要素の名前を空白でつないで `nofpclass(…)` |
-| `<allocsize>` で `<elem_size>` を持つ | `allocsize(N)`、`<num_elems>` があれば `allocsize(N,M)` |
-| `<vscale_range>` で `<min>` を持つ | `vscale_range(min,max)`。最小値と最大値は常に両方書く |
-| `<allockind>` で子要素を持つ | 子要素の名前を `,` でつないで `allockind("…")` |
+| An element of `TYPE_ATTRS` that has a `<type>` | `name(type)`. The type is read with `type_slot` |
+| `<memory>` that has a `<default>` | See below |
+| `<nofpclass>` that has child elements | `nofpclass(…)` with the names of the child elements joined with spaces |
+| `<allocsize>` that has an `<elem_size>` | `allocsize(N)`, or `allocsize(N,M)` if there is a `<num_elems>` |
+| `<vscale_range>` that has a `<min>` | `vscale_range(min,max)`. Both the minimum and the maximum are always written |
+| `<allockind>` that has child elements | `allockind("…")` with the names of the child elements joined with `,` |
 
-`memory` は、仕様書 6.3 節のとおり XML では 3 つの場所をすべて書くので、IR出力処理と同じく既定の種類と同じ場所を省いて書く。既定の種類は、`none` でないか、2 つの場所（`argmem`、`inaccessiblemem`）がどちらも既定と同じ場合に書く。続けて、既定と異なる場所を `場所: 種類` として書く。
+For `memory`, the XML writes all three locations as specification section 6.3 says, so the locations that are the same as the default kind are left out, as the IR printer does. The default kind is written if it is not `none`, or if the two locations (`argmem`, `inaccessiblemem`) are both the same as the default. After it, the locations that differ from the default are written as `location: kind`.
 
 ```xml
 <memory>
@@ -657,46 +657,46 @@ ptr nonnull %4
 memory(read, argmem: readwrite)
 ```
 
-`memory(none)`、`memory(argmem: read, inaccessiblemem: write)`、`memory(readwrite, argmem: none)` も元の形に戻ることを実行して確認した。
+That `memory(none)`, `memory(argmem: read, inaccessiblemem: write)` and `memory(readwrite, argmem: none)` also come back to their original form was confirmed by running.
 
-- **呼び出し元**：`attribute_group`、`param_attr`
-- **呼び出し先**：`type_slot`
+- **Callers**: `attribute_group`, `param_attr`
+- **Callees**: `type_slot`
 
 #### `param_attr(node) -> str`
 
-- **役割**：引数・戻り値・呼び出しの引数の属性の要素を 1 つ、IR の形にする（仕様書 6.2 節、6.4 節）
-- **処理**：
-    1. `structured_attr` が文字列を返せばそれを返す
-    2. `<string_attr>` なら、`<value>` が無ければ `"キー"`、あれば `"キー"="値"`。キーと値は前後の空白を除かない
-    3. テキストが空なら要素名（`noundef` など）
-    4. `align` なら `align N`
-    5. それ以外は `名前(値)`（`dereferenceable(4)` など）
-- **呼び出し元**：`attribute_group`、`param_attrs`、`pointer`、`signature`、`typed_value`
-- **呼び出し先**：`structured_attr`
+- **Role**: Turns one element of an attribute of a parameter, a return value or a call argument into the form of the IR (specification sections 6.2 and 6.4)
+- **Processing**:
+    1. If `structured_attr` returns a string, that is returned
+    2. For `<string_attr>`, `"key"` if there is no `<value>`, and `"key"="value"` if there is. The white space at the ends of the key and the value is not removed
+    3. If the text is empty, the element name (`noundef` and so on)
+    4. For `align`, `align N`
+    5. Otherwise `name(value)` (`dereferenceable(4)` and so on)
+- **Callers**: `attribute_group`, `param_attrs`, `pointer`, `signature`, `typed_value`
+- **Callees**: `structured_attr`
 
 #### `param_attrs(nodes) -> str`
 
-- **役割**：属性の要素の並びを `param_attr` で文字列にし、空白でつなぐ。`<ret_attrs>` の中身に使う
-- **呼び出し元**：`call_like`、`signature`
-- **呼び出し先**：`param_attr`
+- **Role**: Makes strings from a sequence of attribute elements with `param_attr` and joins them with spaces. It is used for the content of `<ret_attrs>`
+- **Callers**: `call_like`, `signature`
+- **Callees**: `param_attr`
 
 #### `attr_refs(node) -> str`
 
-- **役割**：`<attrs>` の中の `<attribute>` のテキスト（`#0` など）を空白でつなぐ（仕様書 9.3 節）。`<attrs>` が無ければ空文字列
-- **呼び出し元**：`call_like`、`global_line`、`signature`
-- **呼び出し先**：なし（`child`、`kids`、`text` のみ）
+- **Role**: Joins with spaces the texts of the `<attribute>` in `<attrs>` (`#0` and so on) (specification section 9.3). The empty string if there is no `<attrs>`
+- **Callers**: `call_like`, `global_line`, `signature`
+- **Callees**: none (only `child`, `kids` and `text`)
 
 #### `attribute_group(node) -> str`
 
-- **役割**：`<attribute_group>`（仕様書 13 章）から `attributes #N = { … }` の行を作る
-- **処理**：`<id>` を除く子要素を順に次のように文字列にし、空白でつなぐ。
-    1. `<string_attr>` か、`structured_attr` が文字列を返す要素は `param_attr` の結果
-    2. テキストが空なら要素名
-    3. `EQ_VALUED_GROUP_ATTRS`（`align`、`alignstack`）なら `名前=値`
-    4. それ以外は `名前(値)`（`uwtable(sync)` など）
-- 仕様書 13 章は、IR出力処理が属性グループの中で `名前=値` の形で出力するものとして `align`、`alignstack`、`dereferenceable`、`dereferenceable_or_null` の 4 つを挙げるが、`EQ_VALUED_GROUP_ATTRS` は前の 2 つだけである。後の 2 つは `dereferenceable(N)` の形で書く。ただし正しい入力ではこの違いは結果に影響しない（5.2 節）
-- **呼び出し元**：`convert`
-- **呼び出し先**：`param_attr`、`structured_attr`
+- **Role**: Makes the line `attributes #N = { … }` from an `<attribute_group>` (specification chapter 13)
+- **Processing**: The child elements other than `<id>` are made into strings in order as follows and joined with spaces.
+    1. A `<string_attr>`, or an element for which `structured_attr` returns a string, gives the result of `param_attr`
+    2. If the text is empty, the element name
+    3. For `EQ_VALUED_GROUP_ATTRS` (`align`, `alignstack`), `name=value`
+    4. Otherwise `name(value)` (`uwtable(sync)` and so on)
+- Specification chapter 13 gives four attributes that the IR printer writes as `name=value` inside an attribute group, `align`, `alignstack`, `dereferenceable` and `dereferenceable_or_null`, but `EQ_VALUED_GROUP_ATTRS` has only the first two. The last two are written as `dereferenceable(N)`. With correct input, however, this difference does not affect the result (section 5.2)
+- **Callers**: `convert`
+- **Callees**: `param_attr`, `structured_attr`
 
 ```xml
 <attribute_group>
@@ -712,109 +712,109 @@ memory(read, argmem: readwrite)
 attributes #0 = { alignstack=16 uwtable(sync) vscale_range(1,16) "k" }
 ```
 
-### 4.5 命令の共通部分
+### 4.5 The common part of instructions
 
-命令の共通構造は仕様書 9 章に定められる。
+The common structure of instructions is defined in specification chapter 9.
 
 #### `flag_words(node) -> tuple[list[str], list[str]]`
 
-- **役割**：命令または定数式の要素から、opcode の前に書く語と、opcode の後に書くフラグを、XML の順に取り出す（仕様書 9.2 節）
-- **処理**：子要素を順に見て、`<flag>` の中の子要素の名前と `INSTR_FLAGS` の空要素を後ろの一覧に、`CALL_PREFIXES` の要素を前の一覧に入れる
-- **呼び出し元**：`constexpr`
-- **呼び出し先**：なし
+- **Role**: Takes out of an instruction or constant expression element, in the order of the XML, the words written before the opcode and the flags written after the opcode (specification section 9.2)
+- **Processing**: Looks at the child elements in order; the names of the child elements inside `<flag>` and the empty elements of `INSTR_FLAGS` go into the list for after, and the elements of `CALL_PREFIXES` into the list for before
+- **Callers**: `constexpr`
+- **Callees**: none
 
 #### `body_items(node) -> list`
 
-- **役割**：命令の子要素のうち、オペランドを表すものだけを返す
-- **処理**：`FLAG_TAGS`、`ATOMIC_TAGS`、`output`、`attrs`、`metadata` を除く。`<align>` や `<callingconv>` などは残る
-- **呼び出し元**：`constexpr`
-- **呼び出し先**：なし
+- **Role**: Returns only those child elements of an instruction that express operands
+- **Processing**: Leaves out `FLAG_TAGS`, `ATOMIC_TAGS`, `output`, `attrs` and `metadata`. `<align>`, `<callingconv>` and the like remain
+- **Callers**: `constexpr`
+- **Callees**: none
 
 #### `pointer(node) -> tuple[str, str]`
 
-- **役割**：ポインタオペランドの要素（`load` の `<input>`、`store` の `<output>` など、仕様書 10.4 節）から、`ptr [addrspace(N)] 値` の文字列と、`<align>` の値を返す
-- **処理**：
-    1. `<type>` があれば、ポインタのベクトル（`<4 x ptr>`）として `slot_type_of_items` で型を読む。無ければ、`<addrspace>` の有無により `ptr addrspace(N)` か `ptr` とする
-    2. 子要素を順に見て、`<addrspace>` と `<type>` は飛ばし、`<ptr>` は `value(c, 型)` で値に、`<align>` は配置の値にし、それ以外は `param_attr` で属性にする
-    3. 型、属性、値を空白でつないだ文字列と、配置の値（無ければ空文字列）を返す
-- 配置は呼び出し元が `, align N` として命令の後ろに付ける
-- **呼び出し元**：`instruction`（`load`、`store`、`atomicrmw`、`cmpxchg`）、`operands_gep`
-- **呼び出し先**：`param_attr`、`slot_type_of_items`、`value`
+- **Role**: From the element of a pointer operand (`<input>` of `load`, `<output>` of `store` and so on, specification section 10.4), returns the string `ptr [addrspace(N)] value` and the value of `<align>`
+- **Processing**:
+    1. If there is a `<type>`, the type is read with `slot_type_of_items` as a vector of pointers (`<4 x ptr>`). If there is none, it is `ptr addrspace(N)` or `ptr` according to whether there is an `<addrspace>`
+    2. Looking at the child elements in order, `<addrspace>` and `<type>` are skipped, `<ptr>` becomes the value with `value(c, type)`, `<align>` becomes the value of the alignment, and the others become attributes with `param_attr`
+    3. The string made by joining the type, the attributes and the value with spaces, and the value of the alignment (the empty string if there is none), are returned
+- The alignment is appended by the caller after the instruction as `, align N`
+- **Callers**: `instruction` (`load`, `store`, `atomicrmw`, `cmpxchg`), `operands_gep`
+- **Callees**: `param_attr`, `slot_type_of_items`, `value`
 
 #### `metadata_attachments(node, sep: str = ", ") -> str`
 
-- **役割**：`<metadata>` の中の `<data>` を `名前 値` にし、`sep` でつなぐ（仕様書 9.4 節）。`<metadata>` が無ければ空文字列
-- **処理**：グローバル変数では既定の `, ` で、関数の署名では `" "` でつなぐ（命令では `instruction` が同じ形を自分で作る）。`define` と `declare` のメタデータ添付は IR で空白区切りに書かれるためである
-- **呼び出し元**：`global_line`、`signature`
-- **呼び出し先**：なし
+- **Role**: Turns each `<data>` in `<metadata>` into `name value` and joins them with `sep` (specification section 9.4). The empty string if there is no `<metadata>`
+- **Processing**: Joined with the default `, ` for global variables and with `" "` for the signature of a function (for instructions, `instruction` makes the same form itself). This is because the metadata attachments of `define` and `declare` are written separated by spaces in the IR
+- **Callers**: `global_line`, `signature`
+- **Callees**: none
 
 #### `unwind_text(node) -> str`
 
-- **役割**：`catchswitch` と `cleanupret` の `<unwind>`（仕様書 10.14 節）を IR の形にする
-- **処理**：`<unwind>` が無ければ空文字列、`<caller/>` を持てば `unwind to caller`、それ以外は `unwind label 内容`
-- **呼び出し元**：`instruction`
-- **呼び出し先**：なし
+- **Role**: Turns the `<unwind>` of `catchswitch` and `cleanupret` (specification section 10.14) into the form of the IR
+- **Processing**: The empty string if there is no `<unwind>`, `unwind to caller` if it has `<caller/>`, and otherwise `unwind label content`
+- **Callers**: `instruction`
+- **Callees**: none
 
-### 4.6 オペランドと定数式
+### 4.6 Operands and constant expressions
 
-以下の `operands_` で始まる関数は、`body_items` で絞った一覧 `items` を受け取り、opcode より後の部分を作る。
+The functions below that begin with `operands_` take the list `items` narrowed by `body_items` and make the part after the opcode.
 
 #### `operands_binary(items) -> str`
 
-- **役割**：二項演算（仕様書 10.1 節）と比較のオペランドを `型 値1, 値2` にする
-- **処理**：先頭の型を `type_slot` で読み、残りのうち名前が `input` で始まる要素（`<input1>`、`<input2>`）を `value(c, 型)` で読んで `, ` でつなぐ
-- **呼び出し元**：`instruction`、`operands_cmp`
-- **呼び出し先**：`type_slot`、`value`
+- **Role**: Turns the operands of a binary operation (specification section 10.1) or a comparison into `type value1, value2`
+- **Processing**: The leading type is read with `type_slot`, and of the rest the elements whose name begins with `input` (`<input1>`, `<input2>`) are read with `value(c, type)` and joined with `, `
+- **Callers**: `instruction`, `operands_cmp`
+- **Callees**: `type_slot`, `value`
 
 #### `operands_cast(items) -> tuple[str, str]`
 
-- **役割**：キャスト（仕様書 10.2 節）のオペランドを `(型 値, 変換先の型)` の組にする
-- **処理**：先頭の型を `type_slot` で、`<input>` を `value` で、`<to>` を `slot_type_of` で読む
-- **呼び出し元**：`constexpr`、`instruction`
-- **呼び出し先**：`child_list`、`slot_type_of`、`type_slot`、`value`
+- **Role**: Turns the operands of a cast (specification section 10.2) into the pair `(type value, destination type)`
+- **Processing**: The leading type is read with `type_slot`, `<input>` with `value`, and `<to>` with `slot_type_of`
+- **Callers**: `constexpr`, `instruction`
+- **Callees**: `child_list`, `slot_type_of`, `type_slot`, `value`
 
 #### `operands_gep(items) -> str`
 
-- **役割**：`getelementptr`（仕様書 10.6 節、9.5 節）のオペランドを `型, ポインタ, 添字, …` にする
-- **処理**：
-    1. 先頭の要素をコア型要素として `core_type` で読む（source element type、仕様書 7.7 節）
-    2. `<input>` を `pointer` で読む。配置の値は使わない
-    3. `<indices>` の各 `<index>` を `typed_value` で読む。最初の子要素が `<inrange/>` なら、`_without_first` でそれを除いた写しを読み、前に `inrange ` を付ける
-- **呼び出し元**：`constexpr`、`instruction`
-- **呼び出し先**：`_without_first`、`child_list`、`core_type`、`pointer`、`typed_value`
+- **Role**: Turns the operands of `getelementptr` (specification sections 10.6 and 9.5) into `type, pointer, index, …`
+- **Processing**:
+    1. The leading element is read with `core_type` as a core type element (the source element type, specification section 7.7)
+    2. `<input>` is read with `pointer`. The value of the alignment is not used
+    3. Each `<index>` of `<indices>` is read with `typed_value`. If the first child element is `<inrange/>`, the copy without it made by `_without_first` is read, and `inrange ` is put in front
+- **Callers**: `constexpr`, `instruction`
+- **Callees**: `_without_first`, `child_list`, `core_type`, `pointer`, `typed_value`
 
 #### `operands_aggregate(items) -> str`
 
-- **役割**：集約操作（仕様書 10.12 節）のオペランドを `型 値, …` にする
-- **処理**：先頭の型を `type_slot` で読み、`<input>` を `value` で読んで最初のオペランドとする。残りのうち `operand` で始まる要素は `typed_value` で、`<index>` はテキストで加え、`, ` でつなぐ
-- **呼び出し元**：`constexpr`、`instruction`
-- **呼び出し先**：`child_list`、`type_slot`、`typed_value`、`value`
+- **Role**: Turns the operands of an aggregate operation (specification section 10.12) into `type value, …`
+- **Processing**: The leading type is read with `type_slot`, and `<input>` is read with `value` as the first operand. Of the rest, the elements that begin with `operand` are added with `typed_value` and `<index>` as text, joined with `, `
+- **Callers**: `constexpr`, `instruction`
+- **Callees**: `child_list`, `type_slot`, `typed_value`, `value`
 
 #### `operands_cmp(items) -> str`
 
-- **役割**：比較命令（仕様書 10.9 節）のオペランドを `条件 型 値1, 値2` にする
-- **処理**：`<cond>` のテキストを前に置き、`<cond>` を除いた一覧を `operands_binary` に渡す
-- **呼び出し元**：`instruction`
-- **呼び出し先**：`child_list`、`operands_binary`
+- **Role**: Turns the operands of a comparison instruction (specification section 10.9) into `condition type value1, value2`
+- **Processing**: The text of `<cond>` is put in front, and the list without `<cond>` is given to `operands_binary`
+- **Callers**: `instruction`
+- **Callees**: `child_list`, `operands_binary`
 
 #### `constexpr(node) -> str`
 
-- **役割**：定数式の要素（仕様書 9.5 節）を IR の定数式にする
-- **処理**：要素名を opcode とし、`flag_words` の後ろの一覧のフラグを続けたものを頭部とする。命令と異なり、オペランドを括弧で囲み、二項演算と比較では各オペランドに型を付ける（仕様書 9.5 節）。
+- **Role**: Turns a constant expression element (specification section 9.5) into a constant expression of the IR
+- **Processing**: The element name is the opcode, and the head is the opcode followed by the flags of the list for after of `flag_words`. Unlike an instruction, the operands are put in parentheses, and for binary operations and comparisons each operand gets a type (specification section 9.5).
 
-| opcode | 結果 |
+| opcode | Result |
 |---|---|
-| `getelementptr` | `getelementptr フラグ (operands_gep の結果)` |
-| `icmp`、`fcmp` | `icmp 条件 (型 値1, 型 値2)` |
-| `BINARY_OPS` | `add (型 値1, 型 値2)` |
-| `CAST_OPS` | `ptrtoint (型 値 to 型)` |
-| `extractelement`、`insertelement`、`shufflevector` | `opcode (operands_aggregate の結果)` |
-| それ以外 | `ReverseError("unknown constant expression …")` |
+| `getelementptr` | `getelementptr flags (the result of operands_gep)` |
+| `icmp`, `fcmp` | `icmp condition (type value1, type value2)` |
+| `BINARY_OPS` | `add (type value1, type value2)` |
+| `CAST_OPS` | `ptrtoint (type value to type)` |
+| `extractelement`, `insertelement`, `shufflevector` | `opcode (the result of operands_aggregate)` |
+| Anything else | `ReverseError("unknown constant expression …")` |
 
-`value` は `CONSTEXPR_OPS` の要素だけを `constexpr` に渡すので、`BINARY_OPS` と `CAST_OPS` のうち定数式にならないもの（`fadd`、`zext` など）がここに来ることは無い。
+`value` gives only the elements of `CONSTEXPR_OPS` to `constexpr`, so those of `BINARY_OPS` and `CAST_OPS` that do not become constant expressions (`fadd`, `zext` and so on) never come here.
 
-- **呼び出し元**：`value`
-- **呼び出し先**：`body_items`、`child_list`、`flag_words`、`operands_aggregate`、`operands_cast`、`operands_gep`、`type_slot`、`value`、`ReverseError`
+- **Callers**: `value`
+- **Callees**: `body_items`, `child_list`, `flag_words`, `operands_aggregate`, `operands_cast`, `operands_gep`, `type_slot`, `value`, `ReverseError`
 
 ```xml
 <value>
@@ -837,25 +837,25 @@ attributes #0 = { alignstack=16 uwtable(sync) vscale_range(1,16) "k" }
 getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
 ```
 
-（実行して確認した。）
+(Confirmed by running.)
 
-### 4.7 命令
+### 4.7 Instructions
 
 #### `call_like(node, items) -> str`
 
-- **役割**：`call`、`invoke`、`callbr`（仕様書 10.7 節）の、opcode より後の部分を作る
-- **処理**：IR出力処理の順 `[呼び出し規約] [戻り値属性] [addrspace(N)] 型 [(関数型)] 呼び出し先(引数)` に従って組み立てる（仕様書 10.7 節の「型より前の修飾」）。
-    1. 戻り値型を `type_slot(items, 0)` で読む。`ptr` の直後の `<addrspace>` はここで戻り値型の一部として読まれる
-    2. 戻り値型より後の `<callingconv>` と `<addrspace>` を取り出す。この `<addrspace>` は呼び出し先のアドレス空間である
-    3. 呼び出し規約、`<ret_attrs>`（`param_attrs`）、`addrspace(N)`、戻り値型、`<func_type>` があれば `(arg_types の結果)` を並べる
-    4. 呼び出し先は、`<inline_asm>` があれば `asm` に続けて `<asm_string>` と `<constraints>` 以外の子要素の名前（`sideeffect` など）、`"アセンブリ文字列",` と `"制約文字列"` とする。無ければ `<func_name>` を `value` で読む（定数式も読める）
-    5. `<args>` の子を、`<vararg>` は `...`、それ以外は `typed_value` で読み、`(` `)` で囲む
-    6. `attr_refs` の結果を空白に続けて付ける（仕様書 10.7 節。`invoke` と `callbr` でも引数リストの直後）
-    7. `<bundles>` があれば、各 `<bundle>` を `"タグ"(引数, …)` とし、` [ … ]` で囲んで付ける（仕様書 10.7 節の operand bundle）
-    8. `<normal>` があれば ` to label 通常先 unwind label 巻き戻し先`、`<fallthrough>` があれば ` to label 継続先 [label 分岐先, …]` を付ける
-- 引数の後に直接書かれた関数属性は、XML では `<unparsed>` になる（仕様書 10.7 節）ので、ここでは書かない（1.4 節）
-- **呼び出し元**：`instruction`
-- **呼び出し先**：`arg_types`、`attr_refs`、`param_attrs`、`type_slot`、`typed_value`、`value`
+- **Role**: Makes the part after the opcode of `call`, `invoke` and `callbr` (specification section 10.7)
+- **Processing**: Assembled in the order of the IR printer, `[calling convention] [return attributes] [addrspace(N)] type [(function type)] callee(arguments)` ("the modifiers before the type" in specification section 10.7).
+    1. The return type is read with `type_slot(items, 0)`. An `<addrspace>` just after `ptr` is read here as part of the return type
+    2. The `<callingconv>` and `<addrspace>` after the return type are taken out. This `<addrspace>` is the address space of the callee
+    3. The calling convention, `<ret_attrs>` (`param_attrs`), `addrspace(N)`, the return type, and `(the result of arg_types)` if there is a `<func_type>`, are put in a row
+    4. The callee, if there is an `<inline_asm>`, is `asm` followed by the names of the child elements other than `<asm_string>` and `<constraints>` (`sideeffect` and so on), then `"assembly string",` and `"constraint string"`. If there is none, `<func_name>` is read with `value` (a constant expression can be read too)
+    5. The children of `<args>` are read, `<vararg>` as `...` and the others with `typed_value`, and put between `(` and `)`
+    6. The result of `attr_refs` is appended after a space (specification section 10.7; just after the argument list for `invoke` and `callbr` too)
+    7. If there is a `<bundles>`, each `<bundle>` becomes `"tag"(argument, …)`, and they are appended wrapped in ` [ … ]` (the operand bundles of specification section 10.7)
+    8. If there is a `<normal>`, ` to label normal-destination unwind label unwind-destination` is appended; if there is a `<fallthrough>`, ` to label fallthrough-destination [label indirect-destination, …]`
+- Function attributes written directly after the arguments become `<unparsed>` in the XML (specification section 10.7), so they are not written here (section 1.4)
+- **Callers**: `instruction`
+- **Callees**: `arg_types`, `attr_refs`, `param_attrs`, `type_slot`, `typed_value`, `value`
 
 ```xml
 <invoke>
@@ -882,48 +882,48 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
   %i = invoke i32 (i32, ...) @v(i32 %a) #0 [ "deopt"() ] to label %ok unwind label %lp
 ```
 
-（実行して確認した。）
+(Confirmed by running.)
 
 #### `instruction(node) -> str`
 
-- **役割**：命令の要素 1 つから IR の 1 行（字下げを除く）を作る
-- **処理**：2.5 節の順で組み立てる。子要素を 1 回だけ走査して、呼び出しの接頭辞とフラグ（`flag_words` と同じ規則）、`<output>`、オペランドの一覧（`body_items` と同じ規則）、アトミックの語（`<syncscope>` は `syncscope("名前")`、順序の空要素は名前、`<success>` と `<failure>` は中の最初の子要素の名前）、`<metadata>`、`<attrs>` に分け、左辺、頭部、アトミックの語、メタデータ添付（`metadata_attachments` と同じ形）、属性グループ参照（`attr_refs` と同じ形）の文字列を先に作ってから、opcode ごとに次の表のとおりオペランドを作る。表の「頭部」は呼び出しの接頭辞・opcode・フラグである。
+- **Role**: Makes one line of IR (without the indentation) from one instruction element
+- **Processing**: Assembled in the order of section 2.5. The child elements are scanned only once and divided into the call prefixes and flags (the same rule as `flag_words`), `<output>`, the list of operands (the same rule as `body_items`), the atomic words (`<syncscope>` gives `syncscope("name")`, an empty ordering element gives its name, `<success>` and `<failure>` give the name of the first child element inside), `<metadata>` and `<attrs>`; the strings of the left-hand side, the head, the atomic words, the metadata attachments (the same form as `metadata_attachments`) and the attribute group references (the same form as `attr_refs`) are made first, and then the operands are made for each opcode as in the following table. "head" in the table is the call prefixes, the opcode and the flags.
 
-| opcode | 作る形 | 仕様書 |
+| opcode | Form made | Specification |
 |---|---|---|
-| `BINARY_OPS` | `頭部 型 値1, 値2`（`operands_binary`） | 10.1 節 |
-| `CAST_OPS` | `頭部 型 値 to 型`（`operands_cast`） | 10.2 節 |
-| `alloca` | `頭部 型[, 型 要素数][, align N][, addrspace(N)]`。型は `core_type(…, skip_count=True)`。最初の `<len>` が `type` 属性を持てば、その型と、`<len>` を `value` で読んだ要素数を加える（要素数が定数式でもよい、仕様書 7.2 節） | 10.3 節 |
-| `load` | `頭部 型, ptr 値[ 順序][, align N]`。型はコア型要素、ポインタは `<input>` を `pointer` で読む | 10.4 節 |
-| `store` | `頭部 型 値, ptr 値[ 順序][, align N]`。値は `<input>`、ポインタは `<output>` を `pointer` で読む | 10.5 節 |
-| `getelementptr` | `頭部 operands_gep の結果` | 10.6 節 |
-| `call`、`invoke`、`callbr` | `頭部 call_like の結果` | 10.7 節 |
-| `ret` | `頭部 型[ 値]` | 10.8 節 |
-| `br` | `<dest>` があれば `頭部 label 先`、無ければ `頭部 型 値, label 真, label 偽` | 10.8 節 |
-| `switch` | `頭部 型 値, label 既定 [型 値, label 先 …]`。case は空白で区切って 1 行に書く | 10.8 節 |
-| `icmp`、`fcmp` | `頭部 operands_cmp の結果` | 10.9 節 |
-| `phi` | `頭部 型 [ 値, ラベル ], …` | 10.10 節 |
-| `select` | `頭部 型 値, 型 値, 型 値`。条件は `<type>` と `<input>`、選択肢は `<iftrue>` と `<iffalse>` を `typed_value` で読む | 10.11 節 |
-| `fneg` | `頭部 型 値` | 10.1 節 |
-| `extractvalue` `insertvalue` `extractelement` `insertelement` `shufflevector` | `頭部 operands_aggregate の結果` | 10.12 節 |
-| `atomicrmw` | `頭部 演算 ptr 値, 型 値[ 順序][, align N]`。演算は `<operation>`、値は `<value>` を `typed_value` で読む | 10.13 節 |
-| `cmpxchg` | `頭部 ptr 値, 型 値, 型 値[ 順序][, align N]` | 10.13 節 |
-| `landingpad` | `頭部 型 句 …`。`<clause>` が `<type>` を持てば `種類 型 値`、持たなければ `種類`（`cleanup`）。句は空白で区切って 1 行に書く | 10.14 節 |
-| `indirectbr` | `頭部 型 値, [label 先, …]` | 10.8 節 |
-| `va_arg` | `頭部 型 値, 結果の型`。結果の型は `<result_type>` を `slot_type_of` で読む | 10.17 節 |
-| `unreachable` | `頭部` | 10.8 節 |
-| `catchswitch` | `頭部 within 親 [label 先, …] unwind …` | 10.14 節 |
-| `catchpad`、`cleanuppad` | `頭部 within 親 [引数, …]` | 10.14 節 |
-| `catchret` | `頭部 from パッド to label 先` | 10.14 節 |
-| `cleanupret` | `頭部 from パッド unwind …` | 10.14 節 |
-| `dbg_` で始まるもの | `#名前(引数, …)`。各子要素を `metadata_operand` で読む。左辺とメタデータ添付は付けず、ここで返す | 10.16 節 |
-| それ以外 | 名前が `input` で始まる子要素を `typed_value` で、`<align>` を `align N` で読み、`, ` でつないで頭部の後に置く。続けて順序を付ける | 10.15 節 |
+| `BINARY_OPS` | `head type value1, value2` (`operands_binary`) | section 10.1 |
+| `CAST_OPS` | `head type value to type` (`operands_cast`) | section 10.2 |
+| `alloca` | `head type[, type count][, align N][, addrspace(N)]`. The type is `core_type(…, skip_count=True)`. If the first `<len>` has a `type` attribute, that type and the count, read from `<len>` with `value`, are added (the count may be a constant expression, specification section 7.2) | section 10.3 |
+| `load` | `head type, ptr value[ ordering][, align N]`. The type is the core type element, and the pointer is `<input>` read with `pointer` | section 10.4 |
+| `store` | `head type value, ptr value[ ordering][, align N]`. The value is `<input>`, and the pointer is `<output>` read with `pointer` | section 10.5 |
+| `getelementptr` | `head the result of operands_gep` | section 10.6 |
+| `call`, `invoke`, `callbr` | `head the result of call_like` | section 10.7 |
+| `ret` | `head type[ value]` | section 10.8 |
+| `br` | `head label destination` if there is a `<dest>`, otherwise `head type value, label true, label false` | section 10.8 |
+| `switch` | `head type value, label default [type value, label destination …]`. The cases are written on one line separated by spaces | section 10.8 |
+| `icmp`, `fcmp` | `head the result of operands_cmp` | section 10.9 |
+| `phi` | `head type [ value, label ], …` | section 10.10 |
+| `select` | `head type value, type value, type value`. The condition is `<type>` and `<input>`, and the choices are `<iftrue>` and `<iffalse>` read with `typed_value` | section 10.11 |
+| `fneg` | `head type value` | section 10.1 |
+| `extractvalue` `insertvalue` `extractelement` `insertelement` `shufflevector` | `head the result of operands_aggregate` | section 10.12 |
+| `atomicrmw` | `head operation ptr value, type value[ ordering][, align N]`. The operation is `<operation>`, and the value is `<value>` read with `typed_value` | section 10.13 |
+| `cmpxchg` | `head ptr value, type value, type value[ ordering][, align N]` | section 10.13 |
+| `landingpad` | `head type clause …`. If a `<clause>` has a `<type>`, `kind type value`; if not, `kind` (`cleanup`). The clauses are written on one line separated by spaces | section 10.14 |
+| `indirectbr` | `head type value, [label destination, …]` | section 10.8 |
+| `va_arg` | `head type value, result type`. The result type is `<result_type>` read with `slot_type_of` | section 10.17 |
+| `unreachable` | `head` | section 10.8 |
+| `catchswitch` | `head within parent [label destination, …] unwind …` | section 10.14 |
+| `catchpad`, `cleanuppad` | `head within parent [argument, …]` | section 10.14 |
+| `catchret` | `head from pad to label destination` | section 10.14 |
+| `cleanupret` | `head from pad unwind …` | section 10.14 |
+| Those that begin with `dbg_` | `#name(argument, …)`. Each child element is read with `metadata_operand`. No left-hand side or metadata attachment is added, and it is returned here | section 10.16 |
+| Anything else | The child elements whose name begins with `input` are read with `typed_value`, and `<align>` as `align N`; they are joined with `, ` and put after the head. The ordering is then appended | section 10.15 |
 
-最後の「それ以外」は、仕様書 10.15 節の未定義の命令の形を読むもので、`fence`、`freeze`、`resume` などはここで処理される（`fence seq_cst`、`freeze i32 %n`、`resume { ptr, i32 } %lpad` を実行して確認した）。表の各形の後に、属性グループ参照（呼び出し命令以外）と、`, ` に続けたメタデータ添付を付け、左辺を前に付けて返す。
+The last row, "anything else", reads the form of the undefined instructions of specification section 10.15, and `fence`, `freeze`, `resume` and so on are handled here (`fence seq_cst`, `freeze i32 %n` and `resume { ptr, i32 } %lpad` were confirmed by running). After each form of the table, the attribute group references (except for call instructions) and the metadata attachments following `, ` are appended, and the left-hand side is put in front before returning.
 
-- 順序（アトミックの語）を付けるのは `load`、`store`、`atomicrmw`、`cmpxchg` と「それ以外」の分岐だけである
-- **呼び出し元**：`block_lines`
-- **呼び出し先**：`_lens`、`call_like`、`child_list`、`core_type`、`metadata_operand`、`operands_aggregate`、`operands_binary`、`operands_cast`、`operands_cmp`、`operands_gep`、`pointer`、`slot_type_of`、`type_slot`、`typed_value`、`unwind_text`、`value`
+- The ordering (the atomic words) is appended only for `load`, `store`, `atomicrmw`, `cmpxchg` and the "anything else" branch
+- **Callers**: `block_lines`
+- **Callees**: `_lens`, `call_like`, `child_list`, `core_type`, `metadata_operand`, `operands_aggregate`, `operands_binary`, `operands_cast`, `operands_cmp`, `operands_gep`, `pointer`, `slot_type_of`, `type_slot`, `typed_value`, `unwind_text`, `value`
 
 ```xml
 <alloca>
@@ -944,86 +944,86 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
   %a = alloca [3 x i32], i32 %n, align 4
 ```
 
-（実行して確認した。）
+(Confirmed by running.)
 
-### 4.8 関数
+### 4.8 Functions
 
 #### `signature(node, is_define: bool) -> str`
 
-- **役割**：`<define>`（仕様書 6.2 節）と `<declare>`（仕様書 12 章）から、`define` または `declare` の語と `{` を除いた署名を作る
-- **処理**：
-    1. 戻り値型を `type_slot(items, 0)` で読む
-    2. 子要素を順に見て、修飾を 4 つの一覧に分ける（仕様書 6.3 節）。`type` `ret_attrs` `func_name` `args` `attrs` `metadata` `block` `uselistorders` `Function_Attrs` は飛ばす。戻り値型より前にある `<addrspace>`（戻り値型 `ptr addrspace(N)` の一部）も飛ばす
+- **Role**: Makes, from `<define>` (specification section 6.2) and `<declare>` (specification chapter 12), the signature without the word `define` or `declare` and without `{`
+- **Processing**:
+    1. The return type is read with `type_slot(items, 0)`
+    2. Looking at the child elements in order, the modifiers are divided into four lists (specification section 6.3). `type` `ret_attrs` `func_name` `args` `attrs` `metadata` `block` `uselistorders` `Function_Attrs` are skipped. An `<addrspace>` that comes before the end of the return type (part of the return type `ptr addrspace(N)`) is skipped too
 
-    | 要素 | 一覧 | 書く形 |
+    | Element | List | Form written |
     |---|---|---|
-    | `PRE_MODIFIERS` | 型より前 | 要素名。`<callingconv>` だけはテキスト（`fastcc` など） |
-    | `ADDR_MODIFIERS` | 引数の直後 | 要素名。`<addrspace>` は `addrspace(N)` |
-    | `TRAIL_MODIFIERS` | `#N` の後 | `modifier_text` の結果 |
-    | それ以外 | 関数属性 | テキストがあれば `名前(値)`、無ければ要素名 |
+    | `PRE_MODIFIERS` | before the type | The element name. Only `<callingconv>` gives its text (`fastcc` and so on) |
+    | `ADDR_MODIFIERS` | just after the parameters | The element name. `<addrspace>` gives `addrspace(N)` |
+    | `TRAIL_MODIFIERS` | after `#N` | The result of `modifier_text` |
+    | Anything else | function attributes | `name(value)` if there is text, otherwise the element name |
 
-    3. 引数を作る。`<arg>` ごとに型を `type_slot` で読み、`<value>` はテキストを仮引数名に、それ以外の子は `param_attr` で属性にして、`型 属性 名前` とする。`<vararg>` は `...`（仕様書 6.4 節）
-    4. 次の順に並べて空白でつなぐ：`declare` ならメタデータ添付、型より前の修飾、`<ret_attrs>`、戻り値型、`関数名(引数)`、引数の直後の修飾、関数属性、`#N`、`#N` の後の修飾、`define` ならメタデータ添付
-- メタデータ添付の位置が `define` と `declare` で異なるのは、仕様書 6.3 節のとおり IR出力処理の出力の位置が異なるためである。`declare !dbg !0 dso_local i32 @k(i32 signext) local_unnamed_addr` の形を実行して確認した
-- 「関数属性」の一覧は、仕様書の上では空になる。仕様書 6.3 節は、直接書かれた関数属性を要素にせず `<unparsed>` とするためである。この分岐は、仕様書に無い要素が来た場合にも、それを属性として書く（5.3 節）
-- 修飾は XML の順に書き、`TRAIL_MODIFIERS` の順には並べ替えない（5.2 節）
-- **呼び出し元**：`convert`
-- **呼び出し先**：`attr_refs`、`metadata_attachments`、`modifier_text`、`param_attr`、`param_attrs`、`type_slot`
+    3. The parameters are made. For each `<arg>` the type is read with `type_slot`, the text of `<value>` is the parameter name, and the other children become attributes with `param_attr`, giving `type attributes name`. `<vararg>` gives `...` (specification section 6.4)
+    4. The following are put in this order and joined with spaces: the metadata attachments for `declare`, the modifiers before the type, `<ret_attrs>`, the return type, `function-name(parameters)`, the modifiers just after the parameters, the function attributes, `#N`, the modifiers after `#N`, and the metadata attachments for `define`
+- The position of the metadata attachments differs between `define` and `declare` because, as specification section 6.3 says, the position in the output of the IR printer differs. The form `declare !dbg !0 dso_local i32 @k(i32 signext) local_unnamed_addr` was confirmed by running
+- The list of "function attributes" is empty as far as the specification goes, because specification section 6.3 does not make function attributes written directly into elements but into `<unparsed>`. This branch also writes, as an attribute, an element that is not in the specification if one comes (section 5.3)
+- The modifiers are written in the order of the XML and are not reordered into the order of `TRAIL_MODIFIERS` (section 5.2)
+- **Callers**: `convert`
+- **Callees**: `attr_refs`, `metadata_attachments`, `modifier_text`, `param_attr`, `param_attrs`, `type_slot`
 
 #### `modifier_text(c) -> str`
 
-- **役割**：関数の `#N` の後の修飾（仕様書 6.3 節）を 1 つ IR の形にする
-- **処理**：
+- **Role**: Turns one modifier after `#N` of a function (specification section 6.3) into the form of the IR
+- **Processing**:
 
-| 要素 | 結果 |
+| Element | Result |
 |---|---|
-| `<section>`、`<partition>`、`<gc>` | `名前 "テキスト"`。テキストの空白は除かない |
-| `<comdat>` | テキストがあれば `comdat($名前)`、無ければ `comdat` |
+| `<section>`, `<partition>`, `<gc>` | `name "text"`. The white space of the text is not removed |
+| `<comdat>` | `comdat($name)` if there is text, otherwise `comdat` |
 | `<align>` | `align N` |
-| `<prefix>`、`<prologue>`、`<personality>` | `名前 型 値`。型は `type_slot`、値は `<value>` を `value` で読む（集約定数も定数式も読める） |
-| それ以外 | `ReverseError("unknown modifier …")` |
+| `<prefix>`, `<prologue>`, `<personality>` | `name type value`. The type is read with `type_slot`, and the value is `<value>` read with `value` (aggregate constants and constant expressions can be read too) |
+| Anything else | `ReverseError("unknown modifier …")` |
 
-- **呼び出し元**：`signature`
-- **呼び出し先**：`type_slot`、`value`、`ReverseError`
+- **Callers**: `signature`
+- **Callees**: `type_slot`, `value`, `ReverseError`
 
 #### `block_lines(block) -> list[str]`
 
-- **役割**：`<block>`（仕様書 8 章）から、ラベルの行と命令の行の一覧を作る
-- **処理**：
-    1. `<label>` が `<name>` を持てば `名前:` の行を作り、`<label>` の直後の置き換えを行の末尾のコメントとする（`; preds = …` など、仕様書 8 章）。`<label/>` が空ならラベルの行を書かない
-    2. `<body>` の子を順に見る。置き換えは `cmt` で字下げ付きのコメントだけの行にし、`<unparsed>` は飛ばす。命令の要素は `instruction` で行にし、`lead_comments` の結果を前に、`trail_comments` の結果を後ろに付けて、空白 2 つの字下げで `emit` する
-- `<body>` が無いと `None` を反復して `TypeError` になり、終了コード 1 になる
-- **呼び出し元**：`convert`
-- **呼び出し先**：`cmt`、`comments_after`、`emit`、`instruction`、`lead_comments`、`trail_comments`
+- **Role**: Makes, from a `<block>` (specification chapter 8), the list of the label line and the lines of the instructions
+- **Processing**:
+    1. If `<label>` has a `<name>`, the line `name:` is made, and the replacements just after `<label>` are the comment at the end of the line (`; preds = …` and so on, specification chapter 8). If `<label/>` is empty, no label line is written
+    2. The children of `<body>` are looked at in order. A replacement becomes an indented comment-only line with `cmt`, and `<unparsed>` is skipped. An instruction element becomes a line with `instruction`, with the result of `lead_comments` before it and the result of `trail_comments` after it, and is given to `emit` with an indentation of 2 spaces
+- If there is no `<body>`, `None` is iterated, which gives a `TypeError` and the exit code 1
+- **Callers**: `convert`
+- **Callees**: `cmt`, `comments_after`, `emit`, `instruction`, `lead_comments`, `trail_comments`
 
 #### `uselistorder(node) -> str`
 
-- **役割**：`<uselistorder>` と `<uselistorder_bb>`（仕様書 6.5 節）から行を作る
-- **処理**：`<indices>` の `<index>` のテキストを `, ` でつなぐ。`<uselistorder_bb>` なら `uselistorder_bb 関数, ブロック, { 番号 }`、それ以外は型を `type_slot` で、値を `value` で読んで `uselistorder 型 値, { 番号 }` とする。`value` で読むので、`<value>` の中の定数式の要素（仕様書 6.5 節、9.5 節）も定数式に戻る
-- **呼び出し元**：`convert`（関数内とモジュールレベルの両方）
-- **呼び出し先**：`type_slot`、`value`
+- **Role**: Makes a line from `<uselistorder>` and `<uselistorder_bb>` (specification section 6.5)
+- **Processing**: The texts of the `<index>` of `<indices>` are joined with `, `. For `<uselistorder_bb>` the line is `uselistorder_bb function, block, { numbers }`; otherwise the type is read with `type_slot` and the value with `value`, giving `uselistorder type value, { numbers }`. Since it is read with `value`, a constant expression element inside `<value>` (specification sections 6.5 and 9.5) also comes back as a constant expression
+- **Callers**: `convert` (both inside a function and at module level)
+- **Callees**: `type_slot`, `value`
 
-### 4.9 グローバル変数
+### 4.9 Global variables
 
 #### `global_line(node) -> str`
 
-- **役割**：`<global>`（仕様書 11 章）から、グローバル変数・`alias`・`ifunc` の行を作る
-- **処理**：`<name>` と `<kind>` を読み、残りの子要素を順に次のように分ける。`<attrs>` と `<metadata>` は後で読む。
+- **Role**: Makes, from a `<global>` (specification chapter 11), the line of a global variable, an `alias` or an `ifunc`
+- **Processing**: `<name>` and `<kind>` are read, and the remaining child elements are divided in order as follows. `<attrs>` and `<metadata>` are read later.
 
-| 子要素 | 処理 |
+| Child element | Processing |
 |---|---|
-| コア型要素、`<function>` | 本体。`<kind>` が `alias` か `ifunc` なら `core_type` の型だけ、それ以外は `core_type` の型と `initializer` の値（`None` なら型だけ、宣言の場合、仕様書 7.6 節） |
-| `<aliasee>`、`<resolver>` | 本体の後に `, 型 値`。`<type>` が無ければ（定数式）`, 値` |
-| `<align>` | 後置の項目 `align N` |
-| `<section>`、`<partition>`、`<code_model>` | 後置の項目 `名前 "テキスト"` |
-| `no_sanitize_address` など 4 種 | 後置の項目 `名前` |
-| `<comdat>` | 後置の項目 `comdat($名前)` か `comdat` |
-| それ以外 | 前置の修飾。テキストがあれば `名前(値)`（`thread_local(initialexec)`、`addrspace(1)`）、無ければ要素名（`dso_local`、`internal` など） |
+| A core type element, `<function>` | The body. If `<kind>` is `alias` or `ifunc`, only the type from `core_type`; otherwise the type from `core_type` and the value from `initializer` (if `None`, only the type: the case of a declaration, specification section 7.6) |
+| `<aliasee>`, `<resolver>` | `, type value` after the body. If there is no `<type>` (a constant expression), `, value` |
+| `<align>` | The trailing item `align N` |
+| `<section>`, `<partition>`, `<code_model>` | The trailing item `name "text"` |
+| The 4 kinds such as `no_sanitize_address` | The trailing item `name` |
+| `<comdat>` | The trailing item `comdat($name)` or `comdat` |
+| Anything else | A leading modifier. `name(value)` if there is text (`thread_local(initialexec)`, `addrspace(1)`), otherwise the element name (`dso_local`, `internal` and so on) |
 
-組み立ては `名前 = 前置の修飾 種類 本体` に、後置の項目を `, ` でつないで付け、続けて `, メタデータ添付`、空白と `#N` を付ける。XML では前置の修飾が型より後ろにあるが（仕様書 11 章）、ここで種類より前に移す。後置の項目は XML の順に書く。
+The line is assembled as `name = leading-modifiers kind body`, with the trailing items appended joined by `, `, then `, metadata-attachments`, then a space and `#N`. In the XML the leading modifiers come after the type (specification chapter 11), but here they are moved before the kind. The trailing items are written in the order of the XML.
 
-- **呼び出し元**：`convert`
-- **呼び出し先**：`attr_refs`、`core_type`、`initializer`、`metadata_attachments`、`type_slot`、`value`
+- **Callers**: `convert`
+- **Callees**: `attr_refs`, `core_type`, `initializer`, `metadata_attachments`, `type_slot`, `value`
 
 ```xml
 <global>
@@ -1046,32 +1046,32 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
 @t = global [2 x [2 x i32]] [[2 x i32] [i32 1, i32 2], [2 x i32] [i32 3, i32 4]], section ".data.x", comdat($cd), align 16
 ```
 
-（実行して確認した。`<value_info>` の中身は省略した。）
+(Confirmed by running. The content of `<value_info>` is omitted.)
 
-### 4.10 メタデータ
+### 4.10 Metadata
 
 #### `md_specialized(node) -> str`
 
-- **役割**：特殊ノードの要素（`<DISubprogram>`、`<DIExpression>` など、仕様書 14.2 節）を `!名前(…)` にする
-- **処理**：要素名が `POSITIONAL_MD_NODES`（`DIExpression`、`DIArgList`）なら、`<value>` の子をテキストのまま位置引数とする。それ以外の子と、他のノードの子はすべて `キー: テキスト` とする。仕様書 14.2 節のとおり、`DIEnumerator` の `<value>` は `value: 0` のようにキー付きで書かれる
-- **呼び出し元**：`mdtuple_elem`、`metadata_line`、`metadata_operand`
-- **呼び出し先**：なし
+- **Role**: Turns a specialized node element (`<DISubprogram>`, `<DIExpression>` and so on, specification section 14.2) into `!name(…)`
+- **Processing**: If the element name is in `POSITIONAL_MD_NODES` (`DIExpression`, `DIArgList`), the `<value>` children are positional arguments, as text. Its other children, and all children of other nodes, become `key: text`. As specification section 14.2 says, the `<value>` of `DIEnumerator` is written with its key, as in `value: 0`
+- **Callers**: `mdtuple_elem`, `metadata_line`, `metadata_operand`
+- **Callees**: none
 
 #### `mdtuple_elem(node) -> str`
 
-- **役割**：`<mdtuple>` の `<elem>`（仕様書 14.2 節）を文字列にする
-- **処理**：子要素が無ければテキスト（`!N`、`!"…"`、`null`）。最初の子が `<type>` なら `typed_value`（`i32 7`）。`<DIExpression>` なら `md_specialized`。それ以外は `ReverseError("unknown <elem> content …")`
-- **呼び出し元**：`metadata_line`
-- **呼び出し先**：`md_specialized`、`typed_value`、`ReverseError`
+- **Role**: Makes a string from an `<elem>` of `<mdtuple>` (specification section 14.2)
+- **Processing**: If there is no child element, the text (`!N`, `!"…"`, `null`). If the first child is `<type>`, `typed_value` (`i32 7`). If it is `<DIExpression>`, `md_specialized`. Otherwise `ReverseError("unknown <elem> content …")`
+- **Callers**: `metadata_line`
+- **Callees**: `md_specialized`, `typed_value`, `ReverseError`
 
 #### `metadata_line(node) -> str`
 
-- **役割**：`<named_metadata>`（仕様書 14.1 節）と `<metadata_def>`（仕様書 14.2 節）から行を作る
-- **処理**：
-    - `<named_metadata>`：`名前 = !{` 各 `<node>` を `, ` でつないで `}`。`<nodes>` が無ければ `ReverseError("<named_metadata> 名前 without <nodes>")`（名前付きメタデータの値は必ず `!{...}`。仕様書 14.1 節）
-    - `<metadata_def>`：`<name>` 以外の最初の子で右辺を作る。`<mdtuple>` なら `!{` 各 `<elem>` を `mdtuple_elem` で読んで `, ` でつないで `}`、`<value>` ならテキスト、それ以外は `md_specialized`。`storage` 属性があれば（`distinct`）右辺の前に付ける。右辺の子が無ければ `ReverseError("empty metadata definition …")`
-- **呼び出し元**：`convert`
-- **呼び出し先**：`md_specialized`、`mdtuple_elem`、`ReverseError`
+- **Role**: Makes a line from `<named_metadata>` (specification section 14.1) and `<metadata_def>` (specification section 14.2)
+- **Processing**:
+    - `<named_metadata>`: `name = !{`, each `<node>` joined with `, `, then `}`. If there is no `<nodes>`, `ReverseError("<named_metadata> name without <nodes>")` (the value of a named metadata is always `!{...}`; specification section 14.1)
+    - `<metadata_def>`: The right-hand side is made from the first child other than `<name>`. For `<mdtuple>`, `!{`, each `<elem>` read with `mdtuple_elem` and joined with `, `, then `}`; for `<value>`, the text; otherwise `md_specialized`. If there is a `storage` attribute (`distinct`), it is put before the right-hand side. If there is no child for the right-hand side, `ReverseError("empty metadata definition …")`
+- **Callers**: `convert`
+- **Callees**: `md_specialized`, `mdtuple_elem`, `ReverseError`
 
 ```xml
 <metadata_def>
@@ -1088,92 +1088,92 @@ getelementptr inbounds ([4 x i32], ptr @g, i64 0, i64 1)
 !0 = !{i32 7, !"Dwarf Version", i32 5}
 ```
 
-（実行して確認した。）
+(Confirmed by running.)
 
-### 4.11 コメント
+### 4.11 Comments
 
-コメントの扱いの全体は 2.4 節に記した。
+The handling of comments as a whole is described in section 2.4.
 
 #### `ctext(c) -> str`
 
-- **役割**：置き換えのコメントノードから、退避した IR のコメントの文字列を返す
-- **処理**：`_CTEXT[int(c.text)]`。入力の XML にもともとあった XML のコメントは `_comments_to_placeholders` が先に取り除くので、ここに来るコメントノードはすべて置き換えである
-- **呼び出し元**：`cmt`、`comments_after`、`convert`、`lead_comments`、`trail_comments`
-- **呼び出し先**：なし
+- **Role**: Returns, from a replacement comment node, the string of the IR comment that was put away
+- **Processing**: `_CTEXT[int(c.text)]`. The XML comments that were in the input XML to begin with are removed first by `_comments_to_placeholders`, so every comment node that comes here is a replacement
+- **Callers**: `cmt`, `comments_after`, `convert`, `lead_comments`, `trail_comments`
+- **Callees**: none
 
 #### `_comments_to_placeholders(root) -> None`
 
-- **役割**：木の中のすべての `<comment>` 要素を置き換えのコメントノードにする（3.3 節）
-- **処理**：
-    1. `_CTEXT` を空にする
-    2. 入力にある XML のコメントノード（`root.iter(etree.Comment)`）をすべて取り除く。親を持たないもの（ルートの外のもの）は飛ばす。取り除くノードの `tail`（後ろのテキスト）は、前の兄弟の `tail` か、前の兄弟が無ければ親の `text` に付け足し、XML のテキストを失わないようにする
-    3. `root.iter("comment")` の一覧を先に作ってから順に処理する。各 `<comment>` の文字列（`line` 属性があれば ` 属性値 ;` を前に付けたもの）を `_CTEXT` に加え、その添字を内容とする `etree.Comment` を作り、元の要素の `tail`（後ろのテキスト）を写してから、親の中で元の要素と入れ替える
-- **呼び出し元**：`convert`
-- **呼び出し先**：なし
+- **Role**: Turns every `<comment>` element in the tree into a replacement comment node (section 3.3)
+- **Processing**:
+    1. `_CTEXT` is emptied
+    2. All the XML comment nodes in the input (`root.iter(etree.Comment)`) are removed. Those without a parent (outside the root) are skipped. The `tail` (the text after it) of a removed node is added to the `tail` of the previous sibling, or to the `text` of the parent if there is no previous sibling, so that no text of the XML is lost
+    3. The list of `root.iter("comment")` is made first and then processed in order. The string of each `<comment>` (with ` attribute-value ;` put in front if there is a `line` attribute) is added to `_CTEXT`, an `etree.Comment` whose content is its index is made, the `tail` (the text after it) of the original element is copied, and it takes the place of the original element in the parent
+- **Callers**: `convert`
+- **Callees**: none
 
 #### `lead_comments(node) -> list[str]`
 
-- **役割**：要素の最初の子要素より前にある置き換えの文字列を返す。複数行の命令の途中のコメントだけの行にあたる（仕様書 3.1 節）
-- **処理**：子を先頭から見て、コメントノードを集め、最初の要素で止まる
-- **呼び出し元**：`block_lines`
-- **呼び出し先**：`ctext`
+- **Role**: Returns the strings of the replacements that come before the first child element of an element. They are the comment-only lines in the middle of an instruction over several lines (specification section 3.1)
+- **Processing**: Looks at the children from the first, gathers the comment nodes, and stops at the first element
+- **Callers**: `block_lines`
+- **Callees**: `ctext`
 
 #### `trail_comments(node) -> list[str]`
 
-- **役割**：要素の最後の子要素より後にある置き換えの文字列を、元の順で返す。その要素の行の末尾のコメントにあたる（仕様書 3.1 節）。子要素を持たない要素（`<module_asm>`、`<header>`）では、すべての置き換えを返す
-- **処理**：子を末尾から見て、コメントノードを集め、最初の要素で止まり、順を戻して返す
-- **呼び出し元**：`block_lines`、`convert`
-- **呼び出し先**：`ctext`
+- **Role**: Returns, in their original order, the strings of the replacements that come after the last child element of an element. They are the comments at the end of the line of that element (specification section 3.1). For an element without child elements (`<module_asm>`, `<header>`), all the replacements are returned
+- **Processing**: Looks at the children from the last, gathers the comment nodes, stops at the first element, and returns them in restored order
+- **Callers**: `block_lines`, `convert`
+- **Callees**: `ctext`
 
 #### `comments_after(anchor) -> list[str]`
 
-- **役割**：要素の直後の兄弟に続く置き換えの文字列を返す。`<label>`、`<metadata>`、`<Function_Attrs>` の直後のコメント（仕様書 3.1 節の表）を読むのに使う
-- **処理**：`getnext()` で兄弟をたどり、コメントノードでなくなるまで集める
-- **呼び出し元**：`block_lines`、`convert`
-- **呼び出し先**：`ctext`
+- **Role**: Returns the strings of the replacements that follow an element as its next siblings. It is used to read the comments just after `<label>`, `<metadata>` and `<Function_Attrs>` (the table of specification section 3.1)
+- **Processing**: Follows the siblings with `getnext()` and gathers them until one is not a comment node
+- **Callers**: `block_lines`, `convert`
+- **Callees**: `ctext`
 
 #### `close_cmts_nodes(anchor) -> list`
 
-- **役割**：`comments_after` と同じ範囲の、置き換えのコメントノードそのものを返す
-- **処理**：`convert` が `<define>` の子を見るとき、`}` の行のコメント（`<Function_Attrs>` の後）をコメントだけの行として二重に書かないよう、ノードの所属を調べるのに使う
-- **呼び出し元**：`convert`
-- **呼び出し先**：なし
+- **Role**: Returns the replacement comment nodes themselves, over the same range as `comments_after`
+- **Processing**: When `convert` looks at the children of a `<define>`, it is used to find which nodes belong to the comments of the `}` line (after `<Function_Attrs>`), so that they are not written a second time as comment-only lines
+- **Callers**: `convert`
+- **Callees**: none
 
 #### `cmt(node, lines: list[str], indent: str = "") -> bool`
 
-- **役割**：子の 1 つがコメントだけの行の置き換えであれば、`;文字列` の行を `lines` に加えて真を返す
-- **処理**：コメントノードなら `字下げ;文字列` を加えて `True`。それ以外は、要素でない（処理命令など）なら `True`、要素なら `False` を返す。呼び出し元は真なら次の子に進む
-- **呼び出し元**：`block_lines`、`convert`
-- **呼び出し先**：`ctext`
+- **Role**: If one child is the replacement of a comment-only line, adds the line `;string` to `lines` and returns true
+- **Processing**: For a comment node, adds `indentation;string` and returns `True`. Otherwise it returns `True` if the child is not an element (a processing instruction and so on) and `False` if it is an element. The caller goes on to the next child if the result is true
+- **Callers**: `block_lines`, `convert`
+- **Callees**: `ctext`
 
 #### `emit(lines: list[str], code: str, trailing: list[str], indent: str = "", lead: list[str] | None = None) -> None`
 
-- **役割**：コードの行を、前のコメントだけの行と行の末尾のコメントとともに `lines` に加える
-- **処理**：`lead` の各文字列を `字下げ;文字列` の行として加える。続けて、`trailing` があれば最初のものを `字下げコード ;文字列` とし、残りを `字下げ;文字列` の行として加える。無ければ `字下げコード` を加える
-- **呼び出し元**：`block_lines`、`convert`
-- **呼び出し先**：なし
+- **Role**: Adds a line of code to `lines`, together with the comment-only lines before it and the comments at the end of the line
+- **Processing**: Each string of `lead` is added as a line `indentation;string`. Then, if there is a `trailing`, the first gives `indentation code ;string` and the rest are added as lines `indentation;string`. If there is none, `indentation code` is added (in these forms there is no space between the indentation and the code)
+- **Callers**: `block_lines`, `convert`
+- **Callees**: none
 
-### 4.12 モジュール
+### 4.12 The module
 
 #### `convert(root) -> tuple[str, int]`
 
-- **役割**：ルート要素 `<LLVM-IRML>` から `.ll` の全文を作り、要素レベルの `<unparsed>` の数とともに返す
-- **処理**：2.1 節の段階で処理する。ルートの子ごとの処理は次のとおりである（2.3 節の表を参照）。
-    - **置き換え**：`cmt` でコメントだけの行にする
-    - **`<header>`**（仕様書 4 章）：`ModuleID` 属性があれば `; ModuleID = '値'` の行を書く。`source_filename` 属性があれば `source_filename = "値"` を、続けて `target_` で始まる属性を属性の順に `target 名前 = "値"` として作る。`trail_comments` で得た `<header>` の中のコメントを、` 属性名 ;` の前置きで行ごとに分け、`before_header` とともに `emit` で該当する行の後ろと前に付ける。どの行にも当たらなかったコメントは、header の行の後にコメントだけの行として書く。最後に空行を書く
-    - **`<module_asms>`**（仕様書 15 章）：`<module_asm>` ごとに `module asm "テキスト"` を、`trail_comments` を付けて書く
-    - **`<comdats>`**（仕様書 16 章）：`<comdat>` ごとに `名前 = comdat 種別` を書く
-    - **`<ident_struct>`、`<ident_packed_struct>`**（仕様書 5 章）：`<opaque>` があれば `名前 = type opaque`、無ければ `<members>` の子を `core_type` で読み、`{ … }` か `<{ … }>`（メンバーが無ければ `{}` か `<{}>`）で `名前 = type 本体` を書く
-    - **`<define>`**（仕様書 6.2 節）：空行を書き、`define ` と `signature(node, True)` と ` {` の行を、`<metadata>` の直後のコメントを末尾に付けて書く。続けて子を順に見る。`<metadata>` より前のコメントは書かずに捨てる。`<metadata>` より後のコメントは、ヘッダの行に付けた数だけ飛ばし、`<Function_Attrs>` の後のもの（`close_cmts_nodes` で判定）も飛ばし、残りを字下げ付きのコメントだけの行にする。`<block>` は `block_lines` の行を加え、`<uselistorders>` は子ごとに `uselistorder` の行を字下げ付きで書く。最後に `}` の行を `<Function_Attrs>` の後のコメントを付けて書き、空行を書く。`<Function_Attrs>` の `description` 属性は読まない
-    - **`<globals>`、`<declarations>`、`<attribute_groups>`、`<metadata_defs>`、`<uselistorders>`**：子ごとにそれぞれ `global_line`、`declare ` と `signature(d, False)`、`attribute_group`、`metadata_line`、`uselistorder` で行を作り、`trail_comments` を付けて書く
-    - **`<unparsed>`、`<summary>`**（仕様書 18.1 節、17 章）：`<line>` のテキストを、前後の空白も除かずにそのまま 1 行として書く
-    - **それ以外**：`ReverseError("unknown top-level element …")`
+- **Role**: Makes the whole text of the `.ll` from the root element `<LLVM-IRML>` and returns it with the number of element-level `<unparsed>`
+- **Processing**: It proceeds by the stages of section 2.1. The processing for each child of the root is as follows (see the table of section 2.3).
+    - **A replacement**: made into a comment-only line with `cmt`
+    - **`<header>`** (specification chapter 4): If there is a `ModuleID` attribute, the line `; ModuleID = 'value'` is written. If there is a `source_filename` attribute, `source_filename = "value"` is made, and then the attributes that begin with `target_`, in the order of the attributes, as `target name = "value"`. The comments inside `<header>` obtained with `trail_comments` are divided by line using the ` attribute-name ;` in front, and together with `before_header` are attached after and before the matching line with `emit`. Comments that matched no line are written as comment-only lines after the header lines. Last, an empty line is written
+    - **`<module_asms>`** (specification chapter 15): for each `<module_asm>`, `module asm "text"` is written with `trail_comments` attached
+    - **`<comdats>`** (specification chapter 16): for each `<comdat>`, `name = comdat kind` is written
+    - **`<ident_struct>`, `<ident_packed_struct>`** (specification chapter 5): if there is an `<opaque>`, `name = type opaque`; if not, the children of `<members>` are read with `core_type`, and `name = type body` is written with `{ … }` or `<{ … }>` (`{}` or `<{}>` if there are no members)
+    - **`<define>`** (specification section 6.2): An empty line is written, and then the line of `define `, `signature(node, True)` and ` {`, with the comments just after `<metadata>` attached at the end. Then the children are looked at in order. Comments before `<metadata>` are dropped without being written. Of the comments after `<metadata>`, as many as were attached to the header line are skipped, those after `<Function_Attrs>` (decided with `close_cmts_nodes`) are skipped too, and the rest become indented comment-only lines. For a `<block>` the lines of `block_lines` are added, and for `<uselistorders>` a line of `uselistorder` is written with indentation for each child. Last, the `}` line is written with the comments after `<Function_Attrs>` attached, and an empty line is written. The `description` attribute of `<Function_Attrs>` is not read
+    - **`<globals>`, `<declarations>`, `<attribute_groups>`, `<metadata_defs>`, `<uselistorders>`**: for each child a line is made with `global_line`, `declare ` and `signature(d, False)`, `attribute_group`, `metadata_line` and `uselistorder` respectively, and written with `trail_comments` attached
+    - **`<unparsed>`, `<summary>`** (specification section 18.1, chapter 17): the text of `<line>` is written as one line as it is, without removing the white space at its ends either
+    - **Anything else**: `ReverseError("unknown top-level element …")`
     
-    最後に `root.iter("unparsed")` のうち親がルートでないものを数える。
-- **呼び出し元**：`main`
-- **呼び出し先**：`_comments_to_placeholders`、`attribute_group`、`block_lines`、`close_cmts_nodes`、`cmt`、`comments_after`、`core_type`、`ctext`、`emit`、`global_line`、`metadata_line`、`signature`、`trail_comments`、`uselistorder`、`ReverseError`
+    Last, those of `root.iter("unparsed")` whose parent is not the root are counted.
+- **Callers**: `main`
+- **Callees**: `_comments_to_placeholders`, `attribute_group`, `block_lines`, `close_cmts_nodes`, `cmt`, `comments_after`, `core_type`, `ctext`, `emit`, `global_line`, `metadata_line`, `signature`, `trail_comments`, `uselistorder`, `ReverseError`
 
-header のコメントの例を示す。
+An example of the comments of the header follows.
 
 ```xml
 <comment line="source_filename"> first</comment>
@@ -1192,11 +1192,11 @@ target datalayout = "e-m:e-i64:64-n8:16:32:64-S128" ; comment B
 
 ```
 
-（実行して確認した。最後の空行は `<header>` の後の空行である。）
+(Confirmed by running. The last empty line is the empty line after `<header>`.)
 
-### 4.13 コマンドライン
+### 4.13 The command line
 
-引数の誤りは `argparse` が報告する：
+A wrong argument is reported by `argparse`:
 
 ```
 $ python3 xml2llvmir.py
@@ -1204,68 +1204,68 @@ usage: xml2llvmir.py [-h] [-o OUTPUT] input
 xml2llvmir.py: error: the following arguments are required: input
 ```
 
-（終了コードは `argparse` の既定の 2。実行して確認した。）
+(The exit code is the default 2 of `argparse`. Confirmed by running.)
 
 #### `output_path(input_path, output, ext)`
 
-- **役割**：書き出し先のパスを決める（1.2 節）。`llvmir2xml.py` の同名の関数と同じ規則
-- **処理**：`-o -` か、`-o` 無しで入力が `-` なら `None`（標準出力）。`-o` があればそのまま。どちらでもなければ入力の拡張子を `ext`（`.ll`）に置き換えたパス。それが既に存在し入力と同じファイルなら `ValueError`
-- **呼び出し元**：`main`
+- **Role**: Decides the path to write to (section 1.2). The same rule as the function of the same name in `llvmir2xml.py`
+- **Processing**: `None` (standard output) for `-o -`, or when there is no `-o` and the input is `-`. If there is a `-o`, that path as it is. Otherwise the path of the input with its extension replaced by `ext` (`.ll`). If that already exists and is the same file as the input, `ValueError`
+- **Callers**: `main`
 
 #### `main(argv=None) -> int`
 
-- **役割**：コマンドラインの入口。終了コードを返す
-- **処理**：
-    1. `argparse.ArgumentParser` で `input` と `-o`/`--output` を解析する（1.2 節）。誤りがあれば `argparse` が終了コード 2 で終える
-    2. 外側の `try` の中で、内側の `try` により `etree.parse(...)` で XML を読み（`args.input` が `-` なら `sys.stdin.buffer`、それ以外はパス）、ルート要素を `convert` に渡す。内側の `try` は `ReverseError`、`etree.XMLSyntaxError`、`IndexError`、`AttributeError`、`TypeError` を受け止め、`error: 理由` を標準エラーに書いて `EXIT_INPUT_ERROR`（1）を返す
-    3. `output_path(args.input, args.output, ".ll")` が返すパスに UTF-8 で書く。`None`（`-o -`、または入力が `-` で `-o` 無し）なら標準出力に書く。既定のパスは入力の拡張子を `.ll` に置き換えたもので、それが入力そのものなら `ValueError`（4 の経路で終了コード 2）
-    4. 2 と 3 の間に送出されたそれ以外の `Exception`（入力ファイルを開けない `OSError`、出力先を書けない `OSError`、上の 5 つ以外の内部の例外）は外側の `try` が受け止め、`error: 例外の型名: 理由` を標準エラーに書いて `EXIT_OTHER_ERROR`（2）を返す
-    5. `<unparsed>` の数が 0 でなければ警告を標準エラーに書いて `EXIT_UNRESTORED`（3）を、0 なら `EXIT_OK`（0）を返す
-- モジュールの最後の `raise SystemExit(main())` が、スクリプトとして実行されたときにこの値を終了コードにする
-- **呼び出し元**：なし（スクリプトとして実行したとき）
-- **呼び出し先**：`convert`
+- **Role**: The entry point of the command line. Returns the exit code
+- **Processing**:
+    1. `input` and `-o`/`--output` are parsed with `argparse.ArgumentParser` (section 1.2). If something is wrong, `argparse` ends with the exit code 2
+    2. Inside the outer `try`, an inner `try` reads the XML with `etree.parse(...)` (`sys.stdin.buffer` if `args.input` is `-`, otherwise the path) and gives the root element to `convert`. The inner `try` catches `ReverseError`, `etree.XMLSyntaxError`, `IndexError`, `AttributeError` and `TypeError`, writes `error: reason` to standard error, and returns `EXIT_INPUT_ERROR` (1)
+    3. The output is written in UTF-8 to the path that `output_path(args.input, args.output, ".ll")` returns. If it is `None` (`-o -`, or the input is `-` without `-o`), standard output is written. The default path is the input with its extension replaced by `.ll`, and if that is the input itself, `ValueError` (the exit code 2 by the path of 4)
+    4. Any other `Exception` raised during 2 and 3 (an `OSError` for an input file that cannot be opened, an `OSError` for an output that cannot be written, an internal exception other than the five above) is caught by the outer `try`, which writes `error: name of the exception type: reason` to standard error and returns `EXIT_OTHER_ERROR` (2)
+    5. If the number of `<unparsed>` is not 0, a warning is written to standard error and `EXIT_UNRESTORED` (3) is returned; if it is 0, `EXIT_OK` (0)
+- The `raise SystemExit(main())` at the end of the module makes this value the exit code when the file is run as a script
+- **Callers**: none (when run as a script)
+- **Callees**: `convert`
 
 ---
 
-## 5. 未対応箇所と制限
+## 5. What is not supported, and limits
 
-本章には、コードを読んで確かめたこと、または実行して確かめたことだけを記す。
+This chapter gives only what was confirmed by reading the code or by running.
 
-### 5.1 復元しないもの
+### 5.1 What is not restored
 
-- **要素レベルの `<unparsed>`**：中身を書かない（1.4 節）。`<define>` や `<global>` に直接書かれた属性、呼び出しの引数の後に直接書かれた関数属性（仕様書 6.3 節、10.7 節、11 章）などがこれにあたり、出力の IR から失われる。`@g = global i32 7, align 4 "key"="value"` は `@g = global i32 7, align 4` に、`call i32 @f(i32 %2) nounwind` は `call i32 @f(i32 %2)` になる（実行して確認した）。終了コードは 3 になる
-- **`; Function Attrs:` のコメント**：`<Function_Attrs>` の `description` 属性を読まないので、このコメントの行を書かない（実行して確認した）。このコメントは IR の意味に関わらない（仕様書 6.1 節）
-- **元の空行**：XML に残らないため戻さない。空行は 2.6 節の規則で書く
-- **`<define>` の中の `<metadata>` より前のコメント**：書かずに捨てる。`llvmir2xml.py` がこの位置に `<comment>` を置くことがあるかは確認していない
-- **命令の要素の子要素の間にあるコメント**：`lead_comments` は最初の子要素より前、`trail_comments` は最後の子要素より後だけを読むので、その間にある置き換えは書かれない。仕様書 3.1 節の配置では、命令の中のコメントはこの 2 か所にしか置かれない
+- **An element-level `<unparsed>`**: its content is not written (section 1.4). Attributes written directly on a `<define>` or `<global>`, function attributes written directly after the arguments of a call (specification sections 6.3 and 10.7, chapter 11) and so on are of this kind, and are lost from the IR of the output. `@g = global i32 7, align 4 "key"="value"` becomes `@g = global i32 7, align 4`, and `call i32 @f(i32 %2) nounwind` becomes `call i32 @f(i32 %2)` (confirmed by running). The exit code is 3
+- **The `; Function Attrs:` comment**: the `description` attribute of `<Function_Attrs>` is not read, so the line of this comment is not written (confirmed by running). This comment has nothing to do with the meaning of the IR (specification section 6.1)
+- **The original empty lines**: they are not kept in the XML and so are not brought back. Empty lines are written by the rules of section 2.6
+- **Comments before `<metadata>` inside a `<define>`**: dropped without being written. Whether `llvmir2xml.py` ever puts a `<comment>` in this position has not been confirmed
+- **Comments between the child elements of an instruction element**: `lead_comments` reads only before the first child element and `trail_comments` only after the last child element, so a replacement between them is not written. In the placement of specification section 3.1, comments inside an instruction are put only in these 2 places
 
-### 5.2 形を変えて復元するもの
+### 5.2 What is restored in a different form
 
-以下は、意味は同じだが、元の `.ll` とテキストが異なりうるものである。
+The following have the same meaning, but their text can differ from the original `.ll`.
 
-- **複数行の命令**：`switch` の表、`landingpad` の句、`invoke` の `to label …` を 1 行に書く。`switch i32 %3, label %4 [i32 0, label %4]` のように case の間は空白 1 つになる（実行して確認した）
-- **複数行の命令の中のコメント**：途中のコメントだけの行は命令の行の前に移る。各行の末尾のコメントは、最初のものが 1 行にした命令の末尾に、残りがその次の行からのコメントだけの行になる（2.4 節）
-- **`define` のヘッダと最初のブロックの間のコメントだけの行**：XML で区別できないので、ヘッダの行の末尾のコメントとして扱う（2.4 節）。ヘッダの行の末尾のコメントが無い場合は、最初のコメントだけの行がヘッダの行の末尾に付く。`define void @f() {` の次の行の `; only line` は `define void @f() { ; only line` になる（実行して確認した）
-- **空白と字下げ**：ラベルの行の末尾のコメントの前の空白は 1 つになる（`entry:                 ; a label note` は `entry: ; a label note`）。関数内のコメントだけの行には空白 2 つの字下げが付く（`}` の直前のコメントだけの行も同じ）。いずれも実行して確認した
-- **header の行の順序**：`source_filename` の行、`target_` で始まる属性の行の順で、`target` の行どうしは XML の属性の順に書く
-- **修飾と後置の項目の順序**：関数の修飾も、グローバル変数の後置の項目も、XML の順に書く。`TRAIL_MODIFIERS` の順や、仕様書 11 章の `printGlobal` の順に並べ替えはしない。`llvmir2xml.py` の出力は IR の順を保つ（仕様書 6.3 節）ので、元の IR が正しい順で書かれていれば、出力も正しい順になる。実際に、`personality` を `align` より前に書いた `.ll` を往復させると、同じ順のまま出力され、`llvm-as` が元と同じ誤りを報告した（実行して確認した）
-- **属性グループの中の `dereferenceable`**：`dereferenceable(N)`、`dereferenceable_or_null(N)` の形で書く。仕様書 13 章は IR出力処理が属性グループの中で `dereferenceable=N` と書くとしている。ただし `llvm-as` 18.1.3 は、属性グループの中の `dereferenceable=8` も（`expected '('`）、`dereferenceable(8)` も（`this attribute does not apply to functions`）誤りとする（実行して確認した）。したがって、`llvm-as` が受け付ける入力から作った XML では、この違いは結果に影響しない
-- **文字列**：エスケープ（`\00` など）は XML に書かれたとおりに書く。仕様書 18.6 節で `llvmir2xml.py` が書き換えた形（引用符の付け外しなど）は、書き換えた後の形で出る
+- **Instructions over several lines**: the table of `switch`, the clauses of `landingpad` and the `to label …` of `invoke` are written on one line. There is 1 space between cases, as in `switch i32 %3, label %4 [i32 0, label %4]` (confirmed by running)
+- **Comments inside an instruction over several lines**: a comment-only line in the middle moves before the line of the instruction. Of the comments at the ends of the lines, the first goes to the end of the instruction made into one line, and the rest become comment-only lines from the next line (section 2.4)
+- **A comment-only line between the header of `define` and the first block**: it cannot be told apart in the XML, so it is treated as a comment at the end of the header line (section 2.4). When the header line has no comment at its end, the first comment-only line is attached to the end of the header line. `; only line` on the line after `define void @f() {` becomes `define void @f() { ; only line` (confirmed by running)
+- **White space and indentation**: the white space before a comment at the end of a label line becomes 1 space (`entry:                 ; a label note` becomes `entry: ; a label note`). A comment-only line inside a function gets an indentation of 2 spaces (a comment-only line just before `}` too). Both confirmed by running
+- **The order of the header lines**: the `source_filename` line and then the lines of the attributes that begin with `target_`; the `target` lines are written in the order of the attributes of the XML
+- **The order of the modifiers and of the trailing items**: both the modifiers of a function and the trailing items of a global variable are written in the order of the XML. They are not reordered into the order of `TRAIL_MODIFIERS` or the order of `printGlobal` of specification chapter 11. The output of `llvmir2xml.py` keeps the order of the IR (specification section 6.3), so if the original IR was written in the right order, the output is in the right order too. In fact, when a `.ll` with `personality` written before `align` was taken through a round trip, it was written in the same order and `llvm-as` reported the same error as for the original (confirmed by running)
+- **`dereferenceable` inside an attribute group**: written as `dereferenceable(N)` and `dereferenceable_or_null(N)`. Specification chapter 13 says that the IR printer writes `dereferenceable=N` inside an attribute group. However, `llvm-as` 18.1.3 treats both `dereferenceable=8` (`expected '('`) and `dereferenceable(8)` (`this attribute does not apply to functions`) inside an attribute group as errors (confirmed by running). So for an XML made from an input that `llvm-as` accepts, this difference does not affect the result
+- **Strings**: escapes (`\00` and so on) are written as they are written in the XML. The forms that `llvmir2xml.py` rewrote under specification section 18.6 (adding or removing quotes and so on) come out in the rewritten form
 
-### 5.3 XML の検査
+### 5.3 Checking of the XML
 
-逆変換器は、入力が LLVM-IRML の規則に合っているかを検査しない。スキーマ（仕様書 22 章）による検査も行わない。規則に合わない XML に対しては、エラーにならずに誤った IR を出すことがある。
+The reverse converter does not check whether the input follows the rules of LLVM-IRML. It does not check with the schema (specification chapter 22) either. For an XML that does not follow the rules, it may write a wrong IR without an error.
 
-- `<global>` や `<define>` の中の知らない要素は、修飾や関数属性として書かれる。`<global>` に `<bogus/>` を置くと `@g = bogus global i32` になり、終了コードは 0 だった（実行して確認した）
-- `initializer` は、名前の無い構造体のメンバーの一部にだけ値が無い場合、エラーにせず初期化子を省く（4.3 節）
+- An unknown element inside a `<global>` or a `<define>` is written as a modifier or a function attribute. Putting `<bogus/>` in a `<global>` gave `@g = bogus global i32`, with the exit code 0 (confirmed by running)
+- `initializer`, when only some of the members of an unnamed structure have no value, leaves out the initializer without an error (section 4.3)
 
-### 5.4 エラー処理
+### 5.4 Error handling
 
-- 終了コード 1 と 2 の境目は、例外の型で決まる（1.3 節）。`IndexError`、`AttributeError`、`TypeError` は、想定しない形の XML によるものとして 1 になる。ただし、これらは逆変換器自身の誤りでも送出されうる例外であり、1 になったときに原因が入力と逆変換器のどちらにあるかは、終了コードからは区別できない。反対に、想定しない形の XML が上の 5 つ以外の例外（`KeyError`、`ValueError` など）を引き起こした場合は 2 になる。そのような XML が実際にあるかは確認していない
-- `tests/roundtrip.py` は、逆変換の終了コードが 1 か 2 の場合と、出力ファイルが作られなかった場合を、逆変換のエラー（`rev-error`）として扱う（`roundtrip.py` のコードで確認した）。終了コード 3 の場合は、出力された `.ll` をそのまま比べる
-- 入力の XML に XML のコメント（`<!-- … -->`）があっても、黙って取り除いて変換する。ルート直下と `<globals>` の中に XML のコメントを置き、`<comment>` も持つ XML を変換すると、XML のコメントは出力に現れず、`<comment>` は IR のコメントとして書かれ、終了コードは 0 だった（実行して確認した）
+- The boundary between the exit codes 1 and 2 is decided by the type of the exception (section 1.3). `IndexError`, `AttributeError` and `TypeError` give 1, as caused by an XML of an unexpected shape. However, these exceptions can also be raised by an error of the reverse converter itself, and when the result is 1, whether the cause is in the input or in the reverse converter cannot be told from the exit code. Conversely, if an XML of an unexpected shape causes an exception other than the five above (`KeyError`, `ValueError` and so on), the result is 2. Whether such an XML actually exists has not been confirmed
+- `tests/roundtrip.py` treats the cases where the exit code of the reverse conversion is 1 or 2, and where no output file was made, as an error of the reverse conversion (`rev-error`) (confirmed in the code of `roundtrip.py`). With the exit code 3, the `.ll` that was written is compared as it is
+- Even if the input XML has XML comments (`<!-- … -->`), they are removed silently and the conversion goes on. When an XML with XML comments directly under the root and inside `<globals>`, and also with `<comment>` elements, was converted, the XML comments did not appear in the output, the `<comment>` elements were written as IR comments, and the exit code was 0 (confirmed by running)
 
-### 5.5 その他
+### 5.5 Other
 
-- **退避領域**：`_CTEXT` はモジュールのグローバル変数であり、`convert` を呼ぶたびに空にされる。このため、1 つのプロセスの中で 2 つの `convert` を同時に（スレッドなどで）実行すると、互いの退避領域を壊す。コマンドラインから 1 回だけ実行する使い方では問題にならない
-- **入力の木の変更**：`convert` は受け取った木を書き換える（`<comment>` の置き換え、`<header>` の前のコメントの削除）。同じ木を 2 回 `convert` に渡すと、2 回目は 1 回目に作った置き換えを、入力にあった XML のコメントとみなして取り除くので、IR のコメントがすべて失われた出力になる。エラーにも警告にもならない（Python から `convert` を直接 2 回呼んで確認した。`<summary>` の `<line>` のコメント行だけが残った）。ライブラリとして使う場合は、呼ぶたびに XML を読み直す必要がある
+- **The store**: `_CTEXT` is a global variable of the module and is emptied each time `convert` is called. So if two `convert` are run at the same time in one process (with threads and so on), they destroy each other's store. It is not a problem when the command is run once from the command line
+- **Changes to the input tree**: `convert` rewrites the tree it receives (the replacement of `<comment>`, the removal of the comments before `<header>`). If the same tree is given to `convert` twice, the second time takes the replacements made the first time for XML comments that were in the input and removes them, so the output has lost all the IR comments. There is neither an error nor a warning (confirmed by calling `convert` directly twice from Python; only the comment lines of the `<line>` of `<summary>` remained). When it is used as a library, the XML has to be read again for each call

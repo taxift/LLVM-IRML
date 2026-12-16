@@ -1,4 +1,0 @@
-l05_exceptions_catch.cpp:51:5: warning: cannot refer to a non-static member from the handler of a constructor function try block [-Wexceptions]
-   51 |     v = -1;  // implicitly rethrown at end of handler
-      |     ^
-1 warning generated.

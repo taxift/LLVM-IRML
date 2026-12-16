@@ -16,8 +16,16 @@ Steps on the files in tests/ (always run, unless --only is given):
 
   tools       llvm-as and llvm-dis are LLVM 18.1.3, and xmllint is found
   conv        runconv.py: the exit code of each .ll in ll/clang, ll/direct
-              and ll/cxx, and each XML is the same as the one in tests/xml/
+              and ll/cxx; each XML of ll/direct is the same as the one in
+              tests/xml/direct/; each XML of ll/clang and ll/cxx has the
+              recorded digest (tests/expected/digests.json) when its .ll
+              has the recorded digest
   roundtrip   roundtrip.py: the result of each .ll
+  comments    check_comments.py: the result of each .ll (the comments of the
+              IR, which llvm-as drops and roundtrip does not see)
+  semantics   check_semantics.py: the result of each .ll (the XML of the
+              normalized .ll says what LLVM reads from it; irdump is built
+              with tests/irdump/build.sh when it is not there)
   xsd         validate.py: every XML is valid
   xmllint     xmllint --schema: every XML without <comment> is valid
   schematron  check_sch.py: the errors and warnings
@@ -71,11 +79,15 @@ ROOT = os.environ.get("IRML_HOME") or os.path.dirname(HERE)
 SCHEMA = os.path.join(ROOT, "schema")
 EXPECTED = os.path.join(HERE, "expected")
 SETS = ("clang", "direct", "cxx")
+# The sets made by gen_tests/gen.py and gen_tests/gen_cxx.py.  Their .ll and XML
+# are not kept in the repository; tests/expected/digests.json records the
+# SHA-256 digest of each .ll and of the XML it is converted to.
+GENERATED = ("clang", "cxx")
 LLVM_AS = os.environ.get("IRML_LLVM_AS") or "llvm-as"
 LLVM_DIS = os.environ.get("IRML_LLVM_DIS") or "llvm-dis"
 PY = sys.executable
 
-BASIC = ["tools", "conv", "roundtrip", "xsd", "xmllint", "schematron",
+BASIC = ["tools", "conv", "roundtrip", "comments", "semantics", "xsd", "xmllint", "schematron",
          "neg-tests", "exit-codes", "spacing"]
 LLVM = ["llvm-norm", "llvm-schema", "llvm-spacing", "llvm-orig"]
 SPACING_STEP = 34          # llvm-spacing uses every 34th normalized file
@@ -159,6 +171,17 @@ def ll_files():
                   for f in glob.glob(os.path.join("ll", s, "*.ll"), root_dir=HERE))
 
 
+def generated(rel):
+    """True for a file of ll/ or xml/ that belongs to a set of GENERATED."""
+    return rel.replace(os.sep, "/").split("/")[1] in GENERATED
+
+
+def xml_of(ll):
+    """The XML that runconv.py writes for a .ll (ll/SET/NAME.ll -> xml/SET/NAME.xml)."""
+    rel = ll.replace(os.sep, "/")
+    return "xml/" + rel.removeprefix("ll/").removesuffix(".ll") + ".xml"
+
+
 def digest(rel):
     with open(os.path.join(HERE, rel), "rb") as fh:
         return hashlib.sha256(fh.read()).hexdigest()
@@ -172,6 +195,7 @@ class Checker:
         self.work = args.work or tempfile.mkdtemp(prefix="irml-ci-")
         os.makedirs(self.work, exist_ok=True)
         self.new = {}                           # for --write-expected
+        self.notes = []                         # lines printed after a step, PASS or FAIL
 
     # -- steps on tests/ ---------------------------------------------------
 
@@ -189,22 +213,54 @@ class Checker:
         return bad
 
     def conv(self):
-        before = {f: digest(f) for f in xml_files()}
+        # XML kept in the repository (ll/direct): compared with the files.
+        before = {f: digest(f) for f in xml_files() if not generated(f)}
+        for f in xml_files():
+            if generated(f):                    # of an earlier run
+                os.remove(os.path.join(HERE, f))
         rc, out, err = run([PY, "runconv.py", *SETS])
         if rc:
             return [f"runconv.py exited with {rc}: {err.strip()[-300:]}"]
         with open(os.path.join(HERE, "conv_results.json")) as fh:
             got = {f: code for f, code, _ in json.load(fh)}
-        after = {f: digest(f) for f in xml_files()}
-        changed = {f: "changed" if f in after else "removed"
-                   for f in before if before[f] != after.get(f)}
-        changed.update({f: "added" for f in after if f not in before})
+        after = {f.replace(os.sep, "/"): digest(f) for f in xml_files()}
+        kept = {f: d for f, d in after.items() if not generated(f)}
+        changed = {f: "changed" if f in kept else "removed"
+                   for f in before if before[f] != kept.get(f)}
+        changed.update({f: "added" for f in kept if f not in before})
+        # XML of the generated sets (ll/clang, ll/cxx): compared with the
+        # recorded digests, for each .ll that is the recorded one.
+        ll_now = {f.replace(os.sep, "/"): digest(f) for f in ll_files() if generated(f)}
+        xml_now = {f: d for f, d in after.items() if generated(f)}
         if self.write:
             self.new["tests.json:conv"] = got
+            self.new["digests.json:ll"] = ll_now
+            self.new["digests.json:xml"] = xml_now
             return []
-        bad = compare(load("tests.json")["conv"], got, "exit code of")
+        rec = load("digests.json")
+        bad = []
+        missing = sorted(set(rec["ll"]) - set(ll_now))
+        if missing:
+            bad.append(f"{len(missing)} of the {len(rec['ll'])} recorded .ll of ll/clang and "
+                       f"ll/cxx are missing (first: {missing[0]}): make them with "
+                       f"gen_tests/gen.py and gen_tests/gen_cxx.py (TESTS.md section 3.1)")
+        bad += compare(load("tests.json")["conv"], got, "exit code of")
         bad += [f"{f} {how} by runconv.py (differs from tests/xml/)"
                 for f, how in sorted(changed.items())]
+        compared = other = 0
+        for ll, d in sorted(ll_now.items()):
+            if rec["ll"].get(ll) != d:
+                other += 1                      # not the recorded input (or a new one)
+                continue
+            compared += 1
+            x = xml_of(ll)
+            if rec["xml"].get(x) != xml_now.get(x):
+                bad.append(f"{x} differs from the recorded XML (tests/expected/digests.json)")
+        self.notes.append(f"XML of ll/clang and ll/cxx: {compared} compared with the "
+                          f"recorded digests")
+        if other:
+            self.notes.append(f"{other} .ll of ll/clang and ll/cxx differ from the recorded "
+                              f"ones (TESTS.md section 4.2); their XML is not compared")
         return bad
 
     def roundtrip(self):
@@ -218,6 +274,33 @@ class Checker:
             self.new["tests.json:roundtrip"] = got
             return []
         return compare(load("tests.json")["roundtrip"], got, "round trip of")
+
+    def comments(self):
+        rc, out, err = run([PY, "check_comments.py", *ll_files()])
+        if rc:
+            return [f"check_comments.py exited with {rc}: {err.strip()[-300:]}"]
+        with open(os.path.join(HERE, "comments_results.json")) as fh:
+            got = {f: r for f, r, _ in json.load(fh)}
+        if self.write:
+            self.new["tests.json:comments"] = got
+            return []
+        return compare(load("tests.json")["comments"], got, "comments of")
+
+    def semantics(self):
+        if not os.path.exists(os.environ.get("IRML_IRDUMP")
+                              or os.path.join(HERE, "irdump", "irdump")):
+            rc, out, err = run(["sh", os.path.join(HERE, "irdump", "build.sh")])
+            if rc:
+                return [f"irdump/build.sh exited with {rc}: {err.strip()[-300:]}"]
+        rc, out, err = run([PY, "check_semantics.py", *ll_files()])
+        if rc:
+            return [f"check_semantics.py exited with {rc}: {err.strip()[-300:]}"]
+        with open(os.path.join(HERE, "semantics_results.json")) as fh:
+            got = json.load(fh)
+        if self.write:
+            self.new["tests.json:semantics"] = got
+            return []
+        return compare(load("tests.json")["semantics"], got, "semantics of")
 
     def xsd(self):
         files = xml_files()
@@ -579,6 +662,9 @@ class Checker:
             print("   " + line)
         if len(bad) > 50:
             print(f"   ... and {len(bad) - 50} more")
+        for line in self.notes:
+            print("   note: " + line)
+        self.notes = []
         print(f"{self.label(ok)} {name} ({seconds:.0f} s)", flush=True)
         if not ok and os.environ.get("GITHUB_ACTIONS") == "true":
             # An annotation on the run's summary page of GitHub Actions.

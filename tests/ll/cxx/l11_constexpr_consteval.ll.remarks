@@ -1,7 +1,0 @@
-l11_constexpr_consteval.cpp:2:61: remark: the cost-model indicates that interleaving is beneficial but is explicitly disabled or interleave count is set to 1 [-Rpass-analysis=loop-vectorize]
-    2 | constexpr unsigned long long factorial(unsigned n) { return n <= 1 ? 1 : n * factorial(n - 1); }
-      |                                                             ^
-l11_constexpr_consteval.cpp:2:61: remark: vectorized loop (vectorization width: 4, interleaved count: 1) [-Rpass=loop-vectorize]
-l11_constexpr_consteval.cpp:12:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
-   12 |   for (int i = 0; i < n; ++i) { int t = a + b; a = b; b = t; }
-      |   ^

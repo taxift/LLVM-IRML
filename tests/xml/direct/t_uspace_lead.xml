@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LLVM-IRML>
+  <header/>
+  <unparsed>
+    <line> @g = global i32 0</line>
+  </unparsed>
+</LLVM-IRML>

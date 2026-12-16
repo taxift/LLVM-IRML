@@ -1,3 +1,0 @@
-l07_coroutines.cpp:36:3: remark: loop not vectorized: value that could not be identified as reduction is used outside the loop [-Rpass-analysis=loop-vectorize]
-   36 |   while (g.next()) s += g.value();
-      |   ^

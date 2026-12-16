@@ -1,7 +1,0 @@
-l02_multiple_inheritance_thunks.cpp:20:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
-   20 |     while (k < n && pos > 0) buf[k++] = data[--pos];
-      |     ^
-l02_multiple_inheritance_thunks.cpp:26:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
-   26 |     while (k < n && pos < 64) data[pos++] = buf[k++];
-      |     ^
-l02_multiple_inheritance_thunks.cpp:26:5: remark: loop not vectorized: could not determine number of loop iterations [-Rpass-analysis=loop-vectorize]
