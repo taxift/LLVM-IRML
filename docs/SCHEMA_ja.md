@@ -1,6 +1,6 @@
 # スキーマと Schematron による検査（`schema/`）
 
-変換器が出力した XML を、XML Schema と ISO Schematron で検査する道具である。必要なものとファイルの置き方は [README_ja.md](../README_ja.md) を参照。
+変換器が出力した XML を、XML Schema と ISO Schematron で検査する道具である。必要なものは Python 3 と lxml である。ファイルの置き方は [README_ja.md](../README_ja.md) を参照。
 
 ## 1. ファイル
 
@@ -55,7 +55,7 @@ written
 
 ## 6. 実行時間の目安
 
-テスト用の XML 1,994 個（`tests/xml/clang/`、`tests/xml/cxx/`、`tests/xml/direct/`）を検査した時間である。[TESTS_ja.md](TESTS_ja.md) 6 章の作業環境で測った。
+テスト用の XML 1,994 個（`tests/xml/clang/`、`tests/xml/cxx/`、`tests/xml/direct/`）を検査した時間である。[TESTS_ja.md](TESTS_ja.md) 7 章の作業環境で測った。
 
 | 検査 | 時間 |
 |---|---|

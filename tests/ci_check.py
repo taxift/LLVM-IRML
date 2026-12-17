@@ -5,7 +5,7 @@ usage: ci_check.py [--llvm-test DIR] [--only STEP ...] [--work DIR]
                    [--llvm-test-list FILE] [--write-expected]
 
 Each step runs one of the test scripts and compares what it reports with
-tests/expected/ (TESTS.md chapter 7).  A step is PASS only when every result is
+tests/expected/ (TESTS.md chapter 8).  A step is PASS only when every result is
 the expected one.  For each step the script prints "PASS step" or, after the
 results that differ from the expected ones (up to 50), "FAIL step".  At the
 end it lists every step with PASS or FAIL, then prints PASS and exits with 0
@@ -38,7 +38,7 @@ Steps on the files in tests/ (always run, unless --only is given):
 
 Steps on llvm/test of LLVM 18.1.3 (only with --llvm-test DIR).  The
 normalized files are checked: every .ll that llvm-as accepts, passed
-through llvm-as | llvm-dis (the form the IR printer writes, TESTS.md chapter 5);
+through llvm-as | llvm-dis (the form the IR printer writes, TESTS.md chapter 6);
 then the files as they are in llvm/test (llvm-orig):
 
   llvm-norm    mknorm.py, then run_suite.py on the normalized files: the
@@ -47,7 +47,7 @@ then the files as they are in llvm/test (llvm-orig):
   llvm-spacing spacing.py on every 34th normalized file, with spaces and
                with tabs: the counts
   llvm-orig    run_suite.py and check_schema.py on every .ll of llvm/test as
-               it is (hand-written IR; TESTS.md section 5.5): the exit code and
+               it is (hand-written IR; TESTS.md section 6.5): the exit code and
                the round-trip result of each file, and the files whose XML
                has schema errors.  Besides the comparison with the expected
                results: for a file llvm-as accepts, exit code 0 means no
@@ -243,7 +243,7 @@ class Checker:
         if missing:
             bad.append(f"{len(missing)} of the {len(rec['ll'])} recorded .ll of ll/clang and "
                        f"ll/cxx are missing (first: {missing[0]}): make them with "
-                       f"gen_tests/gen.py and gen_tests/gen_cxx.py (TESTS.md section 3.1)")
+                       f"gen_tests/gen.py and gen_tests/gen_cxx.py (TESTS.md section 4.1)")
         bad += compare(load("tests.json")["conv"], got, "exit code of")
         bad += [f"{f} {how} by runconv.py (differs from tests/xml/)"
                 for f, how in sorted(changed.items())]
@@ -260,7 +260,7 @@ class Checker:
                           f"recorded digests")
         if other:
             self.notes.append(f"{other} .ll of ll/clang and ll/cxx differ from the recorded "
-                              f"ones (TESTS.md section 4.2); their XML is not compared")
+                              f"ones (TESTS.md section 5.2); their XML is not compared")
         return bad
 
     def roundtrip(self):
@@ -587,7 +587,7 @@ class Checker:
         return bad[:50]
 
     def llvm_orig(self):
-        """The .ll files of llvm/test as they are (TESTS.md section 5.5)."""
+        """The .ll files of llvm/test as they are (TESTS.md section 6.5)."""
         subset = self.llvm_list()
         got, bad = self.suite("orig", self.args.llvm_test, subset)
         if got is None:

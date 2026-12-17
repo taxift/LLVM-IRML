@@ -2351,7 +2351,7 @@ error: IRMLInternalError: 3.2: the content of an element holds a delimiter: <inp
 
 **呼び出し元**　`irml_parse_module`　**呼び出し先**　`delimiter_allowed`、`IRMLInternalError`
 
-テストの入力 `tests/ll/direct/t_delimiter.ll`（型として読めない語 `iXLen` が値と一緒に `<value>` の内容に入る）がこの終了を試す（TESTS_ja.md 7.5 節）。
+テストの入力 `tests/ll/direct/t_delimiter.ll`（型として読めない語 `iXLen` が値と一緒に `<value>` の内容に入る）がこの終了を試す（TESTS_ja.md 8.5 節）。
 
 #### 4.8.54 `xml_to_string(root: etree._Element, pretty: bool = True) -> str`
 

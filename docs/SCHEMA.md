@@ -1,6 +1,6 @@
 # Checking with the schema and Schematron (`schema/`)
 
-These are the tools that check the XML written by the converter with XML Schema and ISO Schematron. For what is needed and how the files are laid out, see [README.md](../README.md).
+These are the tools that check the XML written by the converter with XML Schema and ISO Schematron. What is needed is Python 3 and lxml. For how the files are laid out, see [README.md](../README.md).
 
 ## 1. Files
 
@@ -55,7 +55,7 @@ Rebuilds `schema/LLVM-IRML.xsd` from the keyword constants of the converter (opc
 
 ## 6. Rough running times
 
-These are the times to check the 1,994 XML files for the tests (`tests/xml/clang/`, `tests/xml/cxx/`, `tests/xml/direct/`), measured in the working environment of [TESTS.md](TESTS.md) chapter 6.
+These are the times to check the 1,994 XML files for the tests (`tests/xml/clang/`, `tests/xml/cxx/`, `tests/xml/direct/`), measured in the working environment of [TESTS.md](TESTS.md) chapter 7.
 
 | Check | Time |
 |---|---|

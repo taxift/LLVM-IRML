@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Measure the time llvmir2xml.py takes on each .ll under tests/ll/, one file
-at a time, and write tests/conv-times.csv (TESTS.md, chapter 6).
+at a time, and write tests/conv-times.csv (TESTS.md, chapter 7).
 
 usage (from the top folder of the repository):
     python3 tests/conv_times.py [-o OUT.csv] [--jobs N]

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Measure the time xml2llvmir.py takes on each XML under tests/xml/, one
-file at a time, and write tests/rev-times.csv (TESTS.md, chapter 6).
+file at a time, and write tests/rev-times.csv (TESTS.md, chapter 7).
 
 usage (from the top folder of the repository):
     python3 tests/rev_times.py [-o OUT.csv] [--jobs N]

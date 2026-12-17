@@ -1,21 +1,29 @@
-# The LLVM-IRML converter and reverse converter
+# LLVM-IRML
 
-This is the converter that converts the textual IR of LLVM 18.1 (`.ll`) to LLVM-IRML, an intermediate language in XML form, and the reverse converter that turns LLVM-IRML back into `.ll`. The specification is `LLVM-IRML-spec.md`.
+LLVM-IRML is an intermediate language for expressing the textual IR of LLVM (`.ll`) in XML form. From the XML, an IR of the same meaning as the original IR can be brought back.
 
-- Checking with the schema and Schematron: [SCHEMA.md](docs/SCHEMA.md)
-- Tests: [TESTS.md](docs/TESTS.md)
+This repository holds the specification of LLVM-IRML and its reference implementation.
+
+- The specification: [LLVM-IRML-spec.md](docs/LLVM-IRML-spec.md) (version 18.1_irml4, for LLVM 18.1)
+- The converter `llvmir2xml.py`: converts `.ll` to LLVM-IRML
+- The reverse converter `xml2llvmir.py`: turns LLVM-IRML back into `.ll`
+- The schemas (XML Schema and ISO Schematron): `schema/`
+- The tests: `tests/`
 
 ## 1. Requirements
 
-| Item | Used for | Version used in the working environment |
+| Item | Used for | Version used in the development environment |
 |---|---|---|
-| Python 3 | every script | 3.13 |
-| lxml | the converter, the checks with the schema and Schematron | 6.1.3 |
-| `llvm-as` and `llvm-dis` of LLVM 18.1 | the round-trip test (`roundtrip.py`), the checks with `llvm/test` (`tests/llvmtest/`) | 18.1.3 |
-| `clang` and `clang++` of Clang 18.1 | generating the `.ll` for the tests (`gen.py`) | 18.1.3 |
-| The development files of LLVM 18.1 (`llvm-18-dev` on Ubuntu) and a C++ compiler | The comparison with the IR as LLVM reads it (building `irdump`, which `check_semantics.py` uses) | 18.1.3, g++ 13.3.0 |
+| Python 3 | the converter and the reverse converter | 3.13 |
+| lxml | the converter and the reverse converter | 6.1.3 |
 
-To use only the converter, Python 3 and lxml are all that is needed. The additional software used to generate the `.ll` for the tests is given in [TESTS.md](docs/TESTS.md). LLVM and Clang, including locally built ones, can be chosen with options or environment variables ([TESTS.md](docs/TESTS.md) chapter 2).
+There is nothing to install for LLVM-IRML itself. With lxml installed, the converter and the reverse converter can be run (chapters 3 and 4). One way to install lxml is as follows.
+
+```
+$ python3 -m pip install lxml
+```
+
+What is needed for the tests is given in [TESTS.md](docs/TESTS.md) chapter 1.
 
 ## 2. Layout of the files
 
@@ -130,12 +138,12 @@ The reverse conversion is a tool for the round-trip test, which checks the rever
 
 | File | Content |
 |---|---|
-| `LLVM-IRML-spec.md`, `LLVM-IRML-spec_ja.md` | The specification of LLVM-IRML (version 18.1_irml4), in English and in Japanese |
-| `IMPL-llvmir2xml.md`, `IMPL-llvmir2xml_ja.md` | The description of the implementation of the converter `llvmir2xml.py` (the flow of the processing, the role and processing of each function, what is not supported), in English and in Japanese |
-| `IMPL-xml2llvmir.md`, `IMPL-xml2llvmir_ja.md` | The description of the implementation of the reverse converter `xml2llvmir.py`, in English and in Japanese |
-| `README.md`, `README_ja.md` | This document (in English and in Japanese). How to use the converters, the requirements, the layout of the files |
-| `SCHEMA.md`, `SCHEMA_ja.md` | How to use the checks with the schema and Schematron, in English and in Japanese |
-| `TESTS.md`, `TESTS_ja.md` | How to use the tests, in English and in Japanese |
+| [`LLVM-IRML-spec.md`](docs/LLVM-IRML-spec.md), [`LLVM-IRML-spec_ja.md`](docs/LLVM-IRML-spec_ja.md) | The specification of LLVM-IRML (version 18.1_irml4), in English and in Japanese |
+| [`IMPL-llvmir2xml.md`](docs/IMPL-llvmir2xml.md), [`IMPL-llvmir2xml_ja.md`](docs/IMPL-llvmir2xml_ja.md) | The description of the implementation of the converter `llvmir2xml.py` (the flow of the processing, the role and processing of each function, what is not supported), in English and in Japanese |
+| [`IMPL-xml2llvmir.md`](docs/IMPL-xml2llvmir.md), [`IMPL-xml2llvmir_ja.md`](docs/IMPL-xml2llvmir_ja.md) | The description of the implementation of the reverse converter `xml2llvmir.py`, in English and in Japanese |
+| [`README.md`](README.md), [`README_ja.md`](README_ja.md) | This document (in English and in Japanese). How to use the converters, the requirements, the layout of the files |
+| [`SCHEMA.md`](docs/SCHEMA.md), [`SCHEMA_ja.md`](docs/SCHEMA_ja.md) | How to use the checks with the schema and Schematron, in English and in Japanese |
+| [`TESTS.md`](docs/TESTS.md), [`TESTS_ja.md`](docs/TESTS_ja.md) | How to use the tests, in English and in Japanese |
 
 ### 5.2 Converters
 
@@ -165,22 +173,22 @@ Usage is given in [SCHEMA.md](docs/SCHEMA.md).
 | `runconv.py` | Converts the `.ll` of `ll/clang/`, `ll/direct/` and `ll/cxx/` to XML and writes them to `xml/` |
 | `roundtrip.py` | Converts and reverse-converts, and compares the result of passing through `llvm-as`/`llvm-dis` with the original |
 | `check_comments.py` | Checks that the IR comments are kept in the XML and are at the same positions in the reverse-converted `.ll` |
-| `check_semantics.py` | Checks that the XML converted from a `.ll` normalized to the form of the IR printer says the same as what LLVM reads from that `.ll` ([TESTS.md](docs/TESTS.md) section 3.6) |
+| `check_semantics.py` | Checks that the XML converted from a `.ll` normalized to the form of the IR printer says the same as what LLVM reads from that `.ll` ([TESTS.md](docs/TESTS.md) section 4.6) |
 | `irdump/` | The program that reads a `.ll` with the LLVM 18.1 libraries and writes out what LLVM holds (used by `check_semantics.py`) |
-| `irml_inproc.py` | The common part with which the test scripts call the converter and the reverse converter inside the process ([TESTS.md](docs/TESTS.md) section 6.3) |
-| `ci_check.py` | Runs every test and checks that the results equal the expected results recorded in `expected/`. It is PASS (exit code 0) only when all are equal; on FAIL it shows which file of which test differed ([TESTS.md](docs/TESTS.md) chapter 7) |
+| `irml_inproc.py` | The common part with which the test scripts call the converter and the reverse converter inside the process ([TESTS.md](docs/TESTS.md) section 7.3) |
+| `ci_check.py` | Runs every test and checks that the results equal the expected results recorded in `expected/`. It is PASS (exit code 0) only when all are equal; on FAIL it shows which file of which test differed ([TESTS.md](docs/TESTS.md) chapter 8) |
 | `expected/tests.json`, `expected/llvm_test.json.gz` | The expected results that `ci_check.py` compares with |
 | `expected/digests.json` | The SHA-256 hashes of each `.ll` of `ll/clang/` and `ll/cxx/` and of the XML converted from it. `ci_check.py` uses them to check the regenerated `.ll` and XML |
-| `conv_times.py`, `conv-times.csv` | Passes the `.ll` of `ll/` through the converter one at a time, measures the time, and writes it to a CSV with the number of lines of the source and of the `.ll` ([TESTS.md](docs/TESTS.md) chapter 6). `conv-times.csv` is the result measured in the working environment |
-| `rev_times.py`, `rev-times.csv` | Passes the XML of `xml/` through the reverse converter one at a time, measures the time, and writes it to a CSV ([TESTS.md](docs/TESTS.md) chapter 6). `rev-times.csv` is the result measured in the working environment |
-| `llvmtest/run_suite.py`, `llvmtest/mknorm.py`, `llvmtest/summarize.py`, `llvmtest/check_schema.py`, `llvmtest/spacing.py` | The checks with the `.ll` of the tests of LLVM 18.1.3 (`llvm/test`). The `.ll` that `llvm-as` accepts are normalized to the form of the IR printer with `llvm-as`/`llvm-dis`, then converted, round-tripped, and their XML checked. The original `.ll` are also converted as they are (to check that what is converted is XML as specified and comes back to the same IR) ([TESTS.md](docs/TESTS.md) chapter 5) |
+| `conv_times.py`, `conv-times.csv` | Passes the `.ll` of `ll/` through the converter one at a time, measures the time, and writes it to a CSV with the number of lines of the source and of the `.ll` ([TESTS.md](docs/TESTS.md) chapter 7). `conv-times.csv` is the result measured in the working environment |
+| `rev_times.py`, `rev-times.csv` | Passes the XML of `xml/` through the reverse converter one at a time, measures the time, and writes it to a CSV ([TESTS.md](docs/TESTS.md) chapter 7). `rev-times.csv` is the result measured in the working environment |
+| `llvmtest/run_suite.py`, `llvmtest/mknorm.py`, `llvmtest/summarize.py`, `llvmtest/check_schema.py`, `llvmtest/spacing.py` | The checks with the `.ll` of the tests of LLVM 18.1.3 (`llvm/test`). The `.ll` that `llvm-as` accepts are normalized to the form of the IR printer with `llvm-as`/`llvm-dis`, then converted, round-tripped, and their XML checked. The original `.ll` are also converted as they are (to check that what is converted is XML as specified and comes back to the same IR) ([TESTS.md](docs/TESTS.md) chapter 6) |
 | `gen_tests/gen.py` | Passes the sources in `src_variants/`, `src_features/` and so on through Clang 18.1.3 with various options and targets, and writes the `.ll` to `ll/clang/`. The name of a `.ll` is made from the name of the source and the options (`c_basic_O2_fprofile-generate.ll` and so on) |
 | `gen_tests/gen_cxx.py` | Passes the C++ sources in `src_c++/`, `src_variants/` and `src_features/` through Clang 18.1.3 with one fixed command (`-O3 -march=skylake-avx512 -stdlib=libc++` and so on), and writes the `.ll` to `ll/cxx/` |
 | `gen_tests/src_variants/` | The basic sources in C / C++ / Objective-C / OpenCL and so on that `gen.py` compiles with many combinations of options and targets (11 files) |
 | `gen_tests/src_features/` | Small sources that `gen.py` uses to try particular features (4 files) |
 | `gen_tests/src_c++/` | The C++ sources that `gen_cxx.py` uses (109 files). They try vectorization, the standard library, language features, templates, and small programs |
-| `ll/clang/` | The 1,791 `.ll` written by Clang, and the `.cmd` file of the command that made each. Not kept in the repository. Made with `gen.py` ([TESTS.md](docs/TESTS.md) section 3.1) |
-| `ll/cxx/` | The 114 `.ll` from the C++ sources, the `.cmd` file of the command that made each, and the `.remarks` files of the vectorization reports. Not kept in the repository. Made with `gen_cxx.py` ([TESTS.md](docs/TESTS.md) section 3.1) |
+| `ll/clang/` | The 1,791 `.ll` written by Clang, and the `.cmd` file of the command that made each. Not kept in the repository. Made with `gen.py` ([TESTS.md](docs/TESTS.md) section 4.1) |
+| `ll/cxx/` | The 114 `.ll` from the C++ sources, the `.cmd` file of the command that made each, and the `.remarks` files of the vectorization reports. Not kept in the repository. Made with `gen_cxx.py` ([TESTS.md](docs/TESTS.md) section 4.1) |
 | `ll/direct/` | The 115 `.ll` that are test inputs for single features. They are not output of Clang but written directly so that one file tries one feature. There are comments (`t_comments*.ll`), invalid header lines (`t_header_bad.ll`), the summary (`t_summary.ll`) and so on |
 | `xml/clang/`, `xml/cxx/` | The XML converted with `runconv.py` from the `.ll` of `ll/clang/` and `ll/cxx/` (1,791 and 114 files). Not kept in the repository. Made by `runconv.py` |
 | `xml/direct/` | The XML converted with `runconv.py` from the `.ll` of `ll/direct/` (106 files). They can be read as examples of the conversion. `t_nonstruct.ll`, `t_target_bad.ll`, `t_typed_ptr.ll`, `t_bad_memory.ll`, `t_no_initializer.ll`, `t_named_md_value.ll` and `t_delimiter.ll` are inputs that stop with an error, so they have no XML |
@@ -189,7 +197,7 @@ Usage is given in [SCHEMA.md](docs/SCHEMA.md).
 
 ### 5.5 GitHub Actions (`.github/workflows/tests.yml`)
 
-On every branch, each time a commit is pushed, `tests/ci_check.py` is run on `ubuntu-24.04`. There are two jobs: the tests with the files in `tests/`, and the tests with `llvm/test` of LLVM 18.1.3 ([TESTS.md](docs/TESTS.md) section 7.3).
+On every branch, each time a commit is pushed, `tests/ci_check.py` is run on `ubuntu-24.04`. There are two jobs: the tests with the files in `tests/`, and the tests with `llvm/test` of LLVM 18.1.3 ([TESTS.md](docs/TESTS.md) section 8.3).
 
 ## 6. About the development
 

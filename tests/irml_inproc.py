@@ -1,5 +1,5 @@
 """Run the converters in this process instead of starting `python3
-llvmir2xml.py` / `python3 xml2llvmir.py` for every file (TESTS.md section 6.3).
+llvmir2xml.py` / `python3 xml2llvmir.py` for every file (TESTS.md section 7.3).
 
 The two converters are loaded once per process (from the folder above
 tests/, or from $IRML_HOME), and `fwd(argv)` / `rev(argv)` call their

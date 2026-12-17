@@ -1,4 +1,4 @@
-# Run every test (TESTS.md chapter 7) on every pushed commit, on every branch.
+# Run every test (TESTS.md chapter 8) on every pushed commit, on every branch.
 # Each job passes only when every result is the expected one
 # (tests/ci_check.py exits with 0).
 name: tests
@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The versions of TESTS.md section 4.2: with them, gen.py makes the .ll
+      # The versions of TESTS.md section 5.2: with them, gen.py makes the .ll
       # whose digests are recorded in tests/expected/digests.json.
       - uses: actions/setup-python@v5
         with:
